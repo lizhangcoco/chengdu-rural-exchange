@@ -410,6 +410,7 @@ body{display:flex;flex-direction:row}
 
 </style>
 <!-- CloudBase SDK (用于文件直传云存储，绕过HTTP网关1MB限制) -->
+<script src="config.js?v=5.5.0"></script>
 <script src="cloudbase.bundle.js?v=5.5.0"></script>
 </head>
 <body>
@@ -1264,7 +1265,8 @@ body{display:flex;flex-direction:row}
 // 后端：CloudBase 云函数 dbapi → 云数据库
 // ========================================
 
-const API_URL = 'https://lizhang-cheshi-d3g6chb4t25222375-1344231784.ap-shanghai.app.tcloudbase.com/api';
+const APP_CONFIG = window.APP_CONFIG || {};
+const API_URL = APP_CONFIG.apiUrl;
 
 // ===== CloudBase SDK 实例（用于文件直传云存储） =====
 let cbApp = null;  // SDK 应用实例
@@ -1277,10 +1279,11 @@ async function initCloudBaseSDK() {
   }
   try {
     cbApp = cloudbase.init({
-      env: 'lizhang-cheshi-d3g6chb4t25222375',
-      region: 'ap-shanghai',
-      publishableKey: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjlkMWRjMzFlLWI0ZDAtNDQ4Yi1hNzZmLWIwY2M2M2Q4MTQ5OCJ9.eyJpc3MiOiJodHRwczovL2xpemhhbmctY2hlc2hpLWQzZzZjaGI0dDI1MjIyMzc1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJsaXpoYW5nLWNoZXNoaS1kM2c2Y2hiNHQyNTIyMjM3NSIsImV4cCI6NDA4NTI5NDIyMywiaWF0IjoxNzgxNjExMDIzLCJub25jZSI6InUyTzUzTldpU1ZPWG8yTEYtYjlxbXciLCJhdF9oYXNoIjoidTJPNTNOV2lTVk9YbzJMRi1iOXFtdyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJsaXpoYW5nLWNoZXNoaS1kM2c2Y2hiNHQyNTIyMjM3NSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJ1c2VyX3R5cGUiOiIiLCJjbGllbnRfdHlwZSI6ImNsaWVudF91c2VyIiwiaXNfc3lzdGVtX2FkbWluIjpmYWxzZX0.SPVgIke3r9eXV9hcvIx41P8-f718YJCjnMu2mJCXTsXzDi7ijw_wOsbzmHj08vehrb6BTK2DSlepdP7r52izolkPkALgYnzRIqZKUApKbeoeyvjf5zHAeqVDGxndS0f-_JyMsAh4a2rrr8G48hfrJuU1VhiEsgSsTiSWsmMZ5eIJkEXWzaRPSZwpxZX9l3PGoh0YqKCLlm-Lh7hO74neuQ7ci84ULVZMhz9y9NCEP6kXNTeJl7kcwp_56sNj0VTpTDBpCtA2pySc5JBWXenPGqErEGp0OBxD29WwGwENVLwkfC98skqYI3JhmMz0gQL40kHM2Y6iQc92YqBuehmFhg'
+      env: (APP_CONFIG.cloudbase || {}).env,
+      region: (APP_CONFIG.cloudbase || {}).region,
+      publishableKey: (APP_CONFIG.cloudbase || {}).publishableKey
     });
+
     // 匿名登录（获取 auth 凭证才能上传文件）
     var auth = cbApp.auth();
     await auth.signInAnonymously();
@@ -1305,7 +1308,7 @@ async function uploadFileToCloud(file, uploadPath) {
   var timestamp = Date.now();
   var randomStr = Math.random().toString(36).substring(2, 8);
   var ext = file.name.split('.').pop().toLowerCase();
-  var cloudPath = (uploadPath || 'listing-files') + '/' + timestamp + '_' + randomStr + '.' + ext;
+  var cloudPath = (uploadPath || (APP_CONFIG.storage && APP_CONFIG.storage.uploadPrefix) || 'listing-files') + '/' + timestamp + '_' + randomStr + '.' + ext;
 
   try {
     // 使用 SDK 直接上传到云存储（不经过 HTTP 触发器）

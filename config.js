@@ -1,0 +1,12 @@
+/* 运行配置：发布时同步更新 index.html 中 config.js 的 ?v= 版本号。 */
+window.APP_CONFIG = {
+  apiUrl: 'https://lizhang-cheshi-d3g6chb4t25222375-1344231784.ap-shanghai.app.tcloudbase.com/api',
+  cloudbase: {
+    env: 'lizhang-cheshi-d3g6chb4t25222375',
+    region: 'ap-shanghai',
+    publishableKey: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjlkMWRjMzFlLWI0ZDAtNDQ4Yi1hNzZmLWIwY2M2M2Q4MTQ5OCJ9.eyJpc3MiOiJodHRwczovL2xpemhhbmctY2hlc2hpLWQzZzZjaGI0dDI1MjIyMzc1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJsaXpoYW5nLWNoZXNoaS1kM2c2Y2hiNHQyNTIyMjM3NSIsImV4cCI6NDA4NTI5NDIyMywiaWF0IjoxNzgxNjExMDIzLCJub25jZSI6InUyTzUzTldpU1ZPWG8yTEYtYjlxbXciLCJhdF9oYXNoIjoidTJPNTNOV2lTVk9YbzJMRi1iOXFtdyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJsaXpoYW5nLWNoZXNoaS1kM2c2Y2hiNHQyNTIyMjM3NSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJ1c2VyX3R5cGUiOiIiLCJjbGllbnRfdHlwZSI6ImNsaWVudF91c2VyIiwiaXNfc3lzdGVtX2FkbWluIjpmYWxzZX0.SPVgIke3r9eXV9hcvIx41P8-f718YJCjnMu2mJCXTsXzDi7ijw_wOsbzmHj08vehrb6BTK2DSlepdP7r52izolkPkALgYnzRIqZKUApKbeoeyvjf5zHAeqVDGxndS0f-_JyMsAh4a2rrr8G48hfrJuU1VhiEsgSsTiSWsmMZ5eIJkEXWzaRPSZwpxZX9l3PGoh0YqKCLlm-Lh7hO74neuQ7ci84ULVZMhz9y9NCEP6kXNTeJl7kcwp_56sNj0VTpTDBpCtA2pySc5JBWXenPGqErEGp0OBxD29WwGwENVLwkfC98skqYI3JhmMz0gQL40kHM2Y6iQc92YqBuehmFhg'
+  },
+  storage: {
+    uploadPrefix: 'listing-files'
+  }
+};
