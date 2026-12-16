@@ -1,0 +1,18 @@
+# 系统与编辑器临时文件
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# 日志与调试产物
+*.log
+
+# 临时文件
+*.tmp
+*.bak
+
+# 依赖目录（如本地引入构建工具）
+node_modules/
