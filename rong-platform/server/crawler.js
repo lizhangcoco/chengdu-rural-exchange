@@ -1,0 +1,316 @@
+import config from './config.js';
+import db, { recordSync, setMeta, getMeta } from './db.js';
+import { requestJson } from './http.js';
+import { normalizeProject, normalizeDeal, summaryFromNotice, statusOf, stripHtml, imageUrl } from './normalize.js';
+
+const S = config.source;
+const HEADERS = {
+  'Content-Type': 'application/json;charset=UTF-8',
+  operation: 'portal',
+  company: '1',
+  Accept: 'application/json, text/plain, */*',
+  'User-Agent': 'RongPlatformCrawler/1.0 (+tc.cdaee.com)'
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 源站两种返回信封：{msg:{data,totalCount}} 或 {data,totalCount} */
+function envelope(json) {
+  const cand = json?.msg && typeof json.msg === 'object' && (Array.isArray(json.msg.data) || json.msg.totalCount !== undefined)
+    ? json.msg
+    : json;
+  return { total: Number(cand?.totalCount ?? 0), rows: Array.isArray(cand?.data) ? cand.data : [] };
+}
+
+async function postJson(pathname, body, { retries = S.retries } = {}) {
+  let lastErr;
+  for (let i = 0; i < retries; i++) {
+    try {
+      const url = `${S.apiBase}${pathname}`;
+      const json = await requestJson(url, {
+        method: 'POST',
+        headers: HEADERS,
+        body: JSON.stringify(body),
+        timeout: S.timeoutMs
+      });
+      if (json && json.success === false) throw new Error(json.message || json.msg || '源站返回失败');
+      return json;
+    } catch (err) {
+      lastErr = err;
+      await sleep(600 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
+/** 拉取天府新区全部挂牌项目（zcgltype=0 为全部品种） */
+export async function fetchProjectList() {
+  const all = [];
+  let pageNo = 1;
+  let total = Infinity;
+  while (all.length < total && pageNo <= 20) {
+    const body = {
+      pageSize: S.pageSize,
+      pageNo,
+      zcgltype: 0,
+      xzcode: S.xzcode,
+      zt: '5',
+      sffb: '1',
+      mh: '1',
+      fbsjstring: '1',
+      mj: ''
+    };
+    const json = await postJson(S.listPath, body);
+    const { total: t, rows } = envelope(json);
+    total = t || rows.length;
+    all.push(...rows);
+    if (!rows.length || rows.length < S.pageSize) break;
+    pageNo += 1;
+  }
+  const seen = new Set();
+  return all.filter((r) => {
+    const id = String(r.zcfxxid);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** 拉取成交公示 */
+export async function fetchDeals() {
+  const all = [];
+  let pageNo = 1;
+  let total = Infinity;
+  while (all.length < total && pageNo <= 20) {
+    const json = await postJson(S.dealPath, {
+      pageNo,
+      pageSize: 100,
+      companyId: S.companyId,
+      xzcode: S.xzcode
+    });
+    const { total: t, rows } = envelope(json);
+    total = t || rows.length;
+    all.push(...rows);
+    if (!rows.length || rows.length < 100) break;
+    pageNo += 1;
+  }
+  const seen = new Set();
+  return all.filter((r) => {
+    const id = `${r.cqjyZcfxxId}_${r.xmbh}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+export async function fetchDetail(id, zcgltype) {
+  const json = await postJson(S.detailPath, { id: Number(id), zcgltype: String(zcgltype || '1') });
+  return json.msg || {};
+}
+
+function compactDetail(msg) {
+  const zcfxx = msg.cqjyZcfxx || {};
+  const zcxx = msg.cqjyZcxx || {};
+  const parcels = (msg.cqjyTdxxList || []).map((t) => ({
+    name: t.dkname,
+    area: t.mj,
+    address: t.zladdress,
+    east: t.zeast,
+    south: t.zsouth,
+    west: t.zwest,
+    north: t.znorth,
+    landType: t.tdxz || t.tdqx || ''
+  }));
+  const images = (msg.cqjyXmtp || []).map((p) => imageUrl(p.url || p.tp, S.imageBase)).filter(Boolean);
+  return {
+    contact: zcfxx.gsfrdbr || zcfxx.lxr || '',
+    phone: zcfxx.tel || zcfxx.lxdh || '',
+    deposit: zcxx.jybzj ?? null,
+    bidStep: zcxx.jtjg ?? null,
+    termYears: zcxx.zcqx ?? null,
+    payMode: zcxx.fqmx || '',
+    notice: zcxx.xmgg ? stripHtml(zcxx.xmgg).slice(0, 6000) : '',
+    noticeHtml: zcxx.xmgg || '',
+    parcels,
+    images,
+    attachments: (msg.cqjyZcfxxZyjcsqList?.cqjyZcfxxZyjcsqList || []).slice(0, 6)
+  };
+}
+
+const upsertProject = db.prepare(`
+INSERT INTO projects (zcfxxid, xmbh, xmname, street_code, street, zone, village, zcgltype, zctype, industry,
+  scale_band, area, area_unit, area_mu, term_years, price, price_unit, annual_amount, amount, owner_name, owner_type,
+  address, status, publish_at, apply_start, apply_end, bid_start, bid_end, images, image_count, is_key, created_at, updated_at)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(zcfxxid) DO UPDATE SET
+  xmbh=excluded.xmbh, xmname=excluded.xmname, street_code=excluded.street_code, street=excluded.street,
+  zone=excluded.zone, village=excluded.village, zcgltype=excluded.zcgltype, industry=excluded.industry,
+  scale_band=excluded.scale_band, area=excluded.area, area_unit=excluded.area_unit, area_mu=excluded.area_mu,
+  term_years=COALESCE(excluded.term_years, projects.term_years), price=excluded.price, price_unit=excluded.price_unit,
+  annual_amount=excluded.annual_amount, amount=excluded.amount, owner_name=excluded.owner_name,
+  owner_type=excluded.owner_type, address=excluded.address, publish_at=excluded.publish_at,
+  apply_start=excluded.apply_start, apply_end=excluded.apply_end, bid_start=excluded.bid_start, bid_end=excluded.bid_end,
+  images=excluded.images, image_count=excluded.image_count, is_key=excluded.is_key, updated_at=excluded.updated_at
+`);
+
+const upsertDeal = db.prepare(`
+INSERT INTO deals (id, project_id, xmbh, xmname, street_code, street, zcgltype, industry, area_mu, price_unit,
+  list_price, deal_price, deal_amount, list_amount, premium, winner, owner_name, deal_at, created_at, updated_at)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET
+  xmname=excluded.xmname, street_code=excluded.street_code, street=excluded.street, industry=excluded.industry,
+  area_mu=excluded.area_mu, list_price=excluded.list_price, deal_price=excluded.deal_price,
+  deal_amount=excluded.deal_amount, list_amount=excluded.list_amount, premium=excluded.premium,
+  winner=excluded.winner, deal_at=excluded.deal_at, updated_at=excluded.updated_at
+`);
+
+const existingIds = () => new Set(db.prepare('SELECT zcfxxid FROM projects').all().map((r) => r.zcfxxid));
+
+/** 详情补全（含联系人、四至、保证金、公告要点），带缓存与并发控制 */
+async function enrichDetails(ids, { force = false } = {}) {
+  const cacheDays = S.detailCacheDays;
+  const staleBefore = Date.now() - cacheDays * 86400000;
+  const targets = [];
+  const rowStmt = db.prepare('SELECT zcfxxid, zcgltype, detail_at, contact, contact_tel, summary, images FROM projects WHERE zcfxxid = ?');
+  for (const id of ids) {
+    const row = rowStmt.get(id);
+    if (!row) continue;
+    const fresh = row.detail_at && Date.parse(row.detail_at) > staleBefore;
+    if (!force && fresh) continue;
+    targets.push(row);
+  }
+
+  let ok = 0;
+  let fail = 0;
+  const queue = [...targets];
+  const worker = async () => {
+    while (queue.length) {
+      const row = queue.shift();
+      try {
+        const msg = await fetchDetail(row.zcfxxid, row.zcgltype);
+        const d = compactDetail(msg);
+        const images = d.images.length ? JSON.stringify(d.images) : row.images;
+        const summary = d.notice ? summaryFromNotice(d.notice) : row.summary || '';
+        db.prepare(`UPDATE projects SET contact = ?, contact_tel = ?, summary = ?, detail_json = ?, detail_at = ?,
+          images = ?, image_count = ?, term_years = COALESCE(term_years, ?), updated_at = ? WHERE zcfxxid = ?`)
+          .run(d.contact, d.phone, summary, JSON.stringify(d), new Date().toISOString(), images,
+            JSON.parse(images || '[]').length, d.termYears, new Date().toISOString(), row.zcfxxid);
+        ok += 1;
+      } catch (err) {
+        fail += 1;
+        console.warn(`[抓取] 详情失败 ${row.zcfxxid}: ${err.message}`);
+      }
+      await sleep(120);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, S.detailConcurrency) }, worker));
+  return { ok, fail, total: targets.length };
+}
+
+/** 全量同步：列表 + 成交 + 详情补全 + 状态刷新 */
+export async function runSync({ triggerBy = 'schedule', forceDetails = false, onLog = () => {} } = {}) {
+  const startedAt = new Date().toISOString();
+  const t0 = Date.now();
+  const before = existingIds();
+  const stats = { status: 'ok', message: '', projects: 0, newProjects: 0, updated: 0, deals: 0, newDeals: 0, details: { ok: 0, fail: 0 } };
+
+  try {
+    onLog('拉取挂牌项目列表…');
+    const rawProjects = await fetchProjectList();
+    stats.projects = rawProjects.length;
+
+    const existingDeal = new Set(
+      db.prepare('SELECT project_id FROM deals').all().map((r) => String(r.project_id))
+    );
+
+    for (const raw of rawProjects) {
+      const row = normalizeProject(raw, config);
+      if (!before.has(row.zcfxxid)) stats.newProjects += 1;
+      else stats.updated += 1;
+      const status = statusOf(raw, existingDeal.has(row.zcfxxid));
+      upsertProject.run(
+        row.zcfxxid, row.xmbh, row.xmname, row.street_code, row.street, row.zone, row.village, row.zcgltype,
+        row.zctype, row.industry, row.scale_band, row.area, row.area_unit, row.area_mu, row.term_years,
+        row.price, row.price_unit, row.annual_amount, row.amount, row.owner_name, row.owner_type, row.address,
+        status, row.publish_at, row.apply_start, row.apply_end, row.bid_start, row.bid_end, row.images,
+        row.image_count, row.is_key, startedAt, row.updated_at
+      );
+    }
+
+    onLog('拉取成交公示…');
+    let rawDeals = [];
+    try {
+      rawDeals = await fetchDeals();
+      stats.deals = rawDeals.length;
+      const existingDeals = new Set(db.prepare('SELECT id FROM deals').all().map((r) => r.id));
+      for (const raw of rawDeals) {
+        const d = normalizeDeal(raw);
+        if (!existingDeals.has(d.id)) stats.newDeals += 1;
+        upsertDeal.run(d.id, d.project_id, d.xmbh, d.xmname, d.street_code, d.street, d.zcgltype, d.industry,
+          d.area_mu, d.price_unit, d.list_price, d.deal_price, d.deal_amount, d.list_amount, d.premium,
+          d.winner, d.owner_name, d.deal_at, startedAt, d.updated_at);
+      }
+    } catch (err) {
+      stats.status = 'partial';
+      stats.message = `成交公示抓取失败：${err.message}`;
+      console.warn('[抓取] 成交公示失败', err.message);
+    }
+
+    // 成交回写：项目状态置为已成交
+    db.exec("UPDATE projects SET has_deal = 0");
+    db.exec("UPDATE projects SET has_deal = 1 WHERE zcfxxid IN (SELECT project_id FROM deals WHERE project_id IS NOT NULL)");
+    db.exec("UPDATE projects SET status = '已成交' WHERE has_deal = 1");
+
+    onLog('补全项目详情…');
+    const allIds = db.prepare('SELECT zcfxxid FROM projects ORDER BY COALESCE(publish_at, created_at) DESC').all().map((r) => r.zcfxxid);
+    stats.details = await enrichDetails(allIds, { force: forceDetails });
+
+    const maxPublish = db.prepare('SELECT MAX(publish_at) AS m FROM projects').get()?.m || null;
+    const maxDeal = db.prepare('SELECT MAX(deal_at) AS m FROM deals').get()?.m || null;
+    setMeta('last_sync_at', new Date().toISOString());
+    setMeta('last_sync_status', stats.status);
+    setMeta('data_cutoff_publish', maxPublish);
+    setMeta('data_cutoff_deal', maxDeal);
+    setMeta('source_total_projects', String(stats.projects));
+
+    const message = [stats.message, `详情成功 ${stats.details.ok} 宗／失败 ${stats.details.fail} 宗`].filter(Boolean).join('；');
+    recordSync({
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      status: stats.status,
+      trigger_by: triggerBy,
+      projects_seen: stats.projects,
+      projects_new: stats.newProjects,
+      projects_updated: stats.updated,
+      deals_seen: stats.deals,
+      deals_new: stats.newDeals,
+      details_ok: stats.details.ok,
+      details_fail: stats.details.fail,
+      duration_ms: Date.now() - t0,
+      message
+    });
+    onLog(`同步完成：项目 ${stats.projects} 宗，成交 ${stats.deals} 宗，耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    return { ok: true, ...stats, message };
+  } catch (err) {
+    console.error('[抓取] 同步失败', err);
+    recordSync({
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      status: 'failed',
+      trigger_by: triggerBy,
+      projects_seen: stats.projects,
+      deals_seen: stats.deals,
+      duration_ms: Date.now() - t0,
+      message: err.message
+    });
+    setMeta('last_sync_status', 'failed');
+    setMeta('last_sync_error', `${new Date().toISOString()} ${err.message}`);
+    return { ok: false, status: 'failed', message: err.message };
+  }
+}
+
+export function lastSync() {
+  return db.prepare('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1').get() || null;
+}
+
+export { getMeta };

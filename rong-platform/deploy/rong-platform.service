@@ -1,0 +1,24 @@
+[Unit]
+Description=Rong Integrated Service Platform (Chengdu Rural Exchange, Tianfu New Area)
+Documentation=https://zc.cdaee.com/tianfuxinqu
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/rong-platform
+EnvironmentFile=/srv/rong-platform/.env
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=5
+User=www-data
+Group=www-data
+# 生产环境建议只允许 Node 监听本机，由 Nginx 对外
+Environment=HOST=127.0.0.1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/srv/rong-platform/data
+
+[Install]
+WantedBy=multi-user.target

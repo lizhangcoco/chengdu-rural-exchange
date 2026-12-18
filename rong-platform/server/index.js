@@ -1,0 +1,208 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import config from './config.js';
+import { dispatch } from './api.js';
+import { runSync, lastSync } from './crawler.js';
+import { loadSeed, getMeta } from './db.js';
+import { rawRequest } from './http.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CACHE_DIR = path.join(config.dbFile, '..', 'cache', 'img');
+fs.mkdirSync(CACHE_DIR, { recursive: true });
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...headers
+  });
+  res.end(body);
+}
+
+function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname.replace(/^\/+/, ''));
+  if (!rel || rel.endsWith('/')) rel = `${rel}index.html`;
+  const file = path.resolve(config.publicDir, rel);
+  if (!file.startsWith(config.publicDir)) return send(res, 403, 'Forbidden');
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    // SPA 回退
+    const index = path.join(config.publicDir, 'index.html');
+    if (pathname.startsWith('/assets') || pathname.startsWith('/vendor')) return send(res, 404, 'Not Found');
+    const html = fs.readFileSync(index);
+    return send(res, 200, html, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+  }
+  const ext = path.extname(file).toLowerCase();
+  const longCache = /\.(png|jpg|jpeg|webp|svg|woff2|ico)$/.test(ext);
+  const stream = fs.createReadStream(file);
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': longCache ? 'public, max-age=604800' : 'no-cache'
+  });
+  stream.pipe(res);
+}
+
+async function handleImage(req, res, query) {
+  const u = query.get('u') || '';
+  let target;
+  try {
+    target = new URL(u);
+  } catch {
+    return send(res, 400, 'bad url');
+  }
+  if (!/^(.+\.)?cdaee\.com$/.test(target.hostname)) return send(res, 403, 'host not allowed');
+  const key = crypto.createHash('md5').update(target.href).digest('hex');
+  const cacheFile = path.join(CACHE_DIR, key);
+  const metaFile = `${cacheFile}.json`;
+  if (fs.existsSync(cacheFile)) {
+    const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+    res.writeHead(200, { 'Content-Type': meta.type, 'Cache-Control': 'public, max-age=2592000' });
+    return fs.createReadStream(cacheFile).pipe(res);
+  }
+  try {
+    const upstream = await rawRequest(target.href, {
+      headers: { Referer: `${config.source.imageBase}/`, 'User-Agent': 'Mozilla/5.0 RongPlatform' },
+      timeout: 30000
+    });
+    if (upstream.statusCode !== 200) {
+      upstream.resume();
+      return send(res, 502, `upstream ${upstream.statusCode}`);
+    }
+    const type = upstream.headers['content-type'] || 'image/jpeg';
+    const chunks = [];
+    let size = 0;
+    let aborted = false;
+    for await (const chunk of upstream) {
+      size += chunk.length;
+      if (size > 12 * 1024 * 1024) { aborted = true; break; }
+      chunks.push(chunk);
+    }
+    if (aborted) return send(res, 413, 'image too large');
+    const buf = Buffer.concat(chunks);
+    fs.writeFileSync(cacheFile, buf);
+    fs.writeFileSync(metaFile, JSON.stringify({ type, size, at: new Date().toISOString() }));
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Cache-Control': 'public, max-age=2592000',
+      'Content-Length': buf.length
+    });
+    res.end(buf);
+  } catch (err) {
+    console.warn('[图片] 代理失败', target.href, err.message);
+    send(res, 502, 'image fetch failed');
+  }
+}
+
+async function handleApi(req, res, url) {
+  const found = dispatch(req.method, url.pathname, Object.fromEntries(url.searchParams), null, req);
+  if (!found) return send(res, 404, JSON.stringify({ error: '接口不存在' }), { 'Content-Type': MIME['.json'] });
+
+  let body = {};
+  if (req.method === 'POST' || req.method === 'PUT') {
+    const raw = await new Promise((resolve, reject) => {
+      let data = '';
+      req.on('data', (c) => {
+        data += c;
+        if (data.length > 200_000) reject(new Error('请求体过大'));
+      });
+      req.on('end', () => resolve(data));
+      req.on('error', reject);
+    }).catch((e) => ({ __error: e.message }));
+    if (raw && raw.__error) return send(res, 413, JSON.stringify({ error: raw.__error }), { 'Content-Type': MIME['.json'] });
+    if (raw) {
+      try {
+        body = JSON.parse(raw || '{}');
+      } catch {
+        return send(res, 400, JSON.stringify({ error: 'JSON 解析失败' }), { 'Content-Type': MIME['.json'] });
+      }
+    }
+  }
+  const fn = found.handler;
+  const result = fn(Object.fromEntries(url.searchParams), found.params, body, req);
+  if (result === null || result === undefined) {
+    return send(res, 404, JSON.stringify({ error: '未找到数据' }), { 'Content-Type': MIME['.json'] });
+  }
+  if (result.__status) {
+    const { __status, ...rest } = result;
+    return send(res, __status, JSON.stringify(rest), { 'Content-Type': MIME['.json'] });
+  }
+  send(res, 200, JSON.stringify(result), { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try {
+    if (url.pathname === '/api/img') return handleImage(req, res, url.searchParams);
+    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+    if (url.pathname === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+    return serveStatic(req, res, url.pathname);
+  } catch (err) {
+    console.error('[服务] 请求异常', req.url, err);
+    send(res, 500, JSON.stringify({ error: '服务内部错误' }), { 'Content-Type': MIME['.json'] });
+  }
+});
+
+/* ---------------- 定时任务 ---------------- */
+let timer = null;
+
+function nextRunAt(times) {
+  const now = new Date();
+  const shanghai = new Date(now.toLocaleString('en-US', { timeZone: config.timezone }));
+  const candidates = times.map((t) => {
+    const [h, m] = t.split(':').map(Number);
+    const d = new Date(shanghai);
+    d.setHours(h, m, 0, 0);
+    if (d <= shanghai) d.setDate(d.getDate() + 1);
+    return d.getTime() - shanghai.getTime();
+  });
+  const wait = Math.min(...candidates);
+  return new Date(now.getTime() + wait);
+}
+
+function schedule() {
+  const at = nextRunAt(config.scheduleTimes);
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(async () => {
+    console.log(`[定时] ${config.scheduleTimes.join('/')} 触发，开始同步`);
+    await runSync({ triggerBy: 'schedule' });
+    schedule();
+  }, Math.max(30_000, at.getTime() - Date.now()));
+  console.log(`[定时] 下一次同步：${at.toLocaleString('zh-CN', { timeZone: config.timezone })}（${config.timezone}）`);
+}
+
+loadSeed();
+
+server.listen(config.port, config.host, async () => {
+  console.log(`蓉综合服务平台已启动：http://${config.host}:${config.port}`);
+  console.log(`数据源：${config.source.portal} → ${config.source.apiBase}`);
+  schedule();
+  const last = lastSync();
+  const stale = !last || Date.now() - Date.parse(last.finished_at || last.started_at) > config.bootSyncMinIntervalHours * 3600_000;
+  if (config.syncOnBoot && stale) {
+    console.log('[启动] 库存数据偏旧，执行一次增量同步…');
+    runSync({ triggerBy: 'boot' }).catch((e) => console.error('启动同步失败', e));
+  }
+  console.log(`[启动] 当前库内数据截止：${getMeta('data_cutoff_publish') || '—'}`);
+});
+
+process.on('SIGTERM', () => {
+  console.log('收到 SIGTERM，关闭服务');
+  server.close(() => process.exit(0));
+});

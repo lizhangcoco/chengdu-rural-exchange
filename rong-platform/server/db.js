@@ -1,0 +1,175 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import config from './config.js';
+
+fs.mkdirSync(path.dirname(config.dbFile), { recursive: true });
+
+export const db = new DatabaseSync(config.dbFile);
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA synchronous = NORMAL;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS projects (
+  zcfxxid TEXT PRIMARY KEY,
+  xmbh TEXT, xmname TEXT NOT NULL,
+  street_code TEXT, street TEXT, zone TEXT, village TEXT,
+  zcgltype TEXT, zctype TEXT, industry TEXT, scale_band TEXT,
+  area REAL, area_unit TEXT, area_mu REAL, term_years INTEGER,
+  price REAL, price_unit TEXT, annual_amount REAL, amount REAL,
+  owner_name TEXT, owner_type TEXT, address TEXT,
+  status TEXT DEFAULT '挂牌中',
+  publish_at TEXT, apply_start TEXT, apply_end TEXT, bid_start TEXT, bid_end TEXT,
+  contact TEXT, contact_tel TEXT, summary TEXT,
+  images TEXT, image_count INTEGER DEFAULT 0,
+  is_key INTEGER DEFAULT 0, has_deal INTEGER DEFAULT 0,
+  detail_json TEXT, detail_at TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_projects_street ON projects(street_code);
+CREATE INDEX IF NOT EXISTS idx_projects_industry ON projects(industry);
+CREATE INDEX IF NOT EXISTS idx_projects_publish ON projects(publish_at DESC);
+
+CREATE TABLE IF NOT EXISTS deals (
+  id TEXT PRIMARY KEY,
+  project_id TEXT, xmbh TEXT, xmname TEXT,
+  street_code TEXT, street TEXT, zcgltype TEXT, industry TEXT,
+  area_mu REAL, price_unit TEXT,
+  list_price REAL, deal_price REAL, deal_amount REAL, list_amount REAL,
+  premium REAL, winner TEXT, owner_name TEXT, deal_at TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_deals_street ON deals(street_code);
+CREATE INDEX IF NOT EXISTS idx_deals_at ON deals(deal_at DESC);
+
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at TEXT, finished_at TEXT, status TEXT,
+  trigger_by TEXT, projects_seen INTEGER, projects_new INTEGER, projects_updated INTEGER,
+  deals_seen INTEGER, deals_new INTEGER, details_ok INTEGER, details_fail INTEGER,
+  duration_ms INTEGER, message TEXT
+);
+
+CREATE TABLE IF NOT EXISTS demands (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL, type TEXT, industry TEXT, street TEXT,
+  area_need TEXT, budget TEXT, contact TEXT, phone TEXT,
+  detail TEXT, source TEXT DEFAULT '平台发布', status TEXT DEFAULT '对接中',
+  created_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS policies (
+  id TEXT PRIMARY KEY, title TEXT, level TEXT, category TEXT, issuer TEXT,
+  doc_no TEXT, publish_date TEXT, effective TEXT, apply_to TEXT,
+  industries TEXT, streets TEXT, summary TEXT, points TEXT, url TEXT,
+  hot INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS services (
+  id TEXT PRIMARY KEY, name TEXT, category TEXT, org TEXT, intro TEXT,
+  strengths TEXT, contact TEXT, phone TEXT, area TEXT, rating REAL, cases INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS investors (
+  id TEXT PRIMARY KEY, name TEXT, type TEXT, industries TEXT, scale TEXT,
+  region TEXT, intent TEXT, contact TEXT, phone TEXT, joined_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS streets (
+  code TEXT PRIMARY KEY, name TEXT, lng REAL, lat REAL, zone TEXT,
+  tags TEXT, focus TEXT, industries TEXT, intro TEXT, contact TEXT, phone TEXT
+);
+
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+`);
+
+export function getMeta(k, d = null) {
+  const row = db.prepare('SELECT v FROM meta WHERE k = ?').get(k);
+  return row ? row.v : d;
+}
+
+export function setMeta(k, v) {
+  db.prepare('INSERT INTO meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, String(v));
+}
+
+/** 种子数据：每次启动覆盖写（便于运营直接改 JSON 生效） */
+export function loadSeed() {
+  const dir = config.seedDir;
+  const read = (f) => {
+    const p = path.join(dir, f);
+    return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+  };
+
+  const streets = read('streets.json');
+  if (Array.isArray(streets)) {
+    const st = db.prepare(`INSERT INTO streets(code,name,lng,lat,zone,tags,focus,industries,intro,contact,phone)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(code) DO UPDATE SET name=excluded.name,lng=excluded.lng,lat=excluded.lat,zone=excluded.zone,
+      tags=excluded.tags,focus=excluded.focus,industries=excluded.industries,intro=excluded.intro,
+      contact=excluded.contact,phone=excluded.phone`);
+    for (const s of streets) {
+      st.run(s.code, s.name, s.lng, s.lat, s.zone, JSON.stringify(s.tags || []), s.focus || '',
+        JSON.stringify(s.industries || []), s.intro || '', s.contact || '', s.phone || '');
+    }
+  }
+
+  const policies = read('policies.json');
+  if (Array.isArray(policies)) {
+    db.exec('DELETE FROM policies');
+    const st = db.prepare(`INSERT INTO policies(id,title,level,category,issuer,doc_no,publish_date,effective,apply_to,
+      industries,streets,summary,points,url,hot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const p of policies) {
+      st.run(p.id, p.title, p.level, p.category, p.issuer || '', p.docNo || '', p.publishDate || '',
+        p.effective || '', p.applyTo || '', JSON.stringify(p.industries || []), JSON.stringify(p.streets || []),
+        p.summary || '', JSON.stringify(p.points || []), p.url || '', p.hot ? 1 : 0);
+    }
+  }
+
+  const services = read('services.json');
+  if (Array.isArray(services)) {
+    db.exec('DELETE FROM services');
+    const st = db.prepare(`INSERT INTO services(id,name,category,org,intro,strengths,contact,phone,area,rating,cases)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const s of services) {
+      st.run(s.id, s.name, s.category, s.org || '', s.intro || '', JSON.stringify(s.strengths || []),
+        s.contact || '', s.phone || '', s.area || '', s.rating || null, s.cases || 0);
+    }
+  }
+
+  const investors = read('investors.json');
+  if (Array.isArray(investors)) {
+    db.exec('DELETE FROM investors');
+    const st = db.prepare(`INSERT INTO investors(id,name,type,industries,scale,region,intent,contact,phone,joined_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`);
+    for (const i of investors) {
+      st.run(i.id, i.name, i.type || '', JSON.stringify(i.industries || []), i.scale || '', i.region || '',
+        i.intent || '', i.contact || '', i.phone || '', i.joinedAt || '');
+    }
+  }
+
+  const demands = read('demands.json');
+  if (Array.isArray(demands)) {
+    const count = db.prepare('SELECT COUNT(*) AS c FROM demands WHERE source = ?').get('平台发布');
+    if (!count || count.c === 0) {
+      const st = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+      for (const d of demands) {
+        st.run(d.title, d.type || '', d.industry || '', d.street || '', d.areaNeed || '', d.budget || '',
+          d.contact || '', d.phone || '', d.detail || '', '平台发布', d.status || '对接中', d.createdAt || new Date().toISOString());
+      }
+    }
+  }
+}
+
+export function recordSync(row) {
+  db.prepare(`INSERT INTO sync_runs(started_at,finished_at,status,trigger_by,projects_seen,projects_new,
+    projects_updated,deals_seen,deals_new,details_ok,details_fail,duration_ms,message)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    row.started_at, row.finished_at, row.status, row.trigger_by,
+    row.projects_seen || 0, row.projects_new || 0, row.projects_updated || 0,
+    row.deals_seen || 0, row.deals_new || 0, row.details_ok || 0, row.details_fail || 0,
+    row.duration_ms || 0, row.message || ''
+  );
+}
+
+export default db;

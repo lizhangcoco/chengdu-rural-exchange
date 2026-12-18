@@ -1,0 +1,7 @@
+data/rong.db
+data/rong.db-shm
+data/rong.db-wal
+data/cache/
+.env
+node_modules/
+*.log

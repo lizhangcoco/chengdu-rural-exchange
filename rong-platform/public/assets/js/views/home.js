@@ -1,0 +1,237 @@
+import { get } from '../api.js';
+import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date } from '../ui.js';
+
+const heroMetrics = (k) => `
+  <div class="hero-metrics">
+    <div class="hero-metric"><b>${num(k.projectTotal)}<i>宗</i></b><span>入库可交易、可招商项目</span></div>
+    <div class="hero-metric"><b>${num(k.dealTotal)}<i>宗</i></b><span>累计成交（挂牌即成交通道）</span></div>
+    <div class="hero-metric"><b>${num(k.dealRate, 1)}<i>%</i></b><span>项目成交率</span></div>
+    <div class="hero-metric"><b>${num(k.streetsCovered)}<i>个街道</i></b><span>覆盖 ${num(k.villagesCovered)} 个村（社区）</span></div>
+  </div>`;
+
+function kpiCards(k) {
+  const cards = [
+    { label: '在库项目', value: num(k.projectTotal), unit: '宗', foot: `可继续对接 ${num(k.projectOpen)} 宗` },
+    { label: '累计成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}%` },
+    { label: '成交金额（源站口径合计）', value: moneyShort(k.dealAmount), unit: '', foot: '含租金年化与作价入股总额，口径不一' },
+    { label: '溢价成交宗数', value: num(k.premiumCount), unit: '宗', foot: `占有溢价项目 ${num(k.premiumShare, 1)}%` },
+    { label: '平均溢价幅度', value: num(k.avgPremium, 1), unit: '%', foot: `最高 ${num(k.maxPremium, 1)}%` },
+    { label: '溢价增收测算', value: moneyShort(k.gainEstimate), unit: '', foot: '集体溢价增收（估算口径）' }
+  ];
+  return `<div class="kpi-grid">${cards
+    .map(
+      (c) => `<div class="kpi">
+        <div class="kpi-label">${esc(c.label)}</div>
+        <div class="kpi-value">${esc(c.value)}${c.unit ? `<small>${esc(c.unit)}</small>` : ''}</div>
+        <div class="kpi-foot">${esc(c.foot)}</div>
+      </div>`
+    )
+    .join('')}</div>`;
+}
+
+const steps = [
+  { n: '01', t: '摸底建档', d: '逐宗核查权属、面积、现状与规划管控，形成资源、问题、措施三张清单，按可交易、可招商、暂缓盘活三类入库。' },
+  { n: '02', t: '包装入库', d: '采集区位交通、基础设施、产业准入、要素成本与收益测算，把地块变成有图、有价、有政策的招商产品。' },
+  { n: '03', t: '进场交易', d: '统一公告发布、报名竞价、合同签订与交割结算，集体作为转出方免收交易服务费，小额项目走绿色通道。' },
+  { n: '04', t: '履约服务', d: '合同体检、欠租处置、鉴证融资与信用记录，把交易前后的服务链全部接起来。' }
+];
+
+export async function render(view, { state, navigate }) {
+  view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:320px"></div></div>';
+  const [ov, mapData] = await Promise.all([get('/overview'), get('/map')]);
+  const k = ov.kpis;
+  state.overview = ov;
+
+  const topStreets = [...mapData.streets].sort((a, b) => b.projects - a.projects).slice(0, 9);
+
+  view.innerHTML = `
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <span class="hero-tag">蓉交易 · 天府新区创新试点平台</span>
+        <h1>让每一处乡村资源<br>被看见、被<span>定价</span>、被激活</h1>
+        <p class="hero-lead">
+          蓉综合服务平台隶属成都农交所「蓉交易」品牌，是专门服务四川天府新区的创新试点平台。
+          以资源清单化、项目产品化、交易规范化、服务链条化为路径，把分散、闲置的资源变成可交易、可定价、可监管的资产。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-gold" href="#/projects">浏览精选项目</a>
+          <a class="btn" style="background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.24)" href="#/map">打开产业地图</a>
+          <a class="btn" style="background:transparent;color:#f0dcae;border-color:rgba(200,160,74,.5)" href="#/demands?post=1">发布投资需求</a>
+        </div>
+        ${heroMetrics(k)}
+      </div>
+    </section>
+
+    <div class="wrap">${kpiCards(k)}</div>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="home-grid">
+          <div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>产业地图 · 全区态势</h3>
+                <a class="more" href="#/map">进入产业地图 →</a>
+              </div>
+              <div class="panel-body" style="padding:6px 8px 0">
+                <div id="homeMap" class="chart-box" style="height:318px"></div>
+                <p class="small muted" style="padding:0 8px 6px">气泡大小＝在库项目数，颜色＝主导业态；点击气泡进入该街道产业视图。</p>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head">
+                <h3>最新挂牌项目</h3>
+                <a class="more" href="#/projects">查看全部 →</a>
+              </div>
+              <div class="panel-body tight">
+                <div class="list-rows">
+                  ${ov.recentProjects
+                    .map(
+                      (p) => `<a class="row-item" href="#/project/${esc(p.zcfxxid)}">
+                        <div class="row-main">
+                          <span class="row-title">${esc(p.xmname)}</span>
+                          <div class="row-meta">
+                            <span>${esc(p.street || '—')}</span>
+                            ${indBadge(p.industry, state.industries)}
+                            <span>${p.area ? `${num(p.area, 1)} ${esc(p.area_unit)}` : '面积未标注'}</span>
+                            <span>发布 ${esc(date(p.publish_at))}</span>
+                          </div>
+                        </div>
+                        <div class="row-side">
+                          <span class="row-amount">${p.price ? num(p.price) : '面议'} <small>${esc(p.price_unit || '')}</small></span>
+                          ${statusBadge(p)}
+                        </div>
+                      </a>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>业态结构</h3>
+                <span class="hint">按项目库业态标签</span>
+              </div>
+              <div class="panel-body" style="padding:4px 8px 0">
+                <div id="homeDonut" class="chart-box small" style="height:236px"></div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head">
+                <h3>成交动态</h3>
+                <a class="more" href="#/ledger">增收台账 →</a>
+              </div>
+              <div class="panel-body tight">
+                <div class="list-rows">
+                  ${ov.recentDeals
+                    .map(
+                      (d) => `<a class="row-item" href="${d.project_id ? `#/project/${esc(d.project_id)}` : '#/ledger'}">
+                        <div class="row-main">
+                          <span class="row-title">${esc(d.xmname)}</span>
+                          <div class="row-meta">
+                            <span>${esc(d.street || '—')}</span>
+                            <span>竞得 ${esc(d.winner || '—')}</span>
+                            <span>${esc(date(d.deal_at))}</span>
+                          </div>
+                        </div>
+                        <div class="row-side">
+                          ${d.premium > 0 ? `<span class="badge badge-key">溢价 ${num(d.premium, 1)}%</span>` : '<span class="badge badge-ghost">底价成交</span>'}
+                        </div>
+                      </a>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-bottom:8px">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2>平台怎么用</h2>
+            <p>按照方案“摸底建档—包装入库—进场交易—履约服务”的全链条设计，村集体只需按清单准备材料，其余由平台全程帮办。</p>
+          </div>
+          <a class="more" href="#/services">服务机构与帮办流程 →</a>
+        </div>
+        <div class="home-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+          ${steps
+            .map(
+              (s) => `<div class="panel"><div class="panel-body">
+                <div class="mono" style="color:#c8a04a;font-weight:600">${s.n}</div>
+                <h4 style="margin:6px 0 6px;font-size:15px">${esc(s.t)}</h4>
+                <p class="small muted" style="line-height:1.7">${esc(s.d)}</p>
+              </div></div>`
+            )
+            .join('')}
+        </div>
+        <div class="note" style="margin-top:18px">
+          <b>数据说明：</b>本专区项目与成交数据来自成都农交所天府新区交易数据（zc.cdaee.com/tianfuxinqu），每日 06:30 / 11:30 / 16:30 / 21:30 自动同步。
+          源站挂牌数据截止 ${esc(date(ov.dataCutoff.publish))}，成交数据截止 ${esc(date(ov.dataCutoff.deal))}；页面展示的是平台库存的真实数据，未做虚构补录。
+          产业地图为街道点位示意，行政界线以主管部门公布为准。
+        </div>
+      </div>
+    </section>
+  `;
+
+  const charts = [];
+  const mk = (el, option) => {
+    const inst = window.echarts.init(el, null, { renderer: 'canvas' });
+    inst.setOption(option);
+    charts.push(inst);
+    return inst;
+  };
+
+  // 迷你产业地图
+  const el = document.getElementById('homeMap');
+  if (el) {
+    await import('../mapcore.js').then(async (m) => {
+      await m.ensureChengdu();
+      const inst = mk(el, m.bubbleOption({ streets: mapData.streets, industries: state.industries, metric: 'projects', minimal: true }));
+      inst.on('click', (p) => {
+        if (p.componentSubType === 'scatter' && p.data?.code) navigate(`#/map?street=${p.data.code}`);
+      });
+    });
+  }
+
+  const donut = document.getElementById('homeDonut');
+  if (donut) {
+    const data = ov.byIndustry.filter((x) => x.n > 0).map((x) => ({
+      name: industryMeta(x.industry, state.industries).name,
+      value: x.n,
+      itemStyle: { color: industryMeta(x.industry, state.industries).color }
+    }));
+    mk(donut, {
+      ...chartBase,
+      tooltip: { ...chartBase.tooltip, trigger: 'item', formatter: (p) => `${p.name}<br/>${p.value} 宗（${p.percent}%）` },
+      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11.5, color: '#6a7d75' } },
+      series: [
+        {
+          type: 'pie',
+          radius: ['46%', '70%'],
+          center: ['50%', '44%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
+          label: { show: false },
+          emphasis: { label: { show: true, fontSize: 13, fontWeight: 600, formatter: '{b}\n{d}%' } },
+          data
+        }
+      ]
+    });
+  }
+
+  const onResize = () => charts.forEach((c) => c.resize());
+  window.addEventListener('resize', onResize);
+  return () => {
+    window.removeEventListener('resize', onResize);
+    charts.forEach((c) => c.dispose());
+  };
+}

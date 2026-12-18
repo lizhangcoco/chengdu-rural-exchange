@@ -1,0 +1,206 @@
+import { get } from './api.js';
+import { esc, dateTime, toast, debounce } from './ui.js';
+
+export const state = {
+  industries: [],
+  scaleBands: [],
+  types: {},
+  overview: null
+};
+
+const routes = [
+  { re: /^\/?$/, key: 'home', load: () => import('./views/home.js') },
+  { re: /^\/projects\/?$/, key: 'projects', load: () => import('./views/projects.js') },
+  { re: /^\/project\/([\w-]+)\/?$/, key: 'projects', load: () => import('./views/project.js'), params: ['id'] },
+  { re: /^\/demands\/?$/, key: 'demands', load: () => import('./views/demands.js') },
+  { re: /^\/map\/?$/, key: 'map', load: () => import('./views/map.js') },
+  { re: /^\/policies\/?$/, key: 'policies', load: () => import('./views/policies.js') },
+  { re: /^\/services\/?$/, key: 'services', load: () => import('./views/services.js') },
+  { re: /^\/investors\/?$/, key: 'investors', load: () => import('./views/investors.js') },
+  { re: /^\/ledger\/?$/, key: 'ledger', load: () => import('./views/ledger.js') },
+  { re: /^\/status\/?$/, key: 'status', load: () => import('./views/status.js') }
+];
+
+function parseHash() {
+  const raw = location.hash.replace(/^#/, '') || '/';
+  const [path, query = ''] = raw.split('?');
+  return { path: path || '/', query: Object.fromEntries(new URLSearchParams(query)) };
+}
+
+let cleanup = null;
+let currentKey = '';
+
+function disposeCharts(container) {
+  if (!window.echarts) return;
+  container.querySelectorAll('div').forEach((el) => {
+    const inst = window.echarts.getInstanceByDom(el);
+    if (inst) inst.dispose();
+  });
+}
+
+async function renderRoute() {
+  const { path, query } = parseHash();
+  const view = document.getElementById('view');
+  const hit = routes.find((r) => r.re.test(path));
+  if (!hit) {
+    view.innerHTML = '<div class="wrap section"><div class="empty"><b>页面不存在</b><div>请从导航栏重新选择栏目。</div></div></div>';
+    return;
+  }
+  if (typeof cleanup === 'function') {
+    try { cleanup(); } catch { /* ignore */ }
+    cleanup = null;
+  }
+  disposeCharts(view);
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === hit.key));
+  document.getElementById('nav').classList.remove('open');
+
+  const m = path.match(hit.re);
+  const params = {};
+  if (hit.params) hit.params.forEach((name, i) => { params[name] = decodeURIComponent(m[i + 1] || ''); });
+
+  const mod = await hit.load().catch((e) => {
+    console.error(e);
+    return null;
+  });
+  if (!mod) {
+    view.innerHTML = `<div class="wrap section">${'<div class="empty"><b>页面加载失败</b><div>请刷新后重试。</div></div>'}</div>`;
+    return;
+  }
+  view.innerHTML = '<div class="wrap"><div class="skeleton loading-block"></div></div>';
+  const isSame = currentKey === `${hit.key}:${JSON.stringify(params)}`;
+  currentKey = `${hit.key}:${JSON.stringify(params)}`;
+  if (!isSame) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  try {
+    cleanup = await mod.render(view, { params, query, state, navigate });
+  } catch (err) {
+    console.error(err);
+    view.innerHTML = `<div class="wrap section"><div class="empty"><b>内容加载失败</b><div>${esc(err.message || '未知错误')}</div></div></div>`;
+  }
+}
+
+export function navigate(hash) {
+  if (location.hash === hash) renderRoute();
+  else location.hash = hash;
+}
+
+/* ---------------- 数据同步条 ---------------- */
+function nextSyncText(times) {
+  if (!times || !times.length) return '—';
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(now).split(':').map(Number);
+  const nowMin = parts[0] * 60 + parts[1];
+  const candidates = times.map((t) => {
+    const [h, mi] = t.split(':').map(Number);
+    return h * 60 + mi;
+  }).sort((a, b) => a - b);
+  const next = candidates.find((c) => c > nowMin);
+  return next === undefined ? `${times[0]}（次日）` : times[candidates.indexOf(next)];
+}
+
+async function loadDatabar() {
+  const box = document.getElementById('databarInner');
+  try {
+    const s = await get('/status');
+    state.status = s;
+    const ok = s.lastStatus === 'ok' || s.lastStatus === 'partial';
+    const cutoffPublish = (s.cutoffs?.publish || '').slice(0, 10);
+    const cutoffDeal = (s.cutoffs?.deal || '').slice(0, 10);
+    const next = nextSyncText(s.schedule);
+    box.innerHTML = `
+      <span class="databar-item"><i class="pulse ${ok ? '' : 'warn'}"></i>数据同步 <b>${esc(dateTime(s.lastSync))}</b></span>
+      <span class="databar-sep">|</span>
+      <span class="databar-item">源站数据截止：挂牌 <b>${esc(cutoffPublish || '—')}</b> · 成交 <b>${esc(cutoffDeal || '—')}</b></span>
+      <span class="databar-sep">|</span>
+      <span class="databar-item">每日自动同步 ${esc((s.schedule || []).join(' / '))}（北京时间），下次 <b>${esc(next)}</b></span>
+      <span class="databar-sep">|</span>
+      <a class="databar-item" href="#/status">查看数据源与同步记录 →</a>
+    `;
+    const badge = document.getElementById('syncBadge');
+    if (badge) badge.classList.toggle('is-warn', !ok);
+  } catch {
+    box.innerHTML = '<span class="databar-item"><i class="pulse warn"></i>数据服务连接中…</span>';
+  }
+}
+
+/* ---------------- 全局搜索 ---------------- */
+function initSearch() {
+  const layer = document.getElementById('searchLayer');
+  const input = document.getElementById('searchInput');
+  const results = document.getElementById('searchResults');
+  const open = () => {
+    layer.hidden = false;
+    setTimeout(() => input.focus(), 30);
+  };
+  const close = () => { layer.hidden = true; };
+
+  document.getElementById('searchBtn').addEventListener('click', open);
+  document.getElementById('searchClose').addEventListener('click', close);
+  layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { close(); document.getElementById('nav').classList.remove('open'); }
+    if (e.key === 'Enter' && !layer.hidden) {
+      const q = input.value.trim();
+      if (q) { close(); navigate(`#/projects?q=${encodeURIComponent(q)}`); }
+    }
+  });
+
+  const run = debounce(async () => {
+    const q = input.value.trim();
+    if (q.length < 2) {
+      results.innerHTML = '<p class="muted small" style="padding:10px">至少输入 2 个字开始检索。</p>';
+      return;
+    }
+    results.innerHTML = '<p class="muted small" style="padding:10px">检索中…</p>';
+    try {
+      const r = await get('/search', { q });
+      const blocks = [];
+      if (r.projects?.length) {
+        blocks.push('<div class="sr-group">项目</div>');
+        r.projects.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/project/${esc(p.id)}"><span class="badge">${esc(p.industry || '项目')}</span><span>${esc(p.title)}</span></a>`);
+        });
+      }
+      if (r.policies?.length) {
+        blocks.push('<div class="sr-group">政策</div>');
+        r.policies.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/policies?q=${encodeURIComponent(q)}"><span class="badge badge-key">${esc(p.level || '政策')}</span><span>${esc(p.title)}</span></a>`);
+        });
+      }
+      if (r.demands?.length) {
+        blocks.push('<div class="sr-group">需求</div>');
+        r.demands.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/demands?q=${encodeURIComponent(q)}"><span class="badge badge-open">${esc(p.type || '需求')}</span><span>${esc(p.title)}</span></a>`);
+        });
+      }
+      results.innerHTML = blocks.length ? blocks.join('') : '<p class="muted small" style="padding:10px">未找到匹配内容，试试“冷链”“塘堰”“永兴”等关键词。</p>';
+      results.querySelectorAll('a').forEach((a) => a.addEventListener('click', close));
+    } catch (e) {
+      results.innerHTML = `<p class="muted small" style="padding:10px">检索失败：${esc(e.message)}</p>`;
+    }
+  }, 280);
+  input.addEventListener('input', run);
+}
+
+async function boot() {
+  document.getElementById('year').textContent = new Date().getFullYear();
+  document.getElementById('menuBtn').addEventListener('click', () => {
+    document.getElementById('nav').classList.toggle('open');
+  });
+  initSearch();
+  window.addEventListener('hashchange', renderRoute);
+  try {
+    const meta = await get('/industries');
+    state.industries = meta.industries || [];
+    state.scaleBands = meta.scaleBands || [];
+    state.types = meta.types || {};
+  } catch (e) {
+    toast('基础配置加载失败，请刷新', 'err');
+  }
+  loadDatabar();
+  renderRoute();
+  setInterval(loadDatabar, 5 * 60 * 1000);
+}
+
+boot();
