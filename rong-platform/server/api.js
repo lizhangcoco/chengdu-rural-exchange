@@ -625,9 +625,68 @@ const adminActor = (req, body) => {
   }
 };
 
+/* ---------------- 首页数据驾驶舱：近 12 个月趋势 + 状态构成（实时 SQL） ---------------- */
+const STATUS_BUCKET = {
+  已成交: '成交', 已终止: '终止', 已鉴证: '鉴证', 报名中: '报名中'
+};
+const STATUS_ORDER = ['成交', '终止', '鉴证', '报名中', '其他'];
+
+function dashboardPayload() {
+  const m = metricsPayload();
+  const now = new Date();
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  /* 按北京时间归属月份，与页面展示的源站日期一致 */
+  const listed = db.prepare(`SELECT substr(datetime(publish_at, '+8 hours'), 1, 7) m, COUNT(*) c
+    FROM projects WHERE publish_at IS NOT NULL GROUP BY m`).all();
+  const deals = db.prepare(`SELECT substr(datetime(deal_at, '+8 hours'), 1, 7) m, COUNT(*) c
+    FROM deals WHERE deal_at IS NOT NULL GROUP BY m`).all();
+  const toMap = (rows) => Object.fromEntries(rows.map((r) => [r.m, r.c]));
+  const lm = toMap(listed);
+  const dm = toMap(deals);
+  const listedSeries = months.map((x) => lm[x] || 0);
+  const dealSeries = months.map((x) => dm[x] || 0);
+  const sum = (arr) => arr.reduce((s, x) => s + x, 0);
+
+  const rows = db.prepare('SELECT status, COUNT(*) c FROM projects GROUP BY status').all();
+  const mix = Object.fromEntries(STATUS_ORDER.map((k) => [k, 0]));
+  for (const r of rows) mix[STATUS_BUCKET[r.status] || '其他'] += r.c;
+  const statusMix = STATUS_ORDER.map((name) => ({ name, value: mix[name] }));
+  const mixTotal = statusMix.reduce((s, x) => s + x.value, 0);
+
+  const span = (a, b) => (a && b ? `${a} 至 ${b}` : '暂无数据');
+  const trendCaliber = `新增挂牌：按项目编号（xmbh）去重，按源站发布时间（projects.publish_at）归属月份；成交：按成交公告（002/003）去重，按成交时间（deals.deal_at）归属月份；统计最近 12 个月（北京时间），无数据月份计 0。`;
+  const mixCaliber = `项目状态构成：按项目编号（xmbh）去重，一个项目只归入一个状态；优先顺序为终止 > 成交 > 鉴证 > 报名中 > 其他，取最新公告状态，合计等于在库项目总数 ${m.kpis.projectTotal} 宗。`;
+
+  return {
+    updatedAt: m.updatedAt,
+    range: m.range,
+    total: m.kpis.projectTotal,
+    dealt: m.kpis.dealt,
+    investors: m.kpis.investors,
+    trend: {
+      months,
+      listed: listedSeries,
+      deals: dealSeries,
+      listedTotal: sum(listedSeries),
+      dealTotal: sum(dealSeries)
+    },
+    statusMix,
+    mixTotal,
+    caliber: {
+      trend: `${trendCaliber}统计范围：${span(m.range.publishFrom, m.range.publishTo)}；成交范围：${span(m.range.dealFrom, m.range.dealTo)}。`,
+      statusMix: mixCaliber
+    }
+  };
+}
+
 export const handlers = {
   'GET /api/overview': () => overview(),
   'GET /api/metrics': () => metricsPayload(),
+  'GET /api/dashboard': () => dashboardPayload(),
   'GET /api/map': (q) => mapData(q),
   'GET /api/streets': () => ({ streets: STREETS, updatedAt: getMeta('last_sync_at') }),
   'GET /api/streets/:code': (q, params) => streetDetail(params.code),

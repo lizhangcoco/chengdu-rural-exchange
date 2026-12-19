@@ -1,19 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, kpiCard, caliberBox } from '../ui.js';
-
-const kpiCards = (k, cal = {}) => {
-  const pct30 = k.projectTotal ? ((k.newProjects30 / k.projectTotal) * 100).toFixed(1) : null;
-  const cards = [
-    { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: [`挂牌 ${num(k.listed)} 宗`, `成交 ${num(k.dealt)} 宗`], tip: cal.projectTotal },
-    { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: [`挂牌公告 ${num(k.annListing)} 条`, '按项目编号去重'], tip: cal.listed },
-    { label: '成交项目', value: num(k.dealt), unit: '宗', foot: [`报名中 ${num(k.signing)} 宗`, `可对接 ${num(k.projectOpen)} 宗`], tip: cal.dealt },
-    { label: '鉴证项目', value: num(k.certified), unit: '宗', foot: [`鉴证公告 ${num(k.annCert)} 条`, `覆盖 ${num(k.certified)}/${num(k.projectTotal)} 宗`], tip: cal.certified },
-    { label: '终止项目', value: num(k.terminated), unit: '宗', foot: [`终止公告 ${num(k.annTerminated)} 条`, `覆盖 ${num(k.terminated)}/${num(k.projectTotal)} 宗`], tip: cal.terminated },
-    { label: '投资主体', value: num(k.investors), unit: '家', foot: [`覆盖 ${esc(k.winnerCoverage)} 条成交`, `按受让方去重 ${num(k.investors)} 家`], tip: cal.investors },
-    { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: ['按源站发布时间统计', pct30 ? `占项目总数 ${pct30}%` : '暂无数据'], tip: cal.newProjects30 }
-  ];
-  return `<div class="kpi-grid seven">${cards.map(kpiCard).join('')}</div>`;
-};
+import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, caliberBox } from '../ui.js';
 
 const steps = [
   { n: '01', t: '摸底建档', d: '逐宗核查权属、面积、现状与规划管控，形成资源、问题、措施三张清单，按可交易、可招商、暂缓盘活三类入库。' },
@@ -24,7 +10,7 @@ const steps = [
 
 export async function render(view, { state, navigate, query }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:320px"></div></div>';
-  const [ov, mapData] = await Promise.all([get('/overview'), get('/map')]);
+  const [ov, mapData, dash] = await Promise.all([get('/overview'), get('/map'), get('/dashboard')]);
   const k = ov.kpis;
   const cal = ov.caliber || {};
   state.overview = ov;
@@ -51,8 +37,42 @@ export async function render(view, { state, navigate, query }) {
     </section>
 
     <div class="wrap">
-      ${kpiCards(k, cal)}
-      <p class="range-note"><b>统计范围：</b>项目 ${esc(span(ov.range.publishFrom, ov.range.publishTo))} · 成交 ${esc(span(ov.range.dealFrom, ov.range.dealTo))}（按 projects.publish_at / deals.deal_at 的 MIN/MAX 实时计算，源站发布时间）</p>
+      <section class="dash" aria-label="交易态势数据驾驶舱">
+        <div class="dash-head">
+          <div class="dash-title">
+            <span class="dash-tag">数据驾驶舱 · DATA COCKPIT</span>
+            <h2>交易态势</h2>
+            <p>近 12 个月新增挂牌与成交走势、在库项目状态构成，数据随同步实时刷新</p>
+          </div>
+          <div class="dash-stats">
+            <div><b>${num(dash.total)}</b><span>在库项目（宗）</span></div>
+            <i></i>
+            <div><b>${num(dash.dealt)}</b><span>成交项目（宗）</span></div>
+            <i></i>
+            <div><b>${num(dash.investors)}</b><span>投资主体（家）</span></div>
+          </div>
+        </div>
+        <div class="dash-grid">
+          <div class="dash-panel">
+            <div class="dash-panel-head">
+              <h3>新增挂牌与成交趋势</h3>
+              <span>近 12 个月 · 单位：宗</span>
+            </div>
+            <div id="dashTrend" class="dash-chart"></div>
+          </div>
+          <div class="dash-panel">
+            <div class="dash-panel-head">
+              <h3>项目状态构成</h3>
+              <span>按项目编号去重 · 合计 ${num(dash.mixTotal)} 宗</span>
+            </div>
+            <div id="dashMix" class="dash-chart"></div>
+          </div>
+        </div>
+        <div class="dash-foot">
+          <span>统计范围：项目 ${esc(span(dash.range.publishFrom, dash.range.publishTo))} · 成交 ${esc(span(dash.range.dealFrom, dash.range.dealTo))}；近 12 个月新增挂牌 ${num(dash.trend.listedTotal)} 宗、成交 ${num(dash.trend.dealTotal)} 宗（按 projects.publish_at / deals.deal_at 实时计算）</span>
+          <a href="#/ledger">查看盘活台账 →</a>
+        </div>
+      </section>
       ${caliberBox([
         { name: '覆盖范围', text: `${k.streetsCovered} 个街道 / ${k.villagesCovered} 个村（社区）；另有 ${k.unknownStreet} 宗源站未标注街道，单列统计，不计入覆盖数。` },
         { name: '公告明细', text: `共 ${k.announcementTotal} 条：挂牌 ${k.annListing}、成交公示 ${k.annDealNotice}、成交公告 ${k.annDeal}、鉴证 ${k.annCert}、终止 ${k.annTerminated}、变更 ${k.annChanged}。公告条数不与项目数混用。` },
@@ -200,6 +220,119 @@ export async function render(view, { state, navigate, query }) {
       inst.on('click', (p) => {
         if (p.componentSubType === 'scatter' && p.data?.code) navigate(`#/map?street=${p.data.code}`);
       });
+    });
+  }
+
+  /* 数据驾驶舱：近 12 个月趋势（柱+线） */
+  const trendEl = document.getElementById('dashTrend');
+  if (trendEl) {
+    const months = dash.trend.months || [];
+    const label = (m) => String(m || '').slice(2).replace('-', '/');
+    const axisText = { color: 'rgba(232,240,255,.55)', fontSize: 11 };
+    const note = (t) => `<div style="margin-top:6px;color:rgba(232,240,255,.5);font-size:11px;line-height:1.6">${t}</div>`;
+    mk(trendEl, {
+      backgroundColor: 'transparent',
+      grid: { left: 6, right: 14, top: 38, bottom: 2, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,.045)' } },
+        backgroundColor: 'rgba(6,18,36,.94)',
+        borderColor: 'rgba(140,180,255,.28)',
+        borderWidth: 1,
+        textStyle: { color: '#e8f0ff', fontSize: 12 },
+        formatter: (ps) => {
+          const i = ps?.[0]?.dataIndex ?? 0;
+          return `<div style="font-weight:600;margin-bottom:4px">${esc(months[i] || '')}</div>
+            新增挂牌 <b style="color:#f6b45a">${num(dash.trend.listed[i] || 0)}</b> 宗<br/>
+            成交 <b style="color:#5ab0ff">${num(dash.trend.deals[i] || 0)}</b> 宗
+            ${note('挂牌按源站发布时间、成交按成交时间归属月份；项目按编号去重、成交按 002/003 去重')}`;
+        }
+      },
+      legend: {
+        top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10,
+        textStyle: { color: 'rgba(232,240,255,.72)', fontSize: 12 },
+        data: ['新增挂牌', '成交']
+      },
+      xAxis: {
+        type: 'category',
+        data: months.map(label),
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,.16)' } },
+        axisTick: { show: false },
+        axisLabel: axisText
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,.07)' } },
+        axisLabel: axisText
+      },
+      series: [
+        {
+          name: '新增挂牌',
+          type: 'bar',
+          barMaxWidth: 22,
+          data: dash.trend.listed,
+          itemStyle: {
+            borderRadius: [4, 4, 0, 0],
+            color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#f8c069' }, { offset: 1, color: '#dd7c15' }
+            ])
+          }
+        },
+        {
+          name: '成交',
+          type: 'line',
+          smooth: true,
+          symbol: 'circle',
+          symbolSize: 6,
+          data: dash.trend.deals,
+          lineStyle: { width: 2.4, color: '#5ab0ff' },
+          itemStyle: { color: '#5ab0ff', borderColor: '#0a2444', borderWidth: 1 },
+          areaStyle: {
+            color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(90,176,255,.28)' }, { offset: 1, color: 'rgba(90,176,255,0)' }
+            ])
+          }
+        }
+      ]
+    });
+  }
+
+  /* 数据驾驶舱：项目状态构成环图 */
+  const mixEl = document.getElementById('dashMix');
+  if (mixEl) {
+    const palette = { 成交: '#35d0a5', 终止: '#8f9bb3', 鉴证: '#f2a73b', 报名中: '#5ab0ff', 其他: '#42557a' };
+    const data = (dash.statusMix || []).filter((x) => x.value > 0)
+      .map((x) => ({ ...x, itemStyle: { color: palette[x.name] || '#42557a' } }));
+    mk(mixEl, {
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: 'rgba(6,18,36,.94)',
+        borderColor: 'rgba(140,180,255,.28)',
+        borderWidth: 1,
+        textStyle: { color: '#e8f0ff', fontSize: 12 },
+        formatter: (p) => `${p.name}：<b>${num(p.value)}</b> 宗（${p.percent}%）<div style="margin-top:6px;color:rgba(232,240,255,.5);font-size:11px;line-height:1.6">按项目编号去重，状态互斥，合计 ${num(dash.mixTotal)} 宗</div>`
+      },
+      legend: {
+        bottom: 2, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 10,
+        textStyle: { color: 'rgba(232,240,255,.68)', fontSize: 11.5 }
+      },
+      graphic: [
+        { type: 'text', left: 'center', top: '32%', style: { text: String(dash.mixTotal), fill: '#ffffff', fontSize: 26, fontWeight: 600, textAlign: 'center' } },
+        { type: 'text', left: 'center', top: '45%', style: { text: '在库项目（宗）', fill: 'rgba(232,240,255,.55)', fontSize: 11, textAlign: 'center' } }
+      ],
+      series: [{
+        type: 'pie',
+        radius: ['54%', '76%'],
+        center: ['50%', '42%'],
+        avoidLabelOverlap: true,
+        itemStyle: { borderColor: '#0a2444', borderWidth: 2, borderRadius: 3 },
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: { scale: true, scaleSize: 4, label: { show: true, color: '#fff', fontSize: 12, fontWeight: 600, formatter: '{b} {d}%' } },
+        data
+      }]
     });
   }
 
