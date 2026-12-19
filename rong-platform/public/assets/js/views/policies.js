@@ -57,6 +57,7 @@ export async function render(view, { state, query }) {
   async function load() {
     listEl.innerHTML = '<div class="skeleton loading-block"></div>';
     const data = await get('/policies', { q: st.q, level: st.level, category: st.category, industry: st.industry });
+    if (!listEl.isConnected) return;
     meta = { levels: data.levels, categories: data.categories };
     renderChips();
     document.getElementById('qCount').textContent = `共 ${num(data.total)} 条`;

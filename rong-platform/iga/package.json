@@ -1,0 +1,13 @@
+{
+  "name": "rong-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "蓉综合服务平台 · 天府新区乡村资源对接专区（IGA Pages 全栈版）",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@iga-pages/blob": "^1.0.3"
+  }
+}

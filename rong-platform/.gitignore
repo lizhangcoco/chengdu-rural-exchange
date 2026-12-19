@@ -5,3 +5,4 @@ data/cache/
 .env
 node_modules/
 *.log
+.iga/

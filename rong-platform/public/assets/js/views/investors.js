@@ -49,6 +49,7 @@ export async function render(view, { state }) {
   async function load() {
     listEl.innerHTML = '<div class="skeleton loading-block"></div>';
     const data = await get('/investors', { industry: st.industry, scale: st.scale, q: st.q });
+    if (!listEl.isConnected) return;
     document.getElementById('ivTotal').textContent = `${num(data.all)} 家`;
     document.getElementById('ivDeals').textContent = `${num(data.totalDeals)} 宗`;
     document.getElementById('ivAmount').textContent = money(data.items.reduce((a, x) => a + x.amount, 0));
