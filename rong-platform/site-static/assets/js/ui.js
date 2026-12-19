@@ -1,0 +1,202 @@
+/* 通用 UI 工具：转义、格式化、徽标、抽屉、提示 */
+
+export const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+export const num = (n, d = 0) => {
+  if (n === null || n === undefined || n === '' || Number.isNaN(Number(n))) return '—';
+  return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+
+export function money(n) {
+  if (n === null || n === undefined || n === '' || Number.isNaN(Number(n))) return '—';
+  const v = Number(n);
+  if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(2)} 亿元`;
+  if (Math.abs(v) >= 1e4) return `${(v / 1e4).toFixed(1)} 万元`;
+  return `${num(v)} 元`;
+}
+
+export function moneyShort(n) {
+  if (!n) return '—';
+  const v = Number(n);
+  if (Math.abs(v) >= 1e8) return `${(v / 1e8).toFixed(2)}亿`;
+  if (Math.abs(v) >= 1e4) return `${(v / 1e4).toFixed(1)}万`;
+  return num(v);
+}
+
+export function area(a, unit = '亩') {
+  if (!a) return '—';
+  return `${num(a, Number(a) < 10 ? 2 : 1)} ${unit}`;
+}
+
+export function date(s) {
+  if (!s) return '—';
+  return String(s).slice(0, 10);
+}
+
+export function dateTime(s) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return String(s).slice(0, 16);
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+  }).format(d);
+}
+
+export const IND_COLORS = {
+  facility_agri: '#2f8f5b',
+  cold_chain: '#2b6cb0',
+  homestay: '#c2762c',
+  commerce: '#7b5ea7',
+  labor: '#b4412c',
+  eco: '#0f8b8d'
+};
+
+export const industryMeta = (key, list = []) => list.find((i) => i.key === key) || { key, name: key || '其他', color: IND_COLORS[key] || '#7d8f87' };
+
+export function indBadge(key, list) {
+  const m = industryMeta(key, list);
+  return `<span class="badge badge-ind" style="background:${m.color}1f;color:${m.color}">${esc(m.name)}</span>`;
+}
+
+export function statusBadge(p) {
+  if (p.has_deal === 1 || p.status === '已成交') return '<span class="badge badge-dealt">已成交</span>';
+  if (p.status === '竞价中') return '<span class="badge badge-open">竞价中</span>';
+  if (p.status === '报名中') return '<span class="badge badge-open">报名中</span>';
+  if (p.status === '已结束') return '<span class="badge badge-ghost">可对接</span>';
+  return `<span class="badge badge-ghost">${esc(p.status || '挂牌中')}</span>`;
+}
+
+export function priceText(p) {
+  if (!p.price) return '价格面议';
+  return `${num(p.price)} <small>${esc(p.price_unit || '')}</small>`;
+}
+
+export function toast(msg, type = 'ok') {
+  const root = document.getElementById('toastRoot');
+  const el = document.createElement('div');
+  el.className = `toast${type === 'err' ? ' err' : ''}`;
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+export function openDrawer({ title, body, foot = '', onMount }) {
+  const root = document.getElementById('drawerRoot');
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="drawer-mask" data-close></div>
+    <div class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <h3>${esc(title)}</h3>
+        <button class="btn btn-quiet btn-sm" data-close>关闭</button>
+      </div>
+      <div class="drawer-body">${body}</div>
+      ${foot ? `<div class="drawer-foot">${foot}</div>` : ''}
+    </div>`;
+  const close = () => {
+    root.hidden = true;
+    root.innerHTML = '';
+    document.body.style.overflow = '';
+  };
+  root.querySelectorAll('[data-close]').forEach((n) => n.addEventListener('click', close));
+  document.body.style.overflow = 'hidden';
+  if (onMount) onMount(root, close);
+  return close;
+}
+
+export function skeleton(n = 1, cls = 'loading-block') {
+  return Array.from({ length: n }, () => `<div class="skeleton ${cls}"></div>`).join('');
+}
+
+export function emptyBox(title, sub = '') {
+  return `<div class="empty"><b>${esc(title)}</b>${sub ? `<div>${esc(sub)}</div>` : ''}</div>`;
+}
+
+export function pager({ page, pages, total }, onGo) {
+  if (pages <= 1) return `<div class="pager"><span class="pager-info">共 ${num(total)} 条</span></div>`;
+  const btn = (p, label, disabled = false, active = false) =>
+    `<button data-page="${p}" ${disabled ? 'disabled' : ''} class="${active ? 'active' : ''}">${label}</button>`;
+  const list = [];
+  const push = (p) => list.push(btn(p, p, false, p === page));
+  const windowStart = Math.max(1, Math.min(page - 2, pages - 4));
+  if (windowStart > 1) {
+    push(1);
+    if (windowStart > 2) list.push('<span class="muted small">…</span>');
+  }
+  for (let p = windowStart; p <= Math.min(pages, windowStart + 4); p++) push(p);
+  if (windowStart + 4 < pages) {
+    if (windowStart + 5 < pages) list.push('<span class="muted small">…</span>');
+    push(pages);
+  }
+  const html = `<div class="pager">
+    ${btn(page - 1, '上一页', page <= 1)}
+    ${list.join('')}
+    ${btn(page + 1, '下一页', page >= pages)}
+    <span class="pager-info">共 ${num(total)} 条 / ${pages} 页</span>
+  </div>`;
+  setTimeout(() => {
+    document.querySelectorAll('.pager [data-page]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const p = Number(b.dataset.page);
+        if (p >= 1 && p <= pages && p !== page) onGo(p);
+      });
+    });
+  });
+  return html;
+}
+
+/** ECharts 统一风格 */
+export const chartBase = {
+  color: ['#0d5c46', '#c8a04a', '#2b6cb0', '#c2762c', '#7b5ea7', '#0f8b8d'],
+  textStyle: { fontFamily: '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif', color: '#33473f' },
+  tooltip: {
+    backgroundColor: 'rgba(10,47,38,.94)',
+    borderWidth: 0,
+    padding: [8, 12],
+    textStyle: { color: '#fff', fontSize: 12.5 },
+    extraCssText: 'border-radius:8px;box-shadow:0 8px 24px rgba(10,47,38,.25);'
+  }
+};
+
+export function axisStyle(extra = {}) {
+  return {
+    axisLine: { lineStyle: { color: '#dbe4dd' } },
+    axisTick: { show: false },
+    axisLabel: { color: '#6a7d75', fontSize: 11.5 },
+    splitLine: { lineStyle: { color: '#eef2ee' } },
+    ...extra
+  };
+}
+
+export function debounce(fn, ms = 260) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+export function imageSrc(url) {
+  return url || ''; // 静态包：源站图片为公网绝对地址，浏览器直连
+}
+
+export function timeAgo(iso) {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const diff = Date.now() - t;
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return '刚刚';
+  if (m < 60) return `${m} 分钟前`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} 小时前`;
+  const d = Math.floor(h / 24);
+  return `${d} 天前`;
+}

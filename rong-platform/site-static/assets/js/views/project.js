@@ -1,0 +1,254 @@
+import { get, post } from '../api.js';
+import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, openDrawer, toast, emptyBox } from '../ui.js';
+
+export async function render(view, { params, state }) {
+  view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:280px"></div></div>';
+  let p;
+  try {
+    p = await get(`/projects/${params.id}`);
+  } catch (e) {
+    view.innerHTML = `<div class="wrap section">${emptyBox('项目不存在或已下架', e.message)}</div>`;
+    return;
+  }
+  document.title = `${p.xmname} · 蓉综合服务平台`;
+  const d = p.detail || {};
+  const parcels = d.parcels || [];
+  const images = (p.images?.length ? p.images : d.images?.length ? d.images : []).slice(0, 8);
+  const deal = p.deal;
+
+  const timeline = buildTimeline(p, deal);
+
+  view.innerHTML = `
+    <div class="wrap">
+      <div class="crumbs"><a href="#/">首页</a> / <a href="#/projects">精选项目</a> / <span class="muted">${esc(p.xmbh || p.zcfxxid)}</span></div>
+
+      <div class="detail-grid">
+        <div>
+          <div class="gallery">
+            <div class="gallery-main" id="galleryMain">
+              ${images.length ? `<img src="${imageSrc(images[0])}" alt="${esc(p.xmname)}" onerror="this.parentNode.innerHTML='<span class=ph>暂无实景图片</span>'" />` : '<span class="ph">暂无实景图片</span>'}
+            </div>
+            ${
+              images.length > 1
+                ? `<div class="gallery-thumbs" id="galleryThumbs">
+                    ${images.map((src, i) => `<button data-src="${esc(src)}" class="${i === 0 ? 'active' : ''}"><img src="${imageSrc(src)}" loading="lazy" alt="实景 ${i + 1}" /></button>`).join('')}
+                  </div>`
+                : ''
+            }
+          </div>
+
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-body">
+              <div class="flex center gap-8" style="flex-wrap:wrap">
+                ${indBadge(p.industry, state.industries)}
+                ${statusBadge(p)}
+                <span class="badge badge-ghost">${esc(p.zcgltypeName)}</span>
+                ${p.is_key ? '<span class="badge badge-key">重点推荐</span>' : ''}
+              </div>
+              <h1 class="detail-title" style="margin-top:10px">${esc(p.xmname)}</h1>
+              <div class="row-meta" style="font-size:12.5px">
+                <span>${esc(p.street || '—')}${p.village ? ` · ${esc(p.village)}` : ''}</span>
+                <span>项目编号 ${esc(p.xmbh || '—')}</span>
+                <span>发布 ${esc(date(p.publish_at))}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head"><h3>挂牌信息</h3><span class="hint">数据来源：成都农交所天府新区交易数据</span></div>
+            <div class="panel-body" style="padding:0">
+              <table class="info-table">
+                <tr><th>挂牌价格</th><td><b style="font-size:16px;color:#0d5c46">${p.price ? `${num(p.price)} ${esc(p.price_unit)}` : '价格面议'}</b>${d.deposit ? `<span class="muted small">（保证金 ${num(d.deposit)} 元）</span>` : ''}</td></tr>
+                <tr><th>流转期限</th><td>${p.term_years ? `${num(p.term_years)} 年` : '—'}${d.payMode ? `<span class="muted small">（${esc(d.payMode)}）</span>` : ''}</td></tr>
+                <tr><th>标的面积</th><td>${p.area ? `${num(p.area, 2)} ${esc(p.area_unit)}` : '—'}${p.area_unit === '㎡' && p.area_mu ? `<span class="muted small">（约 ${num(p.area_mu, 2)} 亩）</span>` : ''}</td></tr>
+                <tr><th>转出方</th><td>${esc(p.owner_name || '—')}<span class="muted small"> · ${esc(p.owner_type || '')}</span></td></tr>
+                <tr><th>坐落</th><td>${esc(p.address || '—')}</td></tr>
+                <tr><th>报名时间</th><td>${dateTime(p.apply_start)} 至 ${dateTime(p.apply_end)}</td></tr>
+                <tr><th>竞价时间</th><td>${dateTime(p.bid_start)} 至 ${dateTime(p.bid_end)}</td></tr>
+                ${d.bidStep ? `<tr><th>加价幅度</th><td>${num(d.bidStep)}</td></tr>` : ''}
+                ${deal ? `<tr><th>成交信息</th><td>竞得人 <b>${esc(deal.winner || '—')}</b>　成交价 ${deal.deal_price ? num(deal.deal_price) : '—'} ${esc(deal.price_unit)}${deal.premium > 0 ? `　<span class="badge badge-key">溢价 ${num(deal.premium, 1)}%</span>` : ''}</td></tr>` : ''}
+              </table>
+            </div>
+          </div>
+
+          ${
+            parcels.length
+              ? `<div class="panel" style="margin-top:16px">
+                  <div class="panel-head"><h3>地块与四至</h3><span class="hint">${parcels.length} 个地块</span></div>
+                  <div class="panel-body" style="padding:0">
+                    ${parcels
+                      .map(
+                        (t) => `<table class="info-table">
+                          <tr><th>地块名称</th><td>${esc(t.name || '—')}</td></tr>
+                          <tr><th>坐落</th><td>${esc(t.address || '—')}</td></tr>
+                          <tr><th>面积</th><td>${t.area ? `${num(t.area, 2)} 亩` : '—'}</td></tr>
+                          <tr><th>四至</th><td class="small">东：${esc(t.east || '—')}<br/>南：${esc(t.south || '—')}<br/>西：${esc(t.west || '—')}<br/>北：${esc(t.north || '—')}</td></tr>
+                        </table>`
+                      )
+                      .join('<div class="hr-dashed"></div>')}
+                  </div>
+                </div>`
+              : ''
+          }
+
+          ${
+            d.notice
+              ? `<div class="panel" style="margin-top:16px">
+                  <div class="panel-head"><h3>挂牌公告要点</h3><span class="hint">摘自源站公告，以正式公告为准</span></div>
+                  <div class="panel-body">
+                    <div class="notice" id="notice">${esc(d.notice)}</div>
+                    <button class="btn btn-quiet btn-sm mt-12" id="noticeToggle">展开全文</button>
+                  </div>
+                </div>`
+              : ''
+          }
+
+          ${
+            p.similar?.length
+              ? `<div class="panel" style="margin-top:16px">
+                  <div class="panel-head"><h3>同街道同类项目</h3><a class="more" href="#/projects?street=${esc(p.street_code)}&industry=${esc(p.industry)}">更多 →</a></div>
+                  <div class="panel-body tight">
+                    <div class="list-rows">
+                      ${p.similar
+                        .map(
+                          (s) => `<a class="row-item" href="#/project/${esc(s.zcfxxid)}">
+                            <div class="row-main"><span class="row-title">${esc(s.xmname)}</span>
+                              <div class="row-meta"><span>${esc(s.street)}</span><span>${s.area ? `${num(s.area, 1)} ${esc(s.area_unit)}` : '—'}</span></div>
+                            </div>
+                            <div class="row-side"><span class="row-amount">${s.price ? num(s.price) : '面议'} <small>${esc(s.price_unit || '')}</small></span></div>
+                          </a>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
+        </div>
+
+        <aside>
+          <div class="side-card">
+            <div class="side-body">
+              <div class="small muted">项目联系人</div>
+              <div class="contact-name">${esc(d.contact || '天府新区农交所服务专员')}</div>
+              <div class="contact-tel">${esc(d.phone || '028-64572723')}</div>
+              <div class="contact-line">成都农村产权交易所天府新区分公司</div>
+              <div class="flex gap-8 mt-12">
+                <a class="btn btn-primary btn-sm" style="flex:1" href="tel:${esc(d.phone || '02864572723')}">电话咨询</a>
+                <button class="btn btn-ghost btn-sm" style="flex:1" id="bookVisit">预约看地</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-card">
+            <div class="panel-head"><h3>交易进度</h3></div>
+            <div class="side-body">
+              <div class="timeline">
+                ${timeline
+                  .map(
+                    (t) => `<div class="timeline-item ${t.done ? 'done' : ''}">
+                      <b>${esc(t.title)}</b><span>${esc(t.time || '—')}</span>
+                    </div>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="side-card">
+            <div class="panel-head"><h3>交易与服务提示</h3></div>
+            <div class="side-body">
+              <ul class="admit-list" style="line-height:1.8">
+                <li>集体作为转出方的项目免收交易服务费</li>
+                <li>土地经营权服务费按一年期租金计费</li>
+                <li>签约使用国家部委示范文本（GF—2021—2606 / 2607）</li>
+                <li>通过平台盘活的闲置资产可申请省级补贴（拟出台）</li>
+              </ul>
+              <a class="btn btn-quiet btn-sm w100 mt-12" href="#/policies">查看政策依据</a>
+            </div>
+          </div>
+
+          <div class="side-card">
+            <div class="panel-head"><h3>数据与同步</h3></div>
+            <div class="side-body small muted" style="line-height:1.8">
+              <div>数据来源：成都农交所天府新区交易数据</div>
+              <div>源站编号：${esc(p.zcfxxid)}</div>
+              <div>入库时间：${esc(dateTime(p.updated_at))}</div>
+              <div>页面数据每日定时同步，公告与成交结果以源站正式发布为准。</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  `;
+
+  const thumbs = document.getElementById('galleryThumbs');
+  if (thumbs) {
+    thumbs.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-src]');
+      if (!b) return;
+      document.querySelectorAll('#galleryThumbs button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById('galleryMain').innerHTML = `<img src="${imageSrc(b.dataset.src)}" alt="实景" />`;
+    });
+  }
+
+  const nt = document.getElementById('noticeToggle');
+  if (nt) {
+    nt.addEventListener('click', () => {
+      const n = document.getElementById('notice');
+      n.classList.toggle('expanded');
+      nt.textContent = n.classList.contains('expanded') ? '收起' : '展开全文';
+    });
+  }
+
+  document.getElementById('bookVisit').addEventListener('click', () => {
+    openDrawer({
+      title: '预约看地 / 对接洽谈',
+      body: `
+        <div class="note" style="margin-bottom:14px">提交后由天府新区农交所服务专员在 1 个工作日内与您联系，安排看地、政策解读与挂牌辅导。</div>
+        <div class="form-grid">
+          <div class="field full"><label>项目名称</label><input class="input" value="${esc(p.xmname)}" readonly /></div>
+          <div class="field"><label>联系人 *</label><input class="input" id="vName" placeholder="您的姓名或单位名称" /></div>
+          <div class="field"><label>联系电话 *</label><input class="input" id="vPhone" placeholder="手机号或座机" /></div>
+          <div class="field full"><label>拟了解内容</label><textarea class="textarea" id="vNote" placeholder="如：看地时间、周边配套、租金能否分期、是否可作价入股等"></textarea></div>
+        </div>
+        <div class="form-hint mt-12">您的联系方式仅用于本次对接，平台不会对外公开。</div>`,
+      foot: '<button class="btn btn-primary" id="vSubmit">提交预约</button>',
+      onMount: (root, close) => {
+        root.querySelector('#vSubmit').addEventListener('click', async () => {
+          const contact = root.querySelector('#vName').value.trim();
+          const phone = root.querySelector('#vPhone').value.trim();
+          const note = root.querySelector('#vNote').value.trim();
+          if (!contact) return toast('请填写联系人', 'err');
+          if (!/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(phone)) return toast('请填写有效联系电话', 'err');
+          try {
+            const r = await post('/demands', {
+              title: `预约看地：${p.xmname}`.slice(0, 80),
+              type: '预约看地', industry: p.industry, street: p.street,
+              contact, phone, detail: `${note}\n（关联项目：${p.xmbh || p.zcfxxid}）`
+            });
+            toast(r.message || '已提交');
+            close();
+          } catch (e) {
+            toast(e.message, 'err');
+          }
+        });
+      }
+    });
+  });
+  return () => { document.title = '蓉综合服务平台 · 天府新区乡村资源对接专区'; };
+}
+
+function buildTimeline(p, deal) {
+  const items = [];
+  const fmt = (s) => (s ? dateTime(s) : '');
+  items.push({ title: '挂牌发布', time: fmt(p.publish_at), done: true });
+  if (p.apply_start || p.apply_end) items.push({ title: '报名期', time: `${fmt(p.apply_start)} — ${fmt(p.apply_end)}`, done: true });
+  if (p.bid_start || p.bid_end) items.push({ title: '竞价', time: `${fmt(p.bid_start)} — ${fmt(p.bid_end)}`, done: true });
+  if (deal) items.push({ title: '成交确认', time: fmt(deal.deal_at), done: true });
+  else if (p.status === '已结束') items.push({ title: '挂牌结束（未成交，可继续对接）', time: '', done: false });
+  else items.push({ title: '待成交', time: '', done: false });
+  items.push({ title: '合同签订与交割', time: '由平台全程帮办', done: !!deal });
+  return items;
+}
