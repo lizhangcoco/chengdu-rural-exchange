@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>管理控制台 · 招商综合服务平台</title>
+<link rel="icon" type="image/png" href="/assets/logo.png">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=20261219m3">
+</head>
+<body class="admin-body">
+<div id="adminRoot"></div>
+<div class="modal-mask" id="adminModalMask"><div class="modal"><div class="modal-head"><h3 id="adminModalTitle"></h3><button class="modal-close" onclick="AdminUI.closeModal()">×</button></div><div class="modal-body" id="adminModalBody"></div></div></div>
+<div class="toast" id="adminToast"></div>
+<script>window.onerror = function (msg, src, line, col) { var d = document.getElementById('adminRoot'); if (d && !d.innerHTML) d.innerHTML = '<pre style="padding:24px;margin:40px auto;max-width:640px;color:#B2422E;background:#fff;border:1px solid #DCD5BF;border-radius:10px;white-space:pre-wrap">脚本错误: ' + msg + '\n位置: ' + (src || '') + ' 第 ' + line + ' 行</pre>'; return false; };</script>
+<script src="/admin/assets/admin.js?v=20261219m3"></script>
+</body>
+</html>

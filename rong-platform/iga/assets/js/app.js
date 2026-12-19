@@ -72,6 +72,7 @@ async function renderRoute() {
   if (!isSame) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   try {
     cleanup = await mod.render(view, { params, query, state, navigate });
+    markScrollableTables(view);
   } catch (err) {
     console.error(err);
     view.innerHTML = `<div class="wrap section"><div class="empty"><b>内容加载失败</b><div>${esc(err.message || '未知错误')}</div></div></div>`;
@@ -81,6 +82,21 @@ async function renderRoute() {
 export function navigate(hash) {
   if (location.hash === hash) renderRoute();
   else location.hash = hash;
+}
+
+/* 宽表：标记可横向滚动，给出滑动提示与键盘可达性 */
+function markScrollableTables(root) {
+  root.querySelectorAll('.table-wrap').forEach((w) => {
+    const scrollable = w.scrollWidth > w.clientWidth + 2;
+    w.classList.toggle('is-scrollable', scrollable);
+    if (scrollable) {
+      w.setAttribute('tabindex', '0');
+      w.setAttribute('aria-label', '表格较宽，可左右滑动查看');
+    } else {
+      w.removeAttribute('tabindex');
+      w.removeAttribute('aria-label');
+    }
+  });
 }
 
 /* ---------------- 数据同步条 ---------------- */
@@ -185,9 +201,16 @@ function initSearch() {
 
 async function boot() {
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.getElementById('menuBtn').addEventListener('click', () => {
-    document.getElementById('nav').classList.toggle('open');
-  });
+  const menuBtn = document.getElementById('menuBtn');
+  const navEl = document.getElementById('nav');
+  const setMenu = (open) => {
+    navEl.classList.toggle('open', open);
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('nav-open', open);
+  };
+  menuBtn.addEventListener('click', () => setMenu(!navEl.classList.contains('open')));
+  navEl.addEventListener('click', (e) => { if (e.target.tagName === 'A') setMenu(false); });
+  window.addEventListener('resize', () => { if (window.innerWidth > 900) setMenu(false); });
   initSearch();
   window.addEventListener('hashchange', renderRoute);
   try {
