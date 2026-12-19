@@ -310,13 +310,12 @@ function statusPayload() {
   };
   return {
     source: {
-      portal: config.source.portal,
-      api: config.source.apiBase,
-      xzcode: config.source.xzcode,
-      companyId: config.source.companyId,
-      region: '四川天府新区（直管区）'
+      portal: config.portal2.portal,
+      api: config.portal2.site,
+      mode: '新平台挂牌公告 / 成交公告（全文检索接口）',
+      region: config.source.region
     },
-    schedule: config.scheduleTimes,
+    schedule: { intervalSeconds: config.portal2.pollSeconds, jitterSeconds: config.portal2.pollJitterSeconds },
     timezone: config.timezone,
     lastSync: getMeta('last_sync_at'),
     lastStatus: getMeta('last_sync_status'),

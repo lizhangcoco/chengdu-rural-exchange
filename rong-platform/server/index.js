@@ -143,7 +143,10 @@ async function handleApi(req, res, url) {
     const { __status, ...rest } = result;
     return send(res, __status, JSON.stringify(rest), { 'Content-Type': MIME['.json'] });
   }
-  send(res, 200, JSON.stringify(result), { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+  const payload = result && typeof result === 'object' && !Array.isArray(result)
+    ? { ...result, syncedAt: getMeta('last_sync_at') || null, dataVersion: getMeta('data_version') || null }
+    : result;
+  send(res, 200, JSON.stringify(payload), { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -159,46 +162,48 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-/* ---------------- 定时任务 ---------------- */
-let timer = null;
+/* ---------------- 近实时轮询 ---------------- */
+let pollTimer = null;
+let syncing = false;
+let pollFailures = 0;
 
-function nextRunAt(times) {
-  const now = new Date();
-  const shanghai = new Date(now.toLocaleString('en-US', { timeZone: config.timezone }));
-  const candidates = times.map((t) => {
-    const [h, m] = t.split(':').map(Number);
-    const d = new Date(shanghai);
-    d.setHours(h, m, 0, 0);
-    if (d <= shanghai) d.setDate(d.getDate() + 1);
-    return d.getTime() - shanghai.getTime();
-  });
-  const wait = Math.min(...candidates);
-  return new Date(now.getTime() + wait);
+function schedulePoll(delayMs) {
+  if (pollTimer) clearTimeout(pollTimer);
+  const base = delayMs ?? config.portal2.pollSeconds * 1000;
+  const jitter = Math.floor(Math.random() * config.portal2.pollJitterSeconds * 1000);
+  pollTimer = setTimeout(pollOnce, Math.max(20_000, base + jitter));
 }
 
-function schedule() {
-  const at = nextRunAt(config.scheduleTimes);
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(async () => {
-    console.log(`[定时] ${config.scheduleTimes.join('/')} 触发，开始同步`);
-    await runSync({ triggerBy: 'schedule' });
-    schedule();
-  }, Math.max(30_000, at.getTime() - Date.now()));
-  console.log(`[定时] 下一次同步：${at.toLocaleString('zh-CN', { timeZone: config.timezone })}（${config.timezone}）`);
+async function pollOnce() {
+  if (syncing) return schedulePoll();
+  syncing = true;
+  let ok = true;
+  try {
+    const r = await runSync({ triggerBy: 'poll' });
+    ok = r.ok !== false;
+  } catch (e) {
+    ok = false;
+    console.error('[轮询] 同步异常', e);
+  } finally {
+    syncing = false;
+  }
+  if (ok) {
+    pollFailures = 0;
+    schedulePoll();
+  } else {
+    pollFailures += 1;
+    const backoff = Math.min(config.portal2.pollSeconds * 1000 * 2 ** pollFailures, 30 * 60_000);
+    console.log(`[轮询] 第 ${pollFailures} 次失败，${Math.round(backoff / 1000)}s 后重试`);
+    schedulePoll(backoff);
+  }
 }
 
 loadSeed();
 
 server.listen(config.port, config.host, async () => {
   console.log(`蓉交易 · 天府新区招商综合服务平台已启动：http://${config.host}:${config.port}`);
-  console.log(`数据源：${config.source.portal} → ${config.source.apiBase}`);
-  schedule();
-  const last = lastSync();
-  const stale = !last || Date.now() - Date.parse(last.finished_at || last.started_at) > config.bootSyncMinIntervalHours * 3600_000;
-  if (config.syncOnBoot && stale) {
-    console.log('[启动] 库存数据偏旧，执行一次增量同步…');
-    runSync({ triggerBy: 'boot' }).catch((e) => console.error('启动同步失败', e));
-  }
+  console.log(`数据源：${config.portal2.portal}（新平台），轮询间隔 ${config.portal2.pollSeconds}s`);
+  pollOnce();
   console.log(`[启动] 当前库内数据截止：${getMeta('data_cutoff_publish') || '—'}`);
 });
 
