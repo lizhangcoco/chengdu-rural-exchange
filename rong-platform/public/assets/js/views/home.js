@@ -1,32 +1,24 @@
 import { get } from '../api.js';
-import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl } from '../ui.js';
+import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, kpiCard, caliberBox } from '../ui.js';
 
 const heroMetrics = (k) => `
   <div class="hero-metrics">
-    <div class="hero-metric"><b>${num(k.projectTotal)}<i>宗</i></b><span>在库交易项目</span></div>
-    <div class="hero-metric"><b>${num(k.dealTotal)}<i>宗</i></b><span>累计成交（挂牌即成交通道）</span></div>
+    <div class="hero-metric"><b>${num(k.projectTotal)}<i>宗</i></b><span>在库交易项目（按项目编号去重）</span></div>
+    <div class="hero-metric"><b>${num(k.dealTotal)}<i>宗</i></b><span>成交公告（与项目一一对应）</span></div>
     <div class="hero-metric"><b>${num(k.dealRate, 1)}<i>%</i></b><span>项目成交率</span></div>
     <div class="hero-metric"><b>${num(k.streetsCovered)}<i>个街道</i></b><span>覆盖 ${num(k.villagesCovered)} 个村（社区）</span></div>
   </div>`;
 
-function kpiCards(k) {
+function kpiCards(k, cal = {}) {
   const cards = [
-    { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `可继续对接 ${num(k.projectOpen)} 宗` },
-    { label: '累计成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}%` },
-    { label: '成交规模（源站口径）', value: moneyShort(k.dealAmount), unit: '', foot: '含租金年化与作价入股总额，口径不一' },
-    { label: '溢价成交宗数', value: num(k.premiumCount), unit: '宗', foot: `占有溢价项目 ${num(k.premiumShare, 1)}%` },
-    { label: '平均溢价幅度', value: num(k.avgPremium, 1), unit: '%', foot: `最高 ${num(k.maxPremium, 1)}%` },
-    { label: '溢价增收测算', value: moneyShort(k.gainEstimate), unit: '', foot: '集体溢价增收（估算口径）' }
+    { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `可继续对接 ${num(k.projectOpen)} 宗 · 报名中 ${num(k.signing)} 宗`, tip: cal.projectTotal },
+    { label: '累计成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}% · 溢价成交 ${num(k.premiumDeals)} 宗`, tip: cal.dealTotal },
+    { label: '挂牌面积', value: num(k.areaMu, 0), unit: '亩', foot: `亩当量合计 · ${num(k.areaMissing)} 宗未标注面积`, tip: cal.areaMu },
+    { label: '年化租金成交额', value: moneyShort(k.rentAmount), unit: '元', foot: '仅“元/年、元/亩/年”口径', tip: cal.rentAmount },
+    { label: '作价入股总额', value: moneyShort(k.equityAmount), unit: '元', foot: `${num(k.equityDeals)} 宗 · 与租金口径不可相加`, tip: cal.equityAmount },
+    { label: '近 30 天新增挂牌', value: num(k.newProjects30), unit: '宗', foot: '按源站发布时间统计', tip: cal.newProjects30 }
   ];
-  return `<div class="kpi-grid">${cards
-    .map(
-      (c) => `<div class="kpi">
-        <div class="kpi-label">${esc(c.label)}</div>
-        <div class="kpi-value">${esc(c.value)}${c.unit ? `<small>${esc(c.unit)}</small>` : ''}</div>
-        <div class="kpi-foot">${esc(c.foot)}</div>
-      </div>`
-    )
-    .join('')}</div>`;
+  return `<div class="kpi-grid">${cards.map(kpiCard).join('')}</div>`;
 }
 
 const steps = [
@@ -40,6 +32,7 @@ export async function render(view, { state, navigate, query }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:320px"></div></div>';
   const [ov, mapData] = await Promise.all([get('/overview'), get('/map')]);
   const k = ov.kpis;
+  const cal = ov.caliber || {};
   state.overview = ov;
 
   const topStreets = [...mapData.streets].sort((a, b) => b.projects - a.projects).slice(0, 9);
@@ -63,7 +56,17 @@ export async function render(view, { state, navigate, query }) {
       </div>
     </section>
 
-    <div class="wrap">${kpiCards(k)}</div>
+    <div class="wrap">
+      ${kpiCards(k, cal)}
+      ${caliberBox([
+        { name: '覆盖范围', text: `${k.streetsCovered} 个街道 / ${k.villagesCovered} 个村（社区）；另有 ${k.unknownStreet} 宗源站未标注街道，单列统计，不计入覆盖数。` },
+        { name: '溢价成交', text: `当前 ${k.premiumDeals} 宗（底价成交 ${k.baseDeals} 宗）。${String(cal.premiumDeals || '').replace(/^溢价成交：/, '')}` },
+        { name: '机会清单', text: `已发布 ${k.demandPublished} 条（平台征集 ${k.demandCollected} 条、源站公告 ${k.demandOfficial} 条、人工录入 ${k.demandManual} 条）。` },
+        { name: '投资主体', text: `${k.investors} 家，按成交公告竞得方名称去重。` },
+        { name: '其他计价口径', text: `${k.otherDealCount} 宗（投资回报率 / 源站未标注单位）只计数，不参与任何金额合计。` },
+        { name: '数据来源', text: `成都农交所天府新区交易数据，随同步实时更新；本页所有数字均由数据库实时计算，不含演示或静态数据。` }
+      ], '指标口径与数据来源')}
+    </div>
 
     <section class="section">
       <div class="wrap">
@@ -144,7 +147,7 @@ export async function render(view, { state, navigate, query }) {
                           </div>
                         </div>
                         <div class="row-side">
-                          ${d.premium > 0 ? `<span class="badge badge-key">溢价 ${num(d.premium, 1)}%</span>` : '<span class="badge badge-ghost">底价成交</span>'}
+                          ${d.premium > 0 ? `<span class="badge badge-key" title="成交价高于挂牌底价的幅度，按源站公告计算">溢价 ${num(d.premium, 1)}%</span>` : '<span class="badge badge-ghost">底价成交</span>'}
                         </div>
                       </a>`
                     )
@@ -178,7 +181,7 @@ export async function render(view, { state, navigate, query }) {
             .join('')}
         </div>
         <div class="note" style="margin-top:18px">
-          <b>数据说明：</b>本专区交易项目与成交数据来自成都农交所天府新区交易数据（zc.cdaee.com/tianfuxinqu），每日 06:30 / 11:30 / 16:30 / 21:30 自动同步。
+          <b>数据说明：</b>本专区交易项目与成交数据来自成都农交所天府新区交易数据（zc.cdaee.com/tianfuxinqu），后台每 ${num(Math.max(1, Math.round((ov.schedule?.intervalSeconds || 1800) / 60)))} 分钟增量同步。
           源站挂牌数据截止 ${esc(date(ov.dataCutoff.publish))}，成交数据截止 ${esc(date(ov.dataCutoff.deal))}；页面展示的是平台库存的真实数据，未做虚构补录。
           资源地图为街道点位示意，行政界线以主管部门公布为准。
         </div>

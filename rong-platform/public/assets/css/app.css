@@ -100,6 +100,11 @@ ul, ol { margin: 0; padding-left: 1.1em; }
 .topbar-link { color: #ffd9a8; }
 .topbar-link:hover { color: #fff; }
 .topbar-link.is-warn { color: #ffb267; }
+@media (max-width: 640px) {
+  .hide-xs { display: none !important; }
+  .topbar-inner { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .topbar-inner::-webkit-scrollbar { display: none; }
+}
 
 /* ---------- 头部 ---------- */
 .header {
@@ -215,6 +220,7 @@ ul, ol { margin: 0; padding-left: 1.1em; }
 .hero-metric span { font-size: var(--fs-xs); color: rgba(255, 255, 255, .6); }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: -26px 0 0; position: relative; z-index: 2; }
+.kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpi {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 16px 16px 14px; box-shadow: var(--shadow-1); position: relative; overflow: hidden;
@@ -229,6 +235,21 @@ ul, ol { margin: 0; padding-left: 1.1em; }
 .kpi-foot { font-size: var(--fs-xs); color: var(--muted); margin-top: 4px; }
 .kpi-foot .up { color: var(--primary); }
 .kpi-foot .hot { color: var(--danger); }
+.kpi-tip {
+  display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none;
+  border-radius: 50%; border: 1px solid var(--line); color: var(--muted);
+  font-size: 10px; line-height: 1; font-style: normal; cursor: help;
+}
+.kpi-tip:hover, .kpi-tip:focus { border-color: var(--gold); color: var(--gold); }
+.caliber {
+  margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: #fff; font-size: var(--fs-xs); color: var(--muted);
+}
+.caliber summary { cursor: pointer; color: var(--primary); font-weight: 500; font-size: var(--fs-sm); }
+.caliber ul { margin: 8px 0 0; padding-left: 18px; }
+.caliber li { line-height: 1.9; }
+.caliber li b { color: #465268; font-weight: 500; }
+.caliber p { line-height: 1.9; margin: 8px 0 0; }
 
 .home-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; }
 .home-grid > *, .detail-grid > * { min-width: 0; }
@@ -639,6 +660,7 @@ ul, ol { margin: 0; padding-left: 1.1em; }
   .brand-text em { display: none; }
   .brand-text strong { font-size: var(--fs-lg); }
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .filterbar { position: static; }

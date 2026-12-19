@@ -67,7 +67,7 @@ export async function render(view, { params, state }) {
                 <tr><th>报名时间</th><td>${dateTime(p.apply_start)} 至 ${dateTime(p.apply_end)}</td></tr>
                 <tr><th>竞价时间</th><td>${dateTime(p.bid_start)} 至 ${dateTime(p.bid_end)}</td></tr>
                 ${d.bidStep ? `<tr><th>加价幅度</th><td>${num(d.bidStep)}</td></tr>` : ''}
-                ${deal ? `<tr><th>成交信息</th><td>竞得人 <b>${esc(deal.winner || '—')}</b>　成交价 ${deal.deal_price ? num(deal.deal_price) : '—'} ${esc(deal.price_unit)}${deal.premium > 0 ? `　<span class="badge badge-key">溢价 ${num(deal.premium, 1)}%</span>` : ''}</td></tr>` : ''}
+                ${deal ? `<tr><th>成交信息</th><td>竞得人 <b>${esc(deal.winner || '—')}</b>　成交价 ${deal.deal_price ? num(deal.deal_price) : '—'} ${esc(deal.price_unit)}${deal.premium > 0 ? `　<span class="badge badge-key" title="成交价高于挂牌底价的幅度，按源站公告计算">溢价 ${num(deal.premium, 1)}%</span>` : ''}</td></tr>` : ''}
               </table>
             </div>
           </div>

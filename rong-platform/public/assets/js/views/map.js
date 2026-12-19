@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, industryMeta, chartBase, axisStyle, sourceUrl, dateTime } from '../ui.js';
+import { esc, num, money, industryMeta, chartBase, axisStyle, sourceUrl, dateTime, caliberBox } from '../ui.js';
 import { ensureChengdu, bubbleOption, METRICS } from '../mapcore.js';
 
 const HEX_ORDER = ['510190001', '510190002', '510190006', '510190003', '510190004', '510190005', '510190008', '510190007', '510190009'];
@@ -13,6 +13,8 @@ export async function render(view, { state, query }) {
     year: query.year || '',
     street: query.street || '510190007'
   };
+
+  let mapData = await get('/map', { industry: st.industry, year: st.year });
 
   view.innerHTML = `
     <div class="wrap">
@@ -96,10 +98,16 @@ export async function render(view, { state, query }) {
           <div class="panel-scroll" id="mapPanel"></div>
         </aside>
       </div>
+      ${caliberBox([
+        { name: '在库交易项目', text: mapData.caliber?.projectTotal },
+        { name: '挂牌面积', text: mapData.caliber?.areaMu },
+        { name: '成交宗数', text: mapData.caliber?.dealTotal },
+        { name: '溢价成交', text: mapData.caliber?.premiumDeals },
+        { name: '未归属街道', text: mapData.caliber?.unknownStreet }
+      ], '地图指标口径')}
     </div>
   `;
 
-  let mapData = await get('/map', { industry: st.industry, year: st.year });
   let chart = null;
   let detail = null;
 
@@ -112,7 +120,7 @@ export async function render(view, { state, query }) {
       ${industries
         .map((i) => `<span class="lg-chip"><i style="background:${i.color}"></i>${esc(i.name)}</span>`)
         .join('')}
-      <span class="lg-note">点位为街道驻地近似坐标 · 统计与项目列表来自项目库实时同步 · 界线以主管部门公布为准</span>`;
+      <span class="lg-note">点位为街道驻地近似坐标 · 统计与项目列表来自项目库实时同步 · 项目按项目编号去重、成交按成交公告去重 · 界线以主管部门公布为准</span>`;
   };
 
   const headline = () => {
@@ -123,7 +131,7 @@ export async function render(view, { state, query }) {
     document.getElementById('mapSub').textContent = `${indName} · ${y} · 指标：${METRICS[st.metric].name}`;
     const total = mapData.streets.reduce((a, s) => a + (s[st.metric] || 0), 0);
     const p = mapData.streets.reduce((a, s) => a + s.projects, 0);
-    document.getElementById('mapMeta').innerHTML = `共 <b>${num(p)}</b> 宗项目 · ${esc(METRICS[st.metric].name)}合计 <b>${num(total, st.metric === 'premium' ? 1 : 0)}</b> ${esc(METRICS[st.metric].unit)} · 数据更新 <b>${esc(dateTime(mapData.updatedAt) || '—')}</b>`;
+    document.getElementById('mapMeta').innerHTML = `共 <b>${num(p)}</b> 宗项目 · ${esc(METRICS[st.metric].name)}合计 <b>${num(total)}</b> ${esc(METRICS[st.metric].unit)} · 数据更新 <b>${esc(dateTime(mapData.updatedAt) || '—')}</b>`;
   };
 
   const rank = () => {
@@ -133,7 +141,7 @@ export async function render(view, { state, query }) {
       .map(
         (s) => `<button data-street="${esc(s.code)}" class="${st.street === s.code ? 'active' : ''}">
           <span>${esc(s.name.replace('街道', ''))}</span>
-          <span class="n">${num(s[st.metric] || 0, st.metric === 'premium' ? 1 : 0)}${esc(METRICS[st.metric].unit)}</span>
+          <span class="n">${num(s[st.metric] || 0)}${esc(METRICS[st.metric].unit)}</span>
           <span class="bar"><i style="width:${((s[st.metric] || 0) / max) * 100}%"></i></span>
         </button>`
       )
@@ -167,7 +175,7 @@ export async function render(view, { state, query }) {
               style="${st.street === s.code ? '' : `background:${ind.color}14`}">
               <b>${esc(s.name.replace('街道', ''))}</b>
               <span>${esc((s.zone || '').split(' / ')[0].replace('片区', ''))}</span>
-              <i>${num(s[st.metric] || 0, st.metric === 'premium' ? 1 : 0)}<small style="font-size:var(--fs-2xs);font-weight:400"> ${esc(METRICS[st.metric].unit)}</small></i>
+              <i>${num(s[st.metric] || 0)}<small style="font-size:var(--fs-2xs);font-weight:400"> ${esc(METRICS[st.metric].unit)}</small></i>
             </button>`;
           })
           .join('')}
@@ -258,10 +266,11 @@ export async function render(view, { state, query }) {
           <div class="mp-stat"><b>${num(s.projects)}</b><span>在库项目（宗）</span></div>
           <div class="mp-stat"><b>${num(s.area, 0)}</b><span>挂牌面积（亩）</span></div>
           <div class="mp-stat"><b>${num(s.deals)}</b><span>成交宗数</span></div>
-          <div class="mp-stat"><b>${s.avgPremium ? `${num(s.avgPremium, 1)}%` : '—'}</b><span>平均溢价幅度</span></div>
+          <div class="mp-stat"><b>${num(s.premiumDeals)}</b><span>溢价成交（宗）</span></div>
           <div class="mp-stat"><b>${num(s.open)}</b><span>可继续对接</span></div>
-          <div class="mp-stat"><b>${money(s.gain)}</b><span>溢价增收测算</span></div>
+          <div class="mp-stat"><b>${money(s.rentAmount)}</b><span>年化租金成交额</span></div>
         </div>
+        <p class="small muted" style="margin-top:8px">${s.equityAmount ? `另作价入股总额 ${money(s.equityAmount)}，计价口径与租金不同，不计入上述金额合计。` : '该区域暂无作价入股成交。'} 项目数按项目编号去重；面积按亩当量合计。</p>
       </div>
 
       <div class="mp-section">

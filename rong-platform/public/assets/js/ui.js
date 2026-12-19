@@ -124,6 +124,33 @@ export function emptyBox(title, sub = '') {
   return `<div class="empty"><b>${esc(title)}</b>${sub ? `<div>${esc(sub)}</div>` : ''}</div>`;
 }
 
+/** 统一 KPI 卡片：label / value / unit / foot / tip（口径说明） */
+export function kpiCard({ label, value, unit = '', foot = '', tip = '' }) {
+  return `<div class="kpi">
+    <div class="kpi-label">${esc(label)}${tip ? `<i class="kpi-tip" title="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}">i</i>` : ''}</div>
+    <div class="kpi-value">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</div>
+    ${foot ? `<div class="kpi-foot">${esc(foot)}</div>` : ''}
+  </div>`;
+}
+
+/** 口径说明脚注：桌面可用 title 悬停，移动端可展开查看 */
+export function caliberBox(entries, title = '指标口径说明') {
+  const rows = entries.filter((x) => x && x.text);
+  if (!rows.length) return '';
+  const body = (x) => {
+    const i = x.text.indexOf('：');
+    if (i > 0 && i < 24) {
+      const head = x.text.slice(0, i);
+      if (x.text.startsWith(x.name) || head.includes(x.name) || x.name.includes(head)) return x.text.slice(i + 1);
+    }
+    return x.text;
+  };
+  return `<details class="caliber">
+    <summary>${esc(title)}</summary>
+    <ul>${rows.map((x) => `<li><b>${esc(x.name)}：</b>${esc(body(x))}</li>`).join('')}</ul>
+  </details>`;
+}
+
 export function pager({ page, pages, total }, onGo) {
   if (pages <= 1) return `<div class="pager"><span class="pager-info">共 ${num(total)} 条</span></div>`;
   const btn = (p, label, disabled = false, active = false) =>

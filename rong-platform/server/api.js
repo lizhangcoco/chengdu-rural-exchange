@@ -77,18 +77,116 @@ function projectRow(r) {
   };
 }
 
-function overview() {
-  const p = db.prepare(`SELECT COUNT(*) total, SUM(area_mu) area, SUM(amount) amount,
-      SUM(has_deal) dealt, SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open,
+/* ---------------- 全站 KPI 统一口径（唯一计算入口，随同步实时更新） ---------------- */
+const RENT_UNITS = ['元/年', '元/亩/年'];
+const EQUITY_UNIT = '元（作价入股总额）';
+const RENT_SQL = RENT_UNITS.map((u) => `'${u}'`).join(',');
+
+/** 口径说明：前端 tooltip / 脚注统一引用，避免各页面各说各话 */
+export const CALIBER = {
+  projectTotal: '在库交易项目：按源站项目编号（xmbh）去重统计，一个项目多次挂牌只计 1 宗，含已成交项目。',
+  projectOpen: '可继续对接：未被任何成交公告关联的项目（has_deal = 0），含挂牌结束未成交与报名中项目。',
+  signing: '报名中：源站挂牌状态为“报名中”的项目，随同步更新。',
+  dealTotal: '成交宗数：按成交公告编号去重统计；本项目库中 1 条成交公告对应 1 个项目，因此与已成交项目数一致。',
+  dealRate: '成交率 = 已成交项目数 ÷ 在库项目总数，保留 1 位小数。',
+  areaMu: '挂牌面积：按源站面积折算亩当量（㎡ ÷ 666.67）后合计；未标注面积的宗次不计入，单宗超过 10 万亩的异常值不计入。',
+  streetsCovered: '街道覆盖：按项目行政区划代码识别，覆盖天府新区直管区 9 个街道。',
+  villagesCovered: '村（社区）覆盖：按项目名称/坐落解析出的村（社区）去重计数，解析不到的项目不计入。',
+  unknownStreet: '未归属街道：源站未给出可识别街道或坐落的项目，单列统计，不计入街道覆盖数。',
+  newProjects30: '近 30 天新增：按源站挂牌发布时间（publish_at）落在最近 30 天内统计，不按入库时间。',
+  rentAmount: '年化租金成交额：仅统计计价单位为“元/年”“元/亩/年”的成交公告，按年折算后合计（元/亩/年已乘面积），可与其他租金类项目相加。',
+  equityAmount: '作价入股总额：仅统计计价单位为“元（作价入股总额）”的成交公告合计；与租金年化金额口径不同，二者不可相加。',
+  otherDealCount: '投资回报率、源站未标注单位等其他计价口径的成交公告，只计数、不参与任何金额合计。',
+  premiumDeals: '溢价成交：成交价高于底价的成交公告数；仅统计同时解析到底价与成交价的公告（本库 180 宗，其中底价成交 142 宗）。平台不再计算平均溢价率，避免单位不一致与极端值造成失真。',
+  investors: '投资主体：按成交公告受让方（竞得方）名称去重统计。',
+  demandPublished: '机会清单：仅统计状态为“已发布”的条目，按来源类型分为源站公告 / 平台征集 / 人工录入，三类不混用。',
+  policies: '政策法规：平台整理的要点条目数，非源站同步数据。',
+  services: '办事指南：平台整理的服务事项条目数，非源站同步数据。'
+};
+
+function metricsPayload() {
+  const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
+  const p = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT NULLIF(xmbh, '')) uid,
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open,
+      SUM(CASE WHEN status = '报名中' THEN 1 ELSE 0 END) signing,
+      SUM(CASE WHEN area_mu > 0 AND area_mu <= 100000 THEN area_mu ELSE 0 END) area,
+      SUM(CASE WHEN area_mu > 0 THEN 1 ELSE 0 END) area_projects,
       COUNT(DISTINCT CASE WHEN street_code LIKE '510190%' THEN street_code END) streets,
-      COUNT(DISTINCT village) villages,
-      MAX(publish_at) latest_publish FROM projects`).get();
-  const d = db.prepare(`SELECT COUNT(*) total, SUM(deal_amount) amount, SUM(list_amount) list_amount,
-      AVG(CASE WHEN premium > 0 THEN premium END) avg_premium,
-      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premium_count,
-      MAX(premium) max_premium, MAX(deal_at) latest_deal FROM deals`).get();
-  const gain = db.prepare(`SELECT SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) g
-      FROM deals WHERE deal_amount IS NOT NULL AND list_amount IS NOT NULL`).get();
+      COUNT(DISTINCT CASE WHEN village <> '' THEN village END) villages,
+      SUM(CASE WHEN street_code NOT LIKE '510190%' THEN 1 ELSE 0 END) unknown_street,
+      SUM(CASE WHEN publish_at >= ? THEN 1 ELSE 0 END) last30,
+      MAX(publish_at) latest_publish
+    FROM projects`).get(since30);
+  const d = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT project_id) projects,
+      SUM(CASE WHEN deal_amount IS NULL OR deal_amount <= 0 THEN 1 ELSE 0 END) amount_missing,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent,
+      SUM(CASE WHEN price_unit = ? THEN deal_amount ELSE 0 END) equity,
+      SUM(CASE WHEN price_unit = ? THEN 1 ELSE 0 END) equity_deals,
+      SUM(CASE WHEN price_unit NOT IN (${RENT_SQL}) AND price_unit <> ? THEN 1 ELSE 0 END) other_count,
+      SUM(CASE WHEN premium IS NOT NULL THEN 1 ELSE 0 END) premium_base,
+      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premium_deals,
+      SUM(CASE WHEN premium = 0 THEN 1 ELSE 0 END) base_deals,
+      MAX(deal_at) latest_deal
+    FROM deals`).get(EQUITY_UNIT, EQUITY_UNIT, EQUITY_UNIT);
+  const dm = db.prepare(`SELECT COUNT(*) total,
+      SUM(CASE WHEN status = '已发布' THEN 1 ELSE 0 END) published,
+      SUM(CASE WHEN status = '已发布' AND source_type = '源站公告' THEN 1 ELSE 0 END) official,
+      SUM(CASE WHEN status = '已发布' AND source_type = '平台征集' THEN 1 ELSE 0 END) collected,
+      SUM(CASE WHEN status = '已发布' AND source_type = '人工录入' THEN 1 ELSE 0 END) manual,
+      SUM(CASE WHEN status = '草稿' THEN 1 ELSE 0 END) draft
+    FROM demands`).get();
+  const investors = db.prepare("SELECT COUNT(DISTINCT winner) c FROM deals WHERE winner IS NOT NULL AND winner <> ''").get().c || 0;
+  const policies = db.prepare('SELECT COUNT(*) c FROM policies').get().c || 0;
+  const services = db.prepare('SELECT COUNT(*) c FROM services').get().c || 0;
+  const inquiries = db.prepare('SELECT COUNT(*) c FROM inquiries').get().c || 0;
+  const total = p.total || 0;
+  const dealt = p.dealt || 0;
+  return {
+    updatedAt: getMeta('last_sync_at'),
+    schedule: { intervalSeconds: config.portal2.pollSeconds, jitterSeconds: config.portal2.pollJitterSeconds },
+    dataCutoff: { publish: getMeta('data_cutoff_publish'), deal: getMeta('data_cutoff_deal') },
+    kpis: {
+      projectTotal: total,
+      projectUid: p.uid || 0,
+      projectDealt: dealt,
+      projectOpen: p.open || 0,
+      signing: p.signing || 0,
+      dealRate: total ? round((dealt / total) * 100, 1) : 0,
+      areaMu: round(p.area, 1),
+      areaProjects: p.area_projects || 0,
+      areaMissing: total - (p.area_projects || 0),
+      streetsCovered: p.streets || 0,
+      villagesCovered: p.villages || 0,
+      unknownStreet: p.unknown_street || 0,
+      newProjects30: p.last30 || 0,
+      dealTotal: d.total || 0,
+      dealProjects: d.projects || 0,
+      amountMissingDeals: d.amount_missing || 0,
+      rentAmount: round(d.rent, 0),
+      equityAmount: round(d.equity, 0),
+      equityDeals: d.equity_deals || 0,
+      otherDealCount: d.other_count || 0,
+      premiumDeals: d.premium_deals || 0,
+      baseDeals: d.base_deals || 0,
+      premiumBase: d.premium_base || 0,
+      investors,
+      policies,
+      services,
+      inquiries,
+      demandTotal: dm.total || 0,
+      demandPublished: dm.published || 0,
+      demandOfficial: dm.official || 0,
+      demandCollected: dm.collected || 0,
+      demandManual: dm.manual || 0,
+      demandDraft: dm.draft || 0
+    },
+    caliber: CALIBER
+  };
+}
+
+function overview() {
+  const m = metricsPayload();
   const byIndustry = db.prepare(`SELECT industry, COUNT(*) n, SUM(area_mu) area, SUM(amount) amount
       FROM projects GROUP BY industry ORDER BY n DESC`).all();
   const byStreet = db.prepare(`SELECT street_code, street, COUNT(*) n FROM projects GROUP BY street_code ORDER BY n DESC`).all();
@@ -96,28 +194,11 @@ function overview() {
       publish_at, status, has_deal, image_count, source_url FROM projects ORDER BY publish_at DESC LIMIT 6`).all();
   const recentDeals = db.prepare(`SELECT id, project_id, xmname, street, industry, deal_amount, deal_price, price_unit,
       premium, winner, deal_at FROM deals ORDER BY deal_at DESC LIMIT 6`).all();
-  const monthly = db.prepare(`SELECT substr(deal_at, 1, 7) m, COUNT(*) n, SUM(deal_amount) amount
-      FROM deals WHERE deal_at IS NOT NULL GROUP BY m ORDER BY m`).all();
+  const monthly = db.prepare(`SELECT substr(deal_at, 1, 7) m, COUNT(*) n,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent
+    FROM deals WHERE deal_at IS NOT NULL GROUP BY m ORDER BY m`).all();
   return {
-    updatedAt: getMeta('last_sync_at'),
-    dataCutoff: { publish: getMeta('data_cutoff_publish'), deal: getMeta('data_cutoff_deal') },
-    kpis: {
-      projectTotal: p.total || 0,
-      projectOpen: p.open || 0,
-      dealt: p.dealt || 0,
-      dealRate: p.total ? round(((p.dealt || 0) / p.total) * 100, 1) : 0,
-      areaMu: round(p.area, 1),
-      streetsCovered: p.streets || 0,
-      villagesCovered: p.villages || 0,
-      dealTotal: d.total || 0,
-      dealAmount: round(d.amount, 0),
-      listAmount: round(d.list_amount, 0),
-      avgPremium: round(d.avg_premium, 2),
-      premiumCount: d.premium_count || 0,
-      premiumShare: d.total ? round(((d.premium_count || 0) / d.total) * 100, 1) : 0,
-      maxPremium: round(d.max_premium, 2),
-      gainEstimate: round(gain.g, 0)
-    },
+    ...m,
     byIndustry: byIndustry.map((x) => ({ ...x, name: INDUSTRIES.find((i) => i.key === x.industry)?.name || x.industry })),
     byStreet,
     recentProjects,
@@ -146,9 +227,12 @@ function mapData(query) {
     dealWhere.push('d.street_code = ?');
     dealParams.push(query.street);
   }
-  const dealRows = db.prepare(`SELECT d.street_code, COUNT(*) n, SUM(d.deal_amount) amount,
-      AVG(CASE WHEN d.premium > 0 THEN d.premium END) premium
-    FROM deals d${dealWhere.length ? ` WHERE ${dealWhere.join(' AND ')}` : ''} GROUP BY d.street_code`).all(...dealParams);
+  const DEAL_METRICS = `COUNT(*) n,
+      SUM(CASE WHEN d.price_unit IN (${RENT_SQL}) THEN d.deal_amount ELSE 0 END) rent_amount,
+      SUM(CASE WHEN d.price_unit = ? THEN d.deal_amount ELSE 0 END) equity_amount,
+      SUM(CASE WHEN d.premium > 0 THEN 1 ELSE 0 END) premium_deals`;
+  const dealRows = db.prepare(`SELECT d.street_code, ${DEAL_METRICS}
+    FROM deals d${dealWhere.length ? ` WHERE ${dealWhere.join(' AND ')}` : ''} GROUP BY d.street_code`).all(EQUITY_UNIT, ...dealParams);
 
   const mixRows = db.prepare(`SELECT street_code, industry, COUNT(*) n FROM projects p${where}
     GROUP BY street_code, industry`).all(...params);
@@ -172,7 +256,9 @@ function mapData(query) {
       open: 0,
       deals: 0,
       dealAmount: 0,
-      premium: 0,
+      rentAmount: 0,
+      equityAmount: 0,
+      premiumDeals: 0,
       mix: {}
     });
   }
@@ -182,7 +268,13 @@ function mapData(query) {
   }
   for (const r of dealRows) {
     const x = byCode.get(r.street_code);
-    if (x) Object.assign(x, { deals: r.n, dealAmount: round(r.amount, 0), premium: round(r.premium, 2) });
+    if (x) Object.assign(x, {
+      deals: r.n,
+      dealAmount: round((r.rent_amount || 0) + (r.equity_amount || 0), 0),
+      rentAmount: round(r.rent_amount, 0),
+      equityAmount: round(r.equity_amount, 0),
+      premiumDeals: r.premium_deals || 0
+    });
   }
   for (const r of mixRows) {
     const x = byCode.get(r.street_code);
@@ -194,9 +286,9 @@ function mapData(query) {
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
     FROM projects p${unknownWhere}`).get(...params);
   if (uP && uP.n) {
-    const uD = db.prepare(`SELECT COUNT(*) n, SUM(deal_amount) amount, AVG(CASE WHEN premium > 0 THEN premium END) premium
+    const uD = db.prepare(`SELECT ${DEAL_METRICS}
       FROM deals d WHERE ${dealWhere.length ? `${dealWhere.join(' AND ')} AND` : ''} d.street_code NOT LIKE '510190%'`)
-      .get(...dealParams);
+      .get(EQUITY_UNIT, ...dealParams);
     const uMix = db.prepare(`SELECT industry, COUNT(*) n FROM projects p${unknownWhere} GROUP BY industry`).all(...params);
     const mix = {};
     for (const r of uMix) mix[r.industry] = r.n;
@@ -214,8 +306,10 @@ function mapData(query) {
       dealt: uP.dealt || 0,
       open: uP.open || 0,
       deals: (uD && uD.n) || 0,
-      dealAmount: round(uD?.amount, 0),
-      premium: round(uD?.premium, 2),
+      dealAmount: round((uD?.rent_amount || 0) + (uD?.equity_amount || 0), 0),
+      rentAmount: round(uD?.rent_amount, 0),
+      equityAmount: round(uD?.equity_amount, 0),
+      premiumDeals: (uD && uD.premium_deals) || 0,
       mix,
       synthetic: true
     });
@@ -223,6 +317,7 @@ function mapData(query) {
   const list = [...byCode.values()];
   return {
     updatedAt: getMeta('last_sync_at'),
+    caliber: CALIBER,
     years,
     industries: INDUSTRIES,
     streets: list,
@@ -243,9 +338,12 @@ function streetDetail(code) {
   const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt,
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
       FROM projects WHERE ${cond}`).get(...args);
-  const d = db.prepare(`SELECT COUNT(*) n, SUM(deal_amount) amount, AVG(CASE WHEN premium > 0 THEN premium END) premium,
-      MAX(premium) max_premium, SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) gain
-      FROM deals WHERE ${cond}`).get(...args);
+  const d = db.prepare(`SELECT COUNT(*) n,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent_amount,
+      SUM(CASE WHEN price_unit = ? THEN deal_amount ELSE 0 END) equity_amount,
+      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premium_deals,
+      SUM(CASE WHEN premium = 0 THEN 1 ELSE 0 END) base_deals
+      FROM deals WHERE ${cond}`).get(EQUITY_UNIT, ...args);
   const mix = db.prepare(`SELECT industry, COUNT(*) n, SUM(area_mu) area FROM projects WHERE ${cond} GROUP BY industry ORDER BY n DESC`).all(...args);
   const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status, has_deal, publish_at, image_count, source_url
       FROM projects WHERE ${cond} ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(...args);
@@ -280,10 +378,10 @@ function streetDetail(code) {
       open: p.open || 0,
       villages: p.villages || 0,
       deals: d.n || 0,
-      dealAmount: round(d.amount, 0),
-      avgPremium: round(d.premium, 2),
-      maxPremium: round(d.max_premium, 2),
-      gain: round(d.gain, 0)
+      rentAmount: round(d.rent_amount, 0),
+      equityAmount: round(d.equity_amount, 0),
+      premiumDeals: d.premium_deals || 0,
+      baseDeals: d.base_deals || 0
     },
     mix,
     topProjects: top,
@@ -293,14 +391,18 @@ function streetDetail(code) {
 }
 
 function ledger() {
+  const m = metricsPayload();
   const rows = db.prepare(`SELECT p.street_code, p.street, COUNT(*) projects,
       SUM(CASE WHEN p.has_deal = 1 THEN 1 ELSE 0 END) dealtProjects,
-      COUNT(DISTINCT p.village) villages, SUM(p.area_mu) area, SUM(p.amount) amount
+      SUM(CASE WHEN p.has_deal = 0 THEN 1 ELSE 0 END) open,
+      COUNT(DISTINCT CASE WHEN p.village <> '' THEN p.village END) villages,
+      SUM(CASE WHEN p.area_mu > 0 AND p.area_mu <= 100000 THEN p.area_mu ELSE 0 END) area
     FROM projects p GROUP BY p.street_code`).all();
-  const dealRows = db.prepare(`SELECT street_code, COUNT(*) deals, SUM(deal_amount) dealAmount,
-      AVG(CASE WHEN premium > 0 THEN premium END) avgPremium,
-      SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) gain,
-      MAX(premium) maxPremium FROM deals GROUP BY street_code`).all();
+  const dealRows = db.prepare(`SELECT street_code, COUNT(*) deals,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rentAmount,
+      SUM(CASE WHEN price_unit = ? THEN deal_amount ELSE 0 END) equityAmount,
+      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premiumDeals
+    FROM deals GROUP BY street_code`).all(EQUITY_UNIT);
   const dm = new Map(dealRows.map((r) => [r.street_code, r]));
   const list = STREETS.map((s) => {
     const r = rows.find((x) => x.street_code === s.code) || {};
@@ -310,65 +412,70 @@ function ledger() {
       name: s.name,
       zone: s.zone,
       projects: r.projects || 0,
+      open: r.open || 0,
       villages: r.villages || 0,
       area: round(r.area, 1),
-      amount: round(r.amount, 0),
       deals: d.deals || 0,
-      dealAmount: round(d.dealAmount, 0),
-      avgPremium: round(d.avgPremium, 2),
-      maxPremium: round(d.maxPremium, 2),
-      gain: round(d.gain, 0)
+      rentAmount: round(d.rentAmount, 0),
+      equityAmount: round(d.equityAmount, 0),
+      premiumDeals: d.premiumDeals || 0
     };
   });
-  const totals = list.reduce((a, x) => ({
-    projects: a.projects + x.projects,
-    deals: a.deals + x.deals,
-    dealAmount: a.dealAmount + x.dealAmount,
-    gain: a.gain + x.gain
-  }), { projects: 0, deals: 0, dealAmount: 0, gain: 0 });
   // 未能归属到 9 个街道的记录单列一行，保证台账合计与项目库一致
-  const unknownP = db.prepare(`SELECT COUNT(*) projects, COUNT(DISTINCT village) villages, SUM(area_mu) area, SUM(amount) amount
+  const unknownP = db.prepare(`SELECT COUNT(*) projects,
+      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open,
+      COUNT(DISTINCT CASE WHEN village <> '' THEN village END) villages,
+      SUM(CASE WHEN area_mu > 0 AND area_mu <= 100000 THEN area_mu ELSE 0 END) area
     FROM projects WHERE street_code NOT LIKE '510190%'`).get();
-  const unknownD = db.prepare(`SELECT COUNT(*) deals, SUM(deal_amount) dealAmount,
-    AVG(CASE WHEN premium > 0 THEN premium END) avgPremium,
-    SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) gain
-    FROM deals WHERE street_code NOT LIKE '510190%'`).get();
+  const unknownD = db.prepare(`SELECT COUNT(*) deals,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rentAmount,
+      SUM(CASE WHEN price_unit = ? THEN deal_amount ELSE 0 END) equityAmount,
+      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premiumDeals
+    FROM deals WHERE street_code NOT LIKE '510190%'`).get(EQUITY_UNIT);
   if (unknownP?.projects) {
     list.push({
       code: 'unknown',
       name: '未归属街道',
       zone: '待属地核实',
       projects: unknownP.projects || 0,
+      open: unknownP.open || 0,
       villages: unknownP.villages || 0,
       area: round(unknownP.area, 1),
-      amount: round(unknownP.amount, 0),
       deals: unknownD.deals || 0,
-      dealAmount: round(unknownD.dealAmount, 0),
-      avgPremium: round(unknownD.avgPremium, 2),
-      maxPremium: 0,
-      gain: round(unknownD.gain, 0)
+      rentAmount: round(unknownD.rentAmount, 0),
+      equityAmount: round(unknownD.equityAmount, 0),
+      premiumDeals: unknownD.premiumDeals || 0
     });
-    totals.projects += unknownP.projects || 0;
-    totals.deals += unknownD.deals || 0;
-    totals.dealAmount += round(unknownD.dealAmount, 0);
-    totals.gain += round(unknownD.gain, 0);
   }
-  const monthly = db.prepare(`SELECT substr(deal_at,1,7) m, COUNT(*) n, SUM(deal_amount) amount,
-      AVG(CASE WHEN premium > 0 THEN premium END) premium FROM deals WHERE deal_at IS NOT NULL GROUP BY m ORDER BY m`).all();
-  const overall = db.prepare(`SELECT AVG(CASE WHEN premium > 0 THEN premium END) p FROM deals`).get();
-  return { list, totals, monthly, avgPremium: round(overall?.p, 2), updatedAt: getMeta('last_sync_at'), cutoff: getMeta('data_cutoff_deal') };
+  /* 合计直接取统一口径，确保与首页、地图、投资主体同名指标一致 */
+  const totals = {
+    projects: m.kpis.projectTotal,
+    open: m.kpis.projectOpen,
+    villages: m.kpis.villagesCovered,
+    area: m.kpis.areaMu,
+    deals: m.kpis.dealTotal,
+    rentAmount: m.kpis.rentAmount,
+    equityAmount: m.kpis.equityAmount,
+    premiumDeals: m.kpis.premiumDeals
+  };
+  const monthly = db.prepare(`SELECT substr(deal_at,1,7) m, COUNT(*) n,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent
+    FROM deals WHERE deal_at IS NOT NULL GROUP BY m ORDER BY m`).all();
+  return { ...m, list, totals, monthly, cutoff: getMeta('data_cutoff_deal') };
 }
 
 function statusPayload() {
   const runs = db.prepare('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 12').all();
+  const k = metricsPayload().kpis;
   const counts = {
-    projects: db.prepare('SELECT COUNT(*) c FROM projects').get().c,
-    deals: db.prepare('SELECT COUNT(*) c FROM deals').get().c,
-    demands: db.prepare('SELECT COUNT(*) c FROM demands').get().c,
-    inquiries: db.prepare('SELECT COUNT(*) c FROM inquiries').get().c,
-    policies: db.prepare('SELECT COUNT(*) c FROM policies').get().c,
-    services: db.prepare('SELECT COUNT(*) c FROM services').get().c,
-    investors: db.prepare("SELECT COUNT(DISTINCT winner) c FROM deals WHERE winner IS NOT NULL AND winner != ''").get().c
+    projects: k.projectTotal,
+    deals: k.dealTotal,
+    demands: k.demandTotal,
+    demandsPublished: k.demandPublished,
+    inquiries: k.inquiries,
+    policies: k.policies,
+    services: k.services,
+    investors: k.investors
   };
   return {
     source: {
@@ -462,7 +569,9 @@ const adminActor = (req, body) => {
 };
 
 export const handlers = {
-  'GET /api/overview': () => overview(),  'GET /api/map': (q) => mapData(q),
+  'GET /api/overview': () => overview(),
+  'GET /api/metrics': () => metricsPayload(),
+  'GET /api/map': (q) => mapData(q),
   'GET /api/streets': () => ({ streets: STREETS, updatedAt: getMeta('last_sync_at') }),
   'GET /api/streets/:code': (q, params) => streetDetail(params.code),
   'GET /api/industries': () => ({ industries: INDUSTRIES, scaleBands: SCALE_BANDS, types: ZCGLTYPE_NAME }),
@@ -487,7 +596,16 @@ export const handlers = {
       scales: db.prepare('SELECT scale_band key, COUNT(*) n FROM projects GROUP BY scale_band').all(),
       status: db.prepare('SELECT SUM(has_deal = 1) dealt, SUM(has_deal = 0) open, SUM(is_key = 1) key FROM projects').get()
     };
-    return { total, page, pageSize, pages: Math.ceil(total / pageSize), items: rows, facets };
+    return {
+      total,
+      page,
+      pageSize,
+      pages: Math.ceil(total / pageSize),
+      items: rows,
+      facets,
+      updatedAt: getMeta('last_sync_at'),
+      caliber: CALIBER.projectTotal
+    };
   },
   'GET /api/projects/:id': (q, params) => {
     const row = db.prepare('SELECT * FROM projects WHERE zcfxxid = ?').get(params.id);
@@ -522,9 +640,22 @@ export const handlers = {
     if (q.sourceType) { w.push('source_type = ?'); params.push(q.sourceType); }
     if (q.q) { w.push('(title LIKE ? OR detail LIKE ? OR street LIKE ? OR village LIKE ?)'); params.push(`%${q.q}%`, `%${q.q}%`, `%${q.q}%`, `%${q.q}%`); }
     const where = ` WHERE ${w.join(' AND ')}`;
+    const total = db.prepare(`SELECT COUNT(*) c FROM demands${where}`).get(...params).c;
     const items = db.prepare(`SELECT * FROM demands${where} ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 60`).all(...params)
       .map(demandPublic);
-    return { total: items.length, items };
+    const k = metricsPayload().kpis;
+    return {
+      total,
+      items,
+      stats: {
+        published: k.demandPublished,
+        official: k.demandOfficial,
+        collected: k.demandCollected,
+        manual: k.demandManual,
+        draft: k.demandDraft
+      },
+      caliber: CALIBER.demandPublished
+    };
   },
   /** 前台“发布需求”：进入草稿，由后台核验后再发布 */
   'POST /api/demands': (q, params, body) => {
@@ -835,13 +966,23 @@ export const handlers = {
     if (q.industry) items = items.filter((r) => r.industries.includes(q.industry));
     if (q.scale) items = items.filter((r) => r.scaleKey === q.scale);
     if (q.q) items = items.filter((r) => `${r.name}${r.streets.join('')}${r.owners.join('')}`.includes(q.q));
+    const k = metricsPayload().kpis;
     return {
       total: items.length,
       items: items.slice(0, 100),
-      all: list.length,
-      totalDeals: list.reduce((a, x) => a + x.deals, 0),
+      all: k.investors,
+      totalDeals: k.dealTotal,
+      rentAmount: k.rentAmount,
+      equityAmount: k.equityAmount,
+      dealProjects: k.dealProjects,
       scales: SCALE_BANDS.map((b) => b.name),
-      updatedAt: getMeta('last_sync_at')
+      updatedAt: getMeta('last_sync_at'),
+      caliber: {
+        investors: CALIBER.investors,
+        dealTotal: CALIBER.dealTotal,
+        rentAmount: CALIBER.rentAmount,
+        equityAmount: CALIBER.equityAmount
+      }
     };
   },
   'GET /api/ledger': () => ledger(),

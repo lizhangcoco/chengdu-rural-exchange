@@ -1,46 +1,38 @@
 import { get } from '../api.js';
-import { esc, num, money, moneyShort, chartBase, axisStyle, date, toast } from '../ui.js';
+import { esc, num, moneyShort, chartBase, axisStyle, date, toast, kpiCard, caliberBox } from '../ui.js';
 
 export async function render(view) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:200px"></div></div>';
   const data = await get('/ledger');
-  const totals = data.list.reduce(
-    (a, x) => ({
-      projects: a.projects + x.projects,
-      deals: a.deals + x.deals,
-      dealAmount: a.dealAmount + x.dealAmount,
-      gain: a.gain + x.gain,
-      area: a.area + x.area,
-      villages: a.villages + x.villages
-    }),
-    { projects: 0, deals: 0, dealAmount: 0, gain: 0, area: 0, villages: 0 }
-  );
-  const avgPremium = data.avgPremium || 0;
-  const maxProjects = Math.max(1, ...data.list.map((x) => x.projects));
+  const k = data.kpis;
+  const t = data.totals;
+  const cal = data.caliber || {};
 
   view.innerHTML = `
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
           <h2>盘活台账</h2>
-          <p>以盘活台账为基础，按季度统计在库项目数、成交宗数、成交规模、溢价率与集体增收额，服务月跟踪、季调度、年评估。</p>
+          <p>按街道统计在库项目、成交宗数与成交金额，金额按计价口径拆分（年化租金 / 作价入股），服务月跟踪、季调度、年评估。</p>
         </div>
         <button class="btn btn-ghost btn-sm" id="exportCsv">导出 CSV</button>
       </div>
 
       <div class="kpi-grid" style="margin-top:0">
-        <div class="kpi"><div class="kpi-label">在库项目</div><div class="kpi-value">${num(totals.projects)}<small>宗</small></div><div class="kpi-foot">覆盖 ${num(totals.villages)} 个村（社区）</div></div>
-        <div class="kpi"><div class="kpi-label">成交宗数</div><div class="kpi-value">${num(totals.deals)}<small>宗</small></div><div class="kpi-foot">成交率 ${totals.projects ? num((totals.deals / totals.projects) * 100, 1) : 0}%</div></div>
-        <div class="kpi"><div class="kpi-label">挂牌面积</div><div class="kpi-value">${num(totals.area, 0)}<small>亩</small></div><div class="kpi-foot">含农用地、林地、水域与资产折算</div></div>
-        <div class="kpi"><div class="kpi-label">成交规模</div><div class="kpi-value">${moneyShort(totals.dealAmount)}</div><div class="kpi-foot">源站口径合计</div></div>
-        <div class="kpi"><div class="kpi-label">平均溢价幅度</div><div class="kpi-value">${num(avgPremium, 1)}<small>%</small></div><div class="kpi-foot">有溢价成交项目口径</div></div>
-        <div class="kpi"><div class="kpi-label">溢价增收测算</div><div class="kpi-value">${moneyShort(totals.gain)}</div><div class="kpi-foot">成交价高于挂牌价部分</div></div>
+        ${[
+          { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `覆盖 ${num(k.villagesCovered)} 个村（社区）`, tip: cal.projectTotal },
+          { label: '成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}%`, tip: cal.dealTotal },
+          { label: '挂牌面积', value: num(k.areaMu, 0), unit: '亩', foot: `${num(k.areaMissing)} 宗未标注面积，不计入`, tip: cal.areaMu },
+          { label: '年化租金成交额', value: moneyShort(k.rentAmount), unit: '元', foot: '元/年、元/亩/年口径合计', tip: cal.rentAmount },
+          { label: '作价入股总额', value: moneyShort(k.equityAmount), unit: '元', foot: `${num(k.equityDeals)} 宗 · 与租金不可相加`, tip: cal.equityAmount },
+          { label: '可继续对接', value: num(k.projectOpen), unit: '宗', foot: `报名中 ${num(k.signing)} 宗`, tip: cal.projectOpen }
+        ].map(kpiCard).join('')}
       </div>
 
       <div class="panel" style="margin-top:18px">
         <div class="panel-head">
           <h3>分街道盘活台账</h3>
-          <span class="hint">数据截止 ${esc(date(data.cutoff))} · 同步于 ${esc(date(data.updatedAt))}</span>
+          <span class="hint">成交数据截止 ${esc(date(data.cutoff))} · 同步于 ${esc(date(data.updatedAt))}</span>
         </div>
         <div class="panel-body" style="padding:0">
           <div class="table-wrap">
@@ -48,8 +40,8 @@ export async function render(view) {
               <thead>
                 <tr>
                   <th>街道</th><th>重点片区</th><th class="num">在库项目</th><th class="num">覆盖村（社区）</th>
-                  <th class="num">挂牌面积（亩）</th><th class="num">成交宗数</th><th class="num">成交规模</th>
-                  <th class="num">平均溢价</th><th class="num">溢价增收测算</th><th>项目量</th>
+                  <th class="num">挂牌面积（亩）</th><th class="num">成交宗数</th><th class="num">年化租金成交额</th>
+                  <th class="num">作价入股总额</th><th class="num">溢价成交（宗）</th><th class="num">可继续对接</th>
                 </tr>
               </thead>
               <tbody>
@@ -62,10 +54,10 @@ export async function render(view) {
                       <td class="num">${num(x.villages)}</td>
                       <td class="num">${num(x.area, 0)}</td>
                       <td class="num">${num(x.deals)}</td>
-                      <td class="num">${moneyShort(x.dealAmount)}</td>
-                      <td class="num">${x.avgPremium ? `${num(x.avgPremium, 1)}%` : '—'}</td>
-                      <td class="num">${moneyShort(x.gain)}</td>
-                      <td><div class="bar-cell"><span class="bar"><i style="width:${(x.projects / maxProjects) * 100}%"></i></span></div></td>
+                      <td class="num">${moneyShort(x.rentAmount)}</td>
+                      <td class="num">${moneyShort(x.equityAmount)}</td>
+                      <td class="num">${num(x.premiumDeals)}</td>
+                      <td class="num">${num(x.open)}</td>
                     </tr>`
                   )
                   .join('')}
@@ -73,14 +65,14 @@ export async function render(view) {
               <tfoot>
                 <tr>
                   <td>合计</td><td></td>
-                  <td class="num">${num(totals.projects)}</td>
-                  <td class="num">${num(totals.villages)}</td>
-                  <td class="num">${num(totals.area, 0)}</td>
-                  <td class="num">${num(totals.deals)}</td>
-                  <td class="num">${moneyShort(totals.dealAmount)}</td>
-                  <td class="num">${num(avgPremium, 1)}%</td>
-                  <td class="num">${moneyShort(totals.gain)}</td>
-                  <td></td>
+                  <td class="num">${num(t.projects)}</td>
+                  <td class="num">${num(t.villages)}</td>
+                  <td class="num">${num(t.area, 0)}</td>
+                  <td class="num">${num(t.deals)}</td>
+                  <td class="num">${moneyShort(t.rentAmount)}</td>
+                  <td class="num">${moneyShort(t.equityAmount)}</td>
+                  <td class="num">${num(t.premiumDeals)}</td>
+                  <td class="num">${num(t.open)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -90,18 +82,22 @@ export async function render(view) {
 
       <div class="home-grid" style="margin-top:18px">
         <div class="panel">
-          <div class="panel-head"><h3>成交走势</h3><span class="hint">按月统计，单位为宗 / 万元</span></div>
+          <div class="panel-head"><h3>成交走势</h3><span class="hint">按月统计，单位为宗 / 万元（年化租金）</span></div>
           <div class="panel-body" style="padding:6px 8px"><div id="ledgerChart" class="chart-box" style="height:300px"></div></div>
         </div>
         <div class="panel">
           <div class="panel-head"><h3>统计口径说明</h3></div>
           <div class="panel-body small" style="line-height:1.9;color:#465268">
-            <p><b>在库项目数：</b>指已进入平台交易项目库的挂牌项目宗数，按源站项目编号去重。</p>
-            <p><b>成交宗数：</b>取源站成交公示记录，与项目库按项目 ID 关联。</p>
-            <p><b>成交规模：</b>按源站成交价原值合计。源站对农用地多为“元/亩/年”、对资产多为“元/年”、作价入股为“总额”，口径不一，合计值仅反映规模量级，不能直接作为财政或审计口径的成交金额。</p>
-            <p><b>溢价率：</b>（成交价－挂牌价）÷ 挂牌价，仅对同一计价口径的挂牌与成交价计算；平均溢价幅度取有溢价成交项目的算术平均。</p>
-            <p><b>溢价增收测算：</b>成交价高于挂牌价部分的金额合计（元/亩/年项目按面积折算年化），用于衡量平台价格发现带来的集体增收，属测算值，最终以合同与结算为准。</p>
-            <p class="muted">数据每日 06:30 / 11:30 / 16:30 / 21:30 自动同步；源站挂牌数据截止 ${esc(date(data.cutoff))}。</p>
+            ${caliberBox([
+              { name: '在库交易项目', text: cal.projectTotal },
+              { name: '成交宗数', text: cal.dealTotal },
+              { name: '挂牌面积', text: cal.areaMu },
+              { name: '年化租金成交额', text: cal.rentAmount },
+              { name: '作价入股总额', text: cal.equityAmount },
+              { name: '溢价成交', text: cal.premiumDeals },
+              { name: '其他口径', text: `${k.otherDealCount} 宗投资回报率 / 源站未标注单位的成交公告只计数，不参与金额合计。` }
+            ], '展开查看逐项口径')}
+            <p class="muted" style="margin-top:10px">后台每 ${num(Math.max(1, Math.round((data.schedule?.intervalSeconds || 1800) / 60)))} 分钟增量同步；源站成交数据截止 ${esc(date(data.cutoff))}。</p>
           </div>
         </div>
       </div>
@@ -130,7 +126,7 @@ export async function render(view) {
         data: data.monthly.map((m) => m.n)
       },
       {
-        name: '成交规模',
+        name: '年化租金成交额',
         type: 'line',
         yAxisIndex: 1,
         smooth: true,
@@ -139,15 +135,15 @@ export async function render(view) {
         lineStyle: { width: 2, color: '#f29225' },
         itemStyle: { color: '#f29225' },
         areaStyle: { color: 'rgba(200,160,74,.12)' },
-        data: data.monthly.map((m) => +((m.amount || 0) / 1e4).toFixed(1))
+        data: data.monthly.map((m) => +((m.rent || 0) / 1e4).toFixed(1))
       }
     ]
   });
 
   document.getElementById('exportCsv').addEventListener('click', () => {
-    const head = ['街道', '重点片区', '在库项目', '覆盖村社区', '挂牌面积(亩)', '成交宗数', '成交规模(元)', '平均溢价(%)', '溢价增收测算(元)'];
-    const rows = data.list.map((x) => [x.name, x.zone, x.projects, x.villages, x.area, x.deals, x.dealAmount, x.avgPremium || '', x.gain]);
-    rows.push(['合计', '', totals.projects, totals.villages, totals.area, totals.deals, totals.dealAmount, avgPremium.toFixed(2), totals.gain]);
+    const head = ['街道', '重点片区', '在库项目', '覆盖村社区', '挂牌面积(亩)', '成交宗数', '年化租金成交额(元)', '作价入股总额(元)', '溢价成交(宗)', '可继续对接'];
+    const rows = data.list.map((x) => [x.name, x.zone, x.projects, x.villages, x.area, x.deals, x.rentAmount, x.equityAmount, x.premiumDeals, x.open]);
+    rows.push(['合计', '', t.projects, t.villages, t.area, t.deals, t.rentAmount, t.equityAmount, t.premiumDeals, t.open]);
     const csv = `\uFEFF${[head, ...rows].map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')}`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

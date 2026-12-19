@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, emptyBox, industryMeta, openDrawer, dateTime } from '../ui.js';
+import { esc, num, money, emptyBox, industryMeta, openDrawer, dateTime, kpiCard, caliberBox } from '../ui.js';
 
 export async function render(view, { state }) {
   const industries = state.industries;
@@ -19,11 +19,8 @@ export async function render(view, { state }) {
         <b>数据说明：</b>主体名称、成交宗数与金额均来自成交公告字段与项目库聚合，不虚构主体；数据更新 <b id="ivSync">—</b>。
       </div>
 
-      <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">
-        <div class="kpi"><div class="kpi-label">投资主体</div><div class="kpi-value" id="ivTotal">—</div><div class="kpi-foot">按竞得主体去重统计</div></div>
-        <div class="kpi"><div class="kpi-label">累计成交宗数</div><div class="kpi-value" id="ivDeals">—</div><div class="kpi-foot">含企业、合作社与集体主体</div></div>
-        <div class="kpi"><div class="kpi-label">库内成交规模</div><div class="kpi-value" id="ivAmount">—</div><div class="kpi-foot">源站口径合计，仅反映量级</div></div>
-      </div>
+      <div class="kpi-grid cols-3" id="ivKpis" style="margin-top:0"></div>
+      <div id="ivCaliber"></div>
 
       <div class="filterbar" style="margin-top:16px">
         <div class="filter-line">
@@ -55,7 +52,7 @@ export async function render(view, { state }) {
     openDrawer({
       title: `${v.name} · 成交项目`,
       body: `
-        <div class="note" style="margin-bottom:12px;line-height:1.8">主体类型：${esc(v.type)} · 成交 ${num(v.deals)} 宗 · 规模 ${money(v.amount)}。以下记录均来自新平台成交公告，可打开项目详情或公告原文核对。</div>
+        <div class="note" style="margin-bottom:12px;line-height:1.8">主体类型：${esc(v.type)} · 成交 ${num(v.deals)} 宗 · 成交金额合计 ${money(v.amount)}（含租金年化与作价入股，口径不一，仅反映量级）。以下记录均来自新平台成交公告，可打开项目详情或公告原文核对。</div>
         ${rows.length
           ? `<div class="list-rows">${rows
               .map(
@@ -80,9 +77,18 @@ export async function render(view, { state }) {
     listEl.innerHTML = '<div class="skeleton loading-block"></div>';
     const data = await get('/investors', { industry: st.industry, scale: st.scale, q: st.q });
     if (!listEl.isConnected) return;
-    document.getElementById('ivTotal').textContent = `${num(data.all)} 家`;
-    document.getElementById('ivDeals').textContent = `${num(data.totalDeals)} 宗`;
-    document.getElementById('ivAmount').textContent = money(data.items.reduce((a, x) => a + x.amount, 0));
+    const cal = data.caliber || {};
+    document.getElementById('ivKpis').innerHTML = [
+      { label: '投资主体', value: num(data.all), unit: '家', foot: '按成交公告竞得方去重', tip: cal.investors },
+      { label: '成交宗数', value: num(data.totalDeals), unit: '宗', foot: `关联项目 ${num(data.dealProjects)} 宗`, tip: cal.dealTotal },
+      { label: '年化租金成交额', value: money(data.rentAmount), unit: '', foot: '元/年、元/亩/年口径', tip: cal.rentAmount }
+    ].map(kpiCard).join('');
+    document.getElementById('ivCaliber').innerHTML = caliberBox([
+      { name: '投资主体', text: cal.investors },
+      { name: '成交宗数', text: cal.dealTotal },
+      { name: '年化租金成交额', text: cal.rentAmount },
+      { name: '作价入股', text: `总额 ${money(data.equityAmount)}，仅统计计价单位为“元（作价入股总额）”的成交公告，与租金年化金额不可相加。` }
+    ], '指标口径');
     const syncEl = document.getElementById('ivSync');
     if (syncEl) syncEl.textContent = dateTime(data.updatedAt);
 
@@ -101,7 +107,7 @@ export async function render(view, { state }) {
     const visible = data.items.slice(0, 24);
     const byName = new Map(data.items.map((x) => [x.name, x]));
     listEl.innerHTML = `
-      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 个主体${data.items.length > 24 ? `，当前展示成交规模前 24 个` : ''}</div>
+      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 个主体${data.items.length > 24 ? `，当前展示成交金额合计前 24 个` : ''}</div>
       <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
         ${visible
           .map(
@@ -128,7 +134,7 @@ export async function render(view, { state }) {
                 <div class="small muted" style="margin-top:6px">转让方：${esc(v.owners.slice(0, 2).join('、') || '—')}${v.owners.length > 2 ? ' 等' : ''}</div>
                 <div class="hr-dashed"></div>
                 <div class="flex between center">
-                  <span class="small muted">成交规模 ${money(v.amount)}</span>
+                  <span class="small muted">成交金额合计 ${money(v.amount)}</span>
                   <button class="btn btn-ghost btn-sm" data-inv="${esc(v.name)}">成交项目</button>
                 </div>
               </div>

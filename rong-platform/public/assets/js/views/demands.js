@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { esc, num, openDrawer, toast, emptyBox, industryMeta, date } from '../ui.js';
+import { esc, num, openDrawer, toast, emptyBox, industryMeta, date, caliberBox } from '../ui.js';
 import { openInquiry, openMyInquiries } from '../inquiry.js';
 
 export async function render(view, { state, query }) {
@@ -60,7 +60,8 @@ export async function render(view, { state, query }) {
       return;
     }
     list.innerHTML = `
-      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条机会与需求</div>
+      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条机会与需求 · 已发布 ${num(data.stats ? data.stats.published : data.total)} 条（平台征集 ${num(data.stats ? data.stats.collected : 0)} · 源站公告 ${num(data.stats ? data.stats.official : 0)} · 人工录入 ${num(data.stats ? data.stats.manual : 0)}）</div>
+      ${caliberBox([{ name: '机会清单', text: data.caliber }], '统计口径')}
       <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">
         ${data.items
           .map((d) => {

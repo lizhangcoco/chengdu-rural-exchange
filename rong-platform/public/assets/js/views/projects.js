@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, dateTime, sourceUrl } from '../ui.js';
+import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, dateTime, sourceUrl, caliberBox } from '../ui.js';
 
 export async function render(view, { state, query }) {
   const st = {
@@ -101,9 +101,10 @@ export async function render(view, { state, query }) {
     }
     result.innerHTML = `
       <div class="flex between center" style="margin-bottom:10px">
-        <span class="small muted">共 <b>${num(data.total)}</b> 宗项目${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
-        <span class="small muted">数据更新 ${esc(dateTime(data.syncedAt))} · 第 ${data.page} / ${data.pages} 页</span>
+        <span class="small muted">共 <b>${num(data.total)}</b> 宗项目（按项目编号去重）${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
+        <span class="small muted">数据更新 ${esc(dateTime(data.updatedAt))} · 第 ${data.page} / ${data.pages} 页</span>
       </div>
+      ${caliberBox([{ name: '在库交易项目', text: data.caliber }], '统计口径')}
       <div class="cards">
         ${data.items.map(card).join('')}
       </div>
