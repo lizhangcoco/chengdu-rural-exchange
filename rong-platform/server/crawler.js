@@ -77,11 +77,11 @@ export async function fetchProjectList() {
   });
 }
 
-/** 新平台（四川省农村产权综合交易平台·天府新区子站）挂牌公告分页拉取 */
-export async function fetchPortal2Projects() {
+/** 新平台（四川省农村产权综合交易平台·天府新区子站）按分类分页拉取 */
+export async function fetchPortal2Category(category) {
   const P2 = config.portal2;
   const condition = [{
-    fieldName: 'categorynum', equal: P2.category, notEqual: null,
+    fieldName: 'categorynum', equal: category, notEqual: null,
     equalList: null, notEqualList: null, isLike: true, likeType: 2
   }];
   const all = [];
@@ -96,7 +96,7 @@ export async function fetchPortal2Projects() {
       },
       body: JSON.stringify({
         token: '', pn: offset, rn: P2.pageSize, sdt: '', edt: '', wd: '', inc_wd: '', exc_wd: '',
-        fields: '', cnum: P2.cnum, sort: '{"webdate":"0","id":"0"}', ssort: '', cl: 300,
+        fields: '', cnum: P2.cnum, sort: '{"webdate":"0","id":"0"}', ssort: '', cl: 5000,
         terminal: '', condition, time: null, highlights: '', statistics: null,
         unionCondition: null, accuracy: '', noParticiple: '1', searchRange: null, noWd: true
       }),
@@ -109,13 +109,37 @@ export async function fetchPortal2Projects() {
     if (rows.length < P2.pageSize) break;
     offset += P2.pageSize;
   }
+  return all;
+}
+
+/** 挂牌公告（项目主表） */
+export async function fetchPortal2Projects() {
+  const rows = await fetchPortal2Category(config.portal2.category);
   const seen = new Set();
-  return all.filter((r) => {
+  return rows.filter((r) => {
     const key = String(r.xmbh || r.id || '');
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+/** 成交公告 + 成交公示：同一项目编号优先取“成交公告”（字段更全） */
+export async function fetchPortal2Deals() {
+  const P2 = config.portal2;
+  const [notices, deals] = await Promise.all([
+    fetchPortal2Category(P2.dealCategory),
+    fetchPortal2Category(P2.dealNoticeCategory)
+  ]);
+  const seen = new Set();
+  const out = [];
+  for (const rec of [...notices, ...deals]) {
+    const key = String(rec.xmbh || rec.id || '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(rec);
+  }
+  return out;
 }
 
 const MU_TO_SQM = 666.6667;
@@ -187,7 +211,8 @@ export function normalizeAnnouncement(rec) {
   else if (Number.isFinite(bidEnd) && now > bidEnd) status = '已结束';
   else if (Number.isFinite(applyEnd) && now <= applyEnd) status = '报名中';
 
-  const summary = String(rec.content || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+  const summary = String(rec.content || '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, 320);
   const owner = (summary.match(/(?:流出方|转让方|出租方|委托方)[：:]\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{4,40})/) || [])[1] || '';
   const image = rec.listimg ? `${P2.site}${rec.listimg.startsWith('/') ? '' : '/'}${rec.listimg}` : null;
 
@@ -225,6 +250,55 @@ export function normalizeAnnouncement(rec) {
     is_key: 0,
     summary,
     source_url: rec.linkurl ? `${P2.site}${rec.linkurl.startsWith('/') ? '' : '/'}${rec.linkurl}` : null,
+    updated_at: new Date().toISOString()
+  };
+}
+
+/** 新平台成交公告/公示 → 成交明细行（正文里带受让方、成交价、成交时间） */
+export function normalizePortal2Deal(rec, projectId) {
+  const base = normalizeAnnouncement(rec);
+  const text = String(rec.content || '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const grab = (re) => {
+    const m = text.match(re);
+    return m ? m[1].trim() : '';
+  };
+  const winner = grab(/受让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,40}?)(?=转出|成交|交易|项目名称|项目编号|咨询|$)/);
+  const owner = grab(/转让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,50}?)(?=受让方|转出|成交|项目|交易|$)/)
+    || base.owner_name;
+  const listPrice = Number(grab(/(?:成交)?项目底价\s*([0-9.]+)/)) || Number(rec.gpjg || 0) || null;
+  const dealPrice = Number(grab(/成交单价\s*([0-9.]+)/))
+    || Number(grab(/成交价格[：:]?\s*([0-9.]+)/)) || listPrice;
+  const dealAtRaw = grab(/成交时间\s*([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\s+[0-9:]{5,8})?)/);
+  const dealAt = dealAtRaw
+    ? new Date(dealAtRaw.replace(' ', 'T') + '+08:00').toISOString()
+    : base.publish_at;
+  const unit = base.price_unit;
+  const premiumEligible = /元\/年|元\/亩\/年|元\/月/.test(unit);
+  const premium = premiumEligible && listPrice > 0 && dealPrice > 0
+    ? +(((dealPrice - listPrice) / listPrice) * 100).toFixed(2)
+    : null;
+  const scale = unit === '元/亩/年' ? (base.area_mu || 1) : /元\/月/.test(unit) ? 12 : 1;
+
+  return {
+    id: `tfxq-${rec.xmbh}`,
+    project_id: projectId,
+    xmbh: String(rec.xmbh || ''),
+    xmname: base.xmname,
+    street_code: base.street_code,
+    street: base.street,
+    zcgltype: base.zcgltype,
+    industry: base.industry,
+    area_mu: base.area_mu,
+    price_unit: unit,
+    list_price: listPrice || null,
+    deal_price: dealPrice || null,
+    deal_amount: dealPrice ? +(dealPrice * scale).toFixed(2) : null,
+    list_amount: listPrice ? +(listPrice * scale).toFixed(2) : null,
+    premium,
+    winner,
+    owner_name: owner,
+    deal_at: dealAt,
     updated_at: new Date().toISOString()
   };
 }
@@ -500,6 +574,40 @@ export async function runSync({ triggerBy = 'schedule', forceDetails = false, on
       stats.status = 'partial';
       stats.message = `成交公示抓取失败：${err.message}`;
       console.warn('[抓取] 成交公示失败', err.message);
+    }
+
+    // 新平台成交公告/公示：按项目编号挂到已有项目，已由旧系统记过成交的项目不重复计
+    onLog('拉取新平台成交数据…');
+    try {
+      const p2Deals = await fetchPortal2Deals();
+      const projByXmbh = new Map(
+        db.prepare("SELECT xmbh, zcfxxid FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
+          .map((r) => [String(r.xmbh), r.zcfxxid])
+      );
+      const dealIds = new Set(db.prepare('SELECT id FROM deals').all().map((r) => r.id));
+      const dealtProjects = new Set(
+        db.prepare('SELECT project_id FROM deals WHERE project_id IS NOT NULL').all().map((r) => String(r.project_id))
+      );
+      let p2Added = 0;
+      for (const rec of p2Deals) {
+        const pid = projByXmbh.get(String(rec.xmbh || ''));
+        if (!pid) continue;
+        const id = `tfxq-${rec.xmbh}`;
+        if (dealtProjects.has(String(pid)) && !dealIds.has(id)) continue;
+        const d = normalizePortal2Deal(rec, pid);
+        if (!dealIds.has(d.id)) { p2Added += 1; stats.newDeals += 1; }
+        upsertDeal.run(d.id, d.project_id, d.xmbh, d.xmname, d.street_code, d.street, d.zcgltype, d.industry,
+          d.area_mu, d.price_unit, d.list_price, d.deal_price, d.deal_amount, d.list_amount, d.premium,
+          d.winner, d.owner_name, d.deal_at, startedAt, d.updated_at);
+        dealIds.add(d.id);
+        dealtProjects.add(String(pid));
+      }
+      onLog(`新平台成交入库 ${p2Added} 宗`);
+      stats.deals = db.prepare('SELECT COUNT(*) AS c FROM deals').get()?.c || stats.deals;
+    } catch (err) {
+      stats.status = 'partial';
+      stats.message = [stats.message, `新平台成交抓取失败：${err.message}`].filter(Boolean).join('；');
+      console.warn('[抓取] 新平台成交失败', err.message);
     }
 
     // 成交回写：项目状态置为已成交

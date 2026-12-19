@@ -60,6 +60,8 @@ export const config = {
     search: 'https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew',
     cnum: '006',
     category: '018003001001',
+    dealCategory: '018003001003',
+    dealNoticeCategory: '018003001002',
     pageSize: num(process.env.PORTAL2_PAGE_SIZE, 100),
     maxPages: num(process.env.PORTAL2_MAX_PAGES, 60)
   }
