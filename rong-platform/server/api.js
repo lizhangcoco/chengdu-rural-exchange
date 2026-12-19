@@ -12,6 +12,28 @@ const parseList = (s) => {
   }
 };
 
+/* 对接申请：同一来源 10 分钟内最多 8 次，避免刷单 */
+const inquiryHits = new Map();
+function allowInquiry(ip) {
+  const now = Date.now();
+  const list = (inquiryHits.get(ip) || []).filter((t) => now - t < 10 * 60_000);
+  if (list.length >= 8) return false;
+  list.push(now);
+  inquiryHits.set(ip, list);
+  if (inquiryHits.size > 5000) inquiryHits.clear();
+  return true;
+}
+
+/** 受理编号：DJ + 北京日期 + 4 位随机数，冲突重试 */
+function nextInquiryCode() {
+  const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10).replace(/-/g, '');
+  for (let i = 0; i < 20; i++) {
+    const code = `DJ${day}${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
+    if (!db.prepare('SELECT 1 FROM inquiries WHERE code = ?').get(code)) return code;
+  }
+  return `DJ${day}${Date.now().toString().slice(-6)}`;
+}
+
 function whereFrom(query, params = [], { alias = 'p' } = {}) {
   const w = [];
   const { street, industry, scale, status, q, year, key } = query;
@@ -405,6 +427,132 @@ export const handlers = {
       String(body.detail || '').slice(0, 1200), '用户提交', '待审核', new Date().toISOString()
     );
     return { ok: true, id: info.lastInsertRowid, message: '需求已提交，平台工作人员将在 1 个工作日内与您联系核实。' };
+  },
+
+  /* ---------------- 对接申请（闭环：提交 → 持久化 → 后台处理 → 用户查询） ---------------- */
+
+  'POST /api/inquiries': (q, params, body, req) => {
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    const message = String(body.message || '').trim();
+    if (!name) return { __status: 400, error: '请填写联系人' };
+    if (name.length > 40) return { __status: 400, error: '联系人过长' };
+    if (!/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(phone)) return { __status: 400, error: '请填写有效的联系电话' };
+    if (message.length > 800) return { __status: 400, error: '留言过长，请控制在 800 字以内' };
+
+    const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress || 'unknown').trim();
+    if (!allowInquiry(ip)) return { __status: 429, error: '提交过于频繁，请稍后再试或直接致电 028-64572723' };
+
+    let projectId = null;
+    let xmbh = null;
+    let projectName = null;
+    if (body.projectId) {
+      const p = db.prepare('SELECT zcfxxid, xmbh, xmname FROM projects WHERE zcfxxid = ?').get(String(body.projectId));
+      if (p) {
+        projectId = p.zcfxxid;
+        xmbh = p.xmbh || null;
+        projectName = p.xmname || null;
+      }
+    }
+    const demandId = Number(body.demandId) || null;
+    let demandTitle = null;
+    if (demandId) {
+      const d = db.prepare('SELECT id, title FROM demands WHERE id = ?').get(demandId);
+      if (!d) return { __status: 404, error: '对接的机会已不存在' };
+      demandTitle = d.title;
+    }
+
+    const code = nextInquiryCode();
+    const now = new Date().toISOString();
+    db.prepare(`INSERT INTO inquiries(code,project_id,xmbh,project_name,demand_id,name,phone,message,source,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      code, projectId, xmbh, projectName || demandTitle, demandId, name, phone, message,
+      String(body.source || '项目详情').slice(0, 20), '待处理', now, now
+    );
+    return {
+      ok: true,
+      code,
+      status: '待处理',
+      message: `对接申请已提交，受理编号 ${code}。平台将在 1 个工作日内电话联系您。`
+    };
+  },
+
+  /** 用户查询：受理编号 + 手机号后四位 */
+  'GET /api/inquiries/:code': (q, params) => {
+    const code = String(params.code || '').trim().toUpperCase();
+    const phone = String(q.phone || '').replace(/\D/g, '');
+    if (phone.length < 4) return { __status: 400, error: '请输入提交时预留手机号后四位' };
+    const row = db.prepare('SELECT * FROM inquiries WHERE code = ?').get(code);
+    if (!row) return { __status: 404, error: '未找到该受理编号，请核对后重试' };
+    if (String(row.phone).replace(/\D/g, '').slice(-4) !== phone.slice(-4)) {
+      return { __status: 403, error: '手机号后四位与提交记录不一致' };
+    }
+    return {
+      ok: true,
+      item: {
+        code: row.code,
+        projectId: row.project_id,
+        xmbh: row.xmbh,
+        projectName: row.project_name,
+        name: row.name,
+        phone: `${String(row.phone).slice(0, 3)}****${String(row.phone).slice(-4)}`,
+        message: row.message,
+        source: row.source,
+        status: row.status,
+        adminNote: row.admin_note || '',
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }
+    };
+  },
+
+  'GET /api/admin/inquiries': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const w = [];
+    const p = [];
+    if (q.status) { w.push('status = ?'); p.push(q.status); }
+    if (q.q) {
+      w.push('(code LIKE ? OR name LIKE ? OR phone LIKE ? OR project_name LIKE ? OR message LIKE ?)');
+      const like = `%${q.q}%`;
+      p.push(like, like, like, like, like);
+    }
+    const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
+    const items = db.prepare(`SELECT * FROM inquiries${where} ORDER BY created_at DESC LIMIT 200`).all(...p);
+    const stats = db.prepare('SELECT status, COUNT(*) c FROM inquiries GROUP BY status').all();
+    return { total: items.length, items, stats, statuses: ['待处理', '已联系', '已完成', '已关闭'] };
+  },
+
+  'POST /api/admin/inquiries/:code': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const code = String(params.code || '').trim().toUpperCase();
+    const status = String(body.status || '').trim();
+    if (!['待处理', '已联系', '已完成', '已关闭'].includes(status)) return { __status: 400, error: '状态不合法' };
+    const info = db.prepare('UPDATE inquiries SET status = ?, admin_note = ?, updated_at = ? WHERE code = ?')
+      .run(status, String(body.note || '').slice(0, 500), new Date().toISOString(), code);
+    if (!info.changes) return { __status: 404, error: '受理编号不存在' };
+    return { ok: true, code, status, message: `已更新为「${status}」` };
+  },
+
+  /** 后台查看/审核“我要发布需求”提交（原先后台无入口） */
+  'GET /api/admin/demands': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const w = [];
+    const p = [];
+    if (q.source) { w.push('source = ?'); p.push(q.source); }
+    if (q.status) { w.push('status = ?'); p.push(q.status); }
+    const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
+    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY created_at DESC LIMIT 200`).all(...p);
+    return { total: items.length, items };
+  },
+
+  'POST /api/admin/demands/:id': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const id = Number(params.id);
+    const status = String(body.status || '').trim();
+    if (!['待审核', '对接中', '已上架', '已驳回'].includes(status)) return { __status: 400, error: '状态不合法' };
+    const info = db.prepare('UPDATE demands SET status = ? WHERE id = ?').run(status, id);
+    if (!info.changes) return { __status: 404, error: '需求不存在' };
+    return { ok: true, id, status };
   },
   'GET /api/policies': (q) => {
     const rows = db.prepare('SELECT * FROM policies ORDER BY hot DESC, publish_date DESC').all().map((r) => ({

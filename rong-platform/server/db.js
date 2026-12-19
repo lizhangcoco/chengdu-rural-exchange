@@ -54,9 +54,24 @@ CREATE TABLE IF NOT EXISTS demands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL, type TEXT, industry TEXT, street TEXT,
   area_need TEXT, budget TEXT, contact TEXT, phone TEXT,
-  detail TEXT, source TEXT DEFAULT '平台发布', status TEXT DEFAULT '对接中',
+  detail TEXT, source TEXT DEFAULT '平台征集', status TEXT DEFAULT '对接中',
   created_at TEXT
 );
+
+/* 对接申请：用户提交 → 后台处理 → 用户凭受理编号与手机号后四位查询 */
+CREATE TABLE IF NOT EXISTS inquiries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT UNIQUE NOT NULL,
+  project_id TEXT, xmbh TEXT, project_name TEXT,
+  demand_id INTEGER,
+  name TEXT NOT NULL, phone TEXT NOT NULL, message TEXT,
+  source TEXT DEFAULT '项目详情',
+  status TEXT DEFAULT '待处理',
+  admin_note TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_inquiries_code ON inquiries(code);
+CREATE INDEX IF NOT EXISTS idx_inquiries_status ON inquiries(status);
 
 CREATE TABLE IF NOT EXISTS policies (
   id TEXT PRIMARY KEY, title TEXT, level TEXT, category TEXT, issuer TEXT,
@@ -87,6 +102,14 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 try { db.exec('ALTER TABLE projects ADD COLUMN source_url TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE projects ADD COLUMN sync_hash TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE deals ADD COLUMN sync_hash TEXT'); } catch { /* 已存在 */ }
+try { db.exec('ALTER TABLE demands ADD COLUMN source_note TEXT'); } catch { /* 已存在 */ }
+try { db.exec('ALTER TABLE demands ADD COLUMN project_id TEXT'); } catch { /* 已存在 */ }
+try { db.exec('ALTER TABLE demands ADD COLUMN xmbh TEXT'); } catch { /* 已存在 */ }
+
+/* 历史“平台发布”条目实为运营整理、无源站公告可溯源：统一改标“平台征集”并写入说明 */
+db.exec(`UPDATE demands SET source = '平台征集',
+  source_note = COALESCE(source_note, '平台运营整理，非源站挂牌公告，无项目编号可溯源')
+  WHERE source = '平台发布'`);
 
 export function getMeta(k, d = null) {
   const row = db.prepare('SELECT v FROM meta WHERE k = ?').get(k);
@@ -154,13 +177,14 @@ export function loadSeed() {
 
   const demands = read('demands.json');
   if (Array.isArray(demands)) {
-    const count = db.prepare('SELECT COUNT(*) AS c FROM demands WHERE source = ?').get('平台发布');
+    const count = db.prepare("SELECT COUNT(*) AS c FROM demands WHERE source IN ('平台征集', '平台发布')").get();
     if (!count || count.c === 0) {
-      const st = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const st = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at,source_note)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
       for (const d of demands) {
         st.run(d.title, d.type || '', d.industry || '', d.street || '', d.areaNeed || '', d.budget || '',
-          d.contact || '', d.phone || '', d.detail || '', '平台发布', d.status || '对接中', d.createdAt || new Date().toISOString());
+          d.contact || '', d.phone || '', d.detail || '', '平台征集', d.status || '对接中', d.createdAt || new Date().toISOString(),
+          d.sourceNote || '平台运营整理，非源站挂牌公告，无项目编号可溯源');
       }
     }
   }

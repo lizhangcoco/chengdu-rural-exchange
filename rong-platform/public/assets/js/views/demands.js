@@ -1,5 +1,6 @@
 import { get, post } from '../api.js';
 import { esc, num, openDrawer, toast, emptyBox, industryMeta, date } from '../ui.js';
+import { openInquiry, openMyInquiries } from '../inquiry.js';
 
 export async function render(view, { state, query }) {
   const industries = state.industries;
@@ -12,7 +13,15 @@ export async function render(view, { state, query }) {
           <h2>机会清单</h2>
           <p>村集体、投资主体与运营方均可在此发布机会与需求。平台 1 个工作日内电话核验，并安排专员跟办看地、洽谈与签约。</p>
         </div>
-        <button class="btn btn-primary" id="postDemand">我要发布需求</button>
+        <div class="flex gap-8">
+          <button class="btn btn-ghost" id="myInquiry">我的对接</button>
+          <button class="btn btn-primary" id="postDemand">我要发布需求</button>
+        </div>
+      </div>
+
+      <div class="note" style="margin-bottom:14px;line-height:1.8">
+        <b>数据说明：</b>本页机会为平台运营整理与征集的对接线索，<b>非源站挂牌公告</b>，没有公告编号可溯源；如需查看可溯源的挂牌项目与公告原文，请前往
+        <a href="#/projects" style="color:#0b3382">交易项目库</a>。点击“联系对接”提交后即生成受理编号，可在“我的对接”中查询处理进度。
       </div>
 
       <div class="filterbar">
@@ -62,6 +71,8 @@ export async function render(view, { state, query }) {
                   <div class="flex gap-8 center">
                     <span class="badge ${d.type === '招商' ? 'badge-key' : 'badge-open'}">${esc(d.type || '需求')}</span>
                     ${ind ? `<span class="badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>` : ''}
+                    ${d.source === '平台征集' ? '<span class="badge badge-ghost" title="平台运营整理，非源站公告，无项目编号可溯源">平台征集·非源站公告</span>' : ''}
+                    ${d.source === '用户提交' ? '<span class="badge badge-ghost">用户提交</span>' : ''}
                     ${d.status === '待审核' ? '<span class="badge badge-ghost">待审核</span>' : ''}
                   </div>
                   <span class="small muted">${esc(date(d.created_at))}</span>
@@ -76,13 +87,28 @@ export async function render(view, { state, query }) {
                 <div class="hr-dashed"></div>
                 <div class="flex between center">
                   <span class="small muted">${esc(d.contact)} · ${esc(d.phone)}</span>
-                  <a class="btn btn-ghost btn-sm" href="tel:${esc(d.phone)}">联系对接</a>
+                  <div class="flex gap-8">
+                    <a class="btn btn-quiet btn-sm" href="tel:${esc(d.phone)}">电话</a>
+                    <button class="btn btn-ghost btn-sm" data-inquiry="${d.id}" data-title="${esc(d.title)}">联系对接</button>
+                  </div>
                 </div>
+                ${d.source_note ? `<div class="small muted" style="margin-top:8px;line-height:1.7">${esc(d.source_note)}</div>` : ''}
               </div>
             </article>`;
           })
           .join('')}
       </div>`;
+    list.querySelectorAll('[data-inquiry]').forEach((b) => {
+      b.addEventListener('click', () => {
+        openInquiry({
+          source: '机会清单',
+          title: b.dataset.title,
+          demandId: Number(b.dataset.inquiry),
+          projectName: b.dataset.title,
+          defaultMessage: `我对「${b.dataset.title}」感兴趣，希望进一步了解对接条件。`
+        });
+      });
+    });
   }
 
   const openForm = () => {
@@ -143,6 +169,7 @@ export async function render(view, { state, query }) {
   };
 
   document.getElementById('postDemand').addEventListener('click', openForm);
+  document.getElementById('myInquiry').addEventListener('click', openMyInquiries);
   document.getElementById('dSearch').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { st.q = e.target.value.trim(); load(); }
   });

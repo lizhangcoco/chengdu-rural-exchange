@@ -1,5 +1,6 @@
-import { get, post } from '../api.js';
-import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, openDrawer, toast, emptyBox, sourceUrl } from '../ui.js';
+import { get } from '../api.js';
+import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, emptyBox, sourceUrl } from '../ui.js';
+import { openInquiry } from '../inquiry.js';
 
 export async function render(view, { params, state }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:280px"></div></div>';
@@ -135,7 +136,7 @@ export async function render(view, { params, state }) {
               <div class="contact-line">成都农村产权交易所天府新区分公司</div>
               <div class="flex gap-8 mt-12">
                 <a class="btn btn-primary btn-sm" style="flex:1" href="tel:${esc(d.phone || '02864572723')}">电话咨询</a>
-                <button class="btn btn-ghost btn-sm" style="flex:1" id="bookVisit">预约看地</button>
+                <button class="btn btn-ghost btn-sm" style="flex:1" id="bookVisit">在线对接</button>
                 <a class="btn btn-quiet btn-sm pd-ext" style="flex-basis:100%" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
               </div>
             </div>
@@ -204,38 +205,11 @@ export async function render(view, { params, state }) {
   }
 
   document.getElementById('bookVisit').addEventListener('click', () => {
-    openDrawer({
-      title: '预约看地 / 对接洽谈',
-      body: `
-        <div class="note" style="margin-bottom:14px">提交后由天府新区农交所服务专员在 1 个工作日内与您联系，安排看地、政策解读与挂牌辅导。</div>
-        <div class="form-grid">
-          <div class="field full"><label>项目名称</label><input class="input" value="${esc(p.xmname)}" readonly /></div>
-          <div class="field"><label>联系人 *</label><input class="input" id="vName" placeholder="您的姓名或单位名称" /></div>
-          <div class="field"><label>联系电话 *</label><input class="input" id="vPhone" placeholder="手机号或座机" /></div>
-          <div class="field full"><label>拟了解内容</label><textarea class="textarea" id="vNote" placeholder="如：看地时间、周边配套、租金能否分期、是否可作价入股等"></textarea></div>
-        </div>
-        <div class="form-hint mt-12">您的联系方式仅用于本次对接，平台不会对外公开。</div>`,
-      foot: '<button class="btn btn-primary" id="vSubmit">提交预约</button>',
-      onMount: (root, close) => {
-        root.querySelector('#vSubmit').addEventListener('click', async () => {
-          const contact = root.querySelector('#vName').value.trim();
-          const phone = root.querySelector('#vPhone').value.trim();
-          const note = root.querySelector('#vNote').value.trim();
-          if (!contact) return toast('请填写联系人', 'err');
-          if (!/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(phone)) return toast('请填写有效联系电话', 'err');
-          try {
-            const r = await post('/demands', {
-              title: `预约看地：${p.xmname}`.slice(0, 80),
-              type: '预约看地', industry: p.industry, street: p.street,
-              contact, phone, detail: `${note}\n（关联项目：${p.xmbh || p.zcfxxid}）`
-            });
-            toast(r.message || '已提交');
-            close();
-          } catch (e) {
-            toast(e.message, 'err');
-          }
-        });
-      }
+    openInquiry({
+      source: '项目详情',
+      projectId: p.zcfxxid,
+      projectName: p.xmname,
+      defaultMessage: `我希望了解该项目（编号 ${p.xmbh || p.zcfxxid}）的看地时间、周边配套、租金支付方式与报名条件。`
     });
   });
   return {
