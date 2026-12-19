@@ -87,6 +87,15 @@ scripts/        sync-once.js 手工同步脚本
 
 ## 部署
 
+### 方式 A：自有服务器（一键脚本）
+
+```bash
+# 上传本目录到服务器后执行（自动同步代码、生成随机令牌、首次抓库、装 systemd 与 Nginx）
+sudo bash deploy/install.sh /srv/rong-platform
+```
+
+脚本会打印本机地址、对外地址与管理令牌。等价的手工步骤如下：
+
 ```bash
 # 1. 放置代码
 sudo mkdir -p /srv/rong-platform && sudo chown -R www-data:www-data /srv/rong-platform
@@ -115,6 +124,32 @@ sudo nginx -t && sudo systemctl reload nginx
 - [ ] `#/status` 页面显示「同步正常」，源站数据截止时间与源站一致
 - [ ] `data/` 目录对服务账号可写（SQLite 与图片缓存）
 - [ ] 如需 HTTPS，用 certbot 或网关证书配置，并开启 HSTS
+
+### 方式 B：CloudBase 云托管（沿用现有环境，最快拿到公网测试地址）
+
+现有成都农交所演示站的后端已运行在 CloudBase 云托管（形如
+`https://<envId>-<serviceId>.ap-shanghai.app.tcloudbase.com`），本平台可直接作为同一环境下的新服务部署，
+无需另购服务器：
+
+```bash
+npm i -g @cloudbase/cli        # 或 npx @cloudbase/cli
+tcb login                      # 需环境管理员扫码登录
+cd rong-platform
+tcb run deploy rong-platform \
+  --envId <你的环境ID> \
+  --path . \
+  --dockerfile deploy/Dockerfile \
+  --port 8787
+```
+
+部署完成后 CloudBase 会返回形如
+`https://<envId>-<随机后缀>.ap-shanghai.app.tcloudbase.com` 的公网 HTTPS 地址，即为测试人员访问地址。
+若使用控制台：云托管 → 新建服务 → 上传代码包（含 `deploy/Dockerfile`）→ 端口填 8787 → 部署。
+
+注意：云托管容器内 `data/` 为临时盘，重启会丢库。生产建议挂载 CFS 并将 `DB_FILE` 指向挂载目录，
+或改为每日定时同步 `scripts/sync-once.js`（容器重启后自动重建数据）。
+
+上线检查清单：
 
 ## 运维
 
