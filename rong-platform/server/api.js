@@ -71,7 +71,7 @@ function overview() {
       FROM projects GROUP BY industry ORDER BY n DESC`).all();
   const byStreet = db.prepare(`SELECT street_code, street, COUNT(*) n FROM projects GROUP BY street_code ORDER BY n DESC`).all();
   const recentProjects = db.prepare(`SELECT zcfxxid, xmname, street, industry, area, area_unit, price, price_unit,
-      publish_at, status, has_deal, image_count FROM projects ORDER BY publish_at DESC LIMIT 6`).all();
+      publish_at, status, has_deal, image_count, source_url FROM projects ORDER BY publish_at DESC LIMIT 6`).all();
   const recentDeals = db.prepare(`SELECT id, project_id, xmname, street, industry, deal_amount, deal_price, price_unit,
       premium, winner, deal_at FROM deals ORDER BY deal_at DESC LIMIT 6`).all();
   const monthly = db.prepare(`SELECT substr(deal_at, 1, 7) m, COUNT(*) n, SUM(deal_amount) amount
@@ -190,7 +190,7 @@ function streetDetail(code) {
       MAX(premium) max_premium, SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) gain
       FROM deals WHERE street_code = ?`).get(code);
   const mix = db.prepare('SELECT industry, COUNT(*) n, SUM(area_mu) area FROM projects WHERE street_code = ? GROUP BY industry ORDER BY n DESC').all(code);
-  const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status, has_deal, publish_at, image_count
+  const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status, has_deal, publish_at, image_count, source_url
       FROM projects WHERE street_code = ? ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(code);
   const deals = db.prepare(`SELECT id, project_id, xmname, deal_amount, deal_price, price_unit, premium, winner, deal_at
       FROM deals WHERE street_code = ? ORDER BY deal_at DESC LIMIT 5`).all(code);

@@ -698,3 +698,27 @@ ul, ol { margin: 0; padding-left: 1.1em; }
   box-shadow: inset -14px 0 12px -12px rgba(11, 51, 130, .18);
 }
 .table-wrap.is-scrollable:focus-visible { outline: 2px solid var(--primary-2); outline-offset: -2px; }
+
+/* ---------- 源站入口（进入交易系统） ---------- */
+.row-wrap { position: relative; border-bottom: 1px dashed var(--line); }
+.row-wrap:last-child { border-bottom: 0; }
+.row-wrap .row-item { border-bottom: 0; }
+.row-ext {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  margin: 0 8px 10px auto; padding: 5px 10px; width: max-content;
+  font-size: var(--fs-xs); color: var(--primary); background: var(--primary-soft);
+  border: 1px solid #d8e5f7; border-radius: 999px; transition: .16s;
+}
+.row-ext:hover { background: #dfeafb; border-color: #c2d7f2; }
+.pcard-ext {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+  font-size: var(--fs-sm); color: var(--primary); background: var(--primary-soft);
+  border: 1px solid #d8e5f7; transition: .16s;
+}
+.pcard-ext:hover { background: #dfeafb; border-color: #c2d7f2; }
+.pd-ext { flex: 1 0 100%; justify-content: center; min-height: 40px; }
+.side-body .flex.gap-8 { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .row-ext, .pcard-ext { min-height: 40px; }
+}

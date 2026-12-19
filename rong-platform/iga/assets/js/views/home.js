@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date } from '../ui.js';
+import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl } from '../ui.js';
 
 const heroMetrics = (k) => `
   <div class="hero-metrics">
@@ -89,7 +89,8 @@ export async function render(view, { state, navigate }) {
                 <div class="list-rows">
                   ${ov.recentProjects
                     .map(
-                      (p) => `<a class="row-item" href="#/project/${esc(p.zcfxxid)}">
+                      (p) => `<div class="row-wrap">
+                        <a class="row-item" href="#/project/${esc(p.zcfxxid)}">
                         <div class="row-main">
                           <span class="row-title">${esc(p.xmname)}</span>
                           <div class="row-meta">
@@ -103,7 +104,9 @@ export async function render(view, { state, navigate }) {
                           <span class="row-amount">${p.price ? num(p.price) : '面议'} <small>${esc(p.price_unit || '')}</small></span>
                           ${statusBadge(p)}
                         </div>
-                      </a>`
+                        </a>
+                        <a class="row-ext" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
+                      </div>`
                     )
                     .join('')}
                 </div>

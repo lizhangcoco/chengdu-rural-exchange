@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date } from '../ui.js';
+import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, sourceUrl } from '../ui.js';
 
 export async function render(view, { state, query }) {
   const st = {
@@ -131,6 +131,7 @@ export async function render(view, { state, query }) {
           <span class="pcard-price">${p.price ? `${num(p.price)} <small>${esc(p.price_unit)}</small>` : '价格面议'}</span>
           ${statusBadge(p)}
         </div>
+        <a class="pcard-ext" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
       </div>
     </article>`;
   };

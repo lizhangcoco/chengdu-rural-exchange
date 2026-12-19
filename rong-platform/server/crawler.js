@@ -166,6 +166,69 @@ ON CONFLICT(id) DO UPDATE SET
 
 const existingIds = () => new Set(db.prepare('SELECT zcfxxid FROM projects').all().map((r) => r.zcfxxid));
 
+/* ---------- 源站原文地址（天府新区交易平台公告详情） ----------
+   源站详情页形如：
+   https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20251126/1cqjygg-14395.html
+   公告 ID 与日期无法从 zcfxxid 推导，因此在同步时用项目编号/名称检索源站索引，
+   优先取挂牌公告（018003001001），把真实链接落库到 projects.source_url。 */
+const SRC = {
+  site: 'https://zc.cdaee.com:18080/tianfuxinqunccq',
+  search: 'https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew',
+  cnum: '006'
+};
+
+function buildSourceUrl(linkurl) {
+  if (!linkurl) return null;
+  return /^https?:\/\//.test(linkurl) ? linkurl : SRC.site + linkurl;
+}
+
+export async function resolveSourceUrl({ xmbh, xmname }) {
+  const keys = [xmbh, xmname].filter(Boolean);
+  for (const wd of keys) {
+    try {
+      const json = await requestJson(SRC.search, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json;charset=UTF-8',
+          Referer: `${SRC.site}/jyxx/018003/resource_assets.html`
+        },
+        body: JSON.stringify({
+          pn: 0, rn: 20, wd, fields: 'title', cnum: SRC.cnum,
+          sort: '{"webdate":"0","id":"0"}', noParticiple: '1', noWd: true
+        }),
+        timeout: 20000
+      });
+      const records = json?.result?.records || [];
+      if (!records.length) continue;
+      const hit = records.find((r) => r.categorynum === '018003001001' && r.linkurl)
+        || records.find((r) => r.linkurl);
+      if (hit) return buildSourceUrl(hit.linkurl);
+    } catch (err) {
+      console.warn(`[抓取] 原文地址解析失败 ${wd}: ${err.message}`);
+    }
+  }
+  return null;
+}
+
+/** 补全缺失的源站原文地址（并发 4） */
+export async function backfillSourceUrls(limit = 100) {
+  const rows = db.prepare(`SELECT zcfxxid, xmbh, xmname FROM projects
+    WHERE source_url IS NULL OR source_url = '' ORDER BY COALESCE(publish_at, created_at) DESC LIMIT ?`).all(limit);
+  const queue = [...rows];
+  let ok = 0;
+  const upd = db.prepare('UPDATE projects SET source_url = ? WHERE zcfxxid = ?');
+  const worker = async () => {
+    while (queue.length) {
+      const row = queue.shift();
+      const url = await resolveSourceUrl(row);
+      if (url) { upd.run(url, row.zcfxxid); ok += 1; }
+      await sleep(80);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return { ok, fail: rows.length - ok, total: rows.length };
+}
+
 /** 详情补全（含联系人、四至、保证金、公告要点），带缓存与并发控制 */
 async function enrichDetails(ids, { force = false } = {}) {
   const cacheDays = S.detailCacheDays;
@@ -264,6 +327,15 @@ export async function runSync({ triggerBy = 'schedule', forceDetails = false, on
     onLog('补全项目详情…');
     const allIds = db.prepare('SELECT zcfxxid FROM projects ORDER BY COALESCE(publish_at, created_at) DESC').all().map((r) => r.zcfxxid);
     stats.details = await enrichDetails(allIds, { force: forceDetails });
+
+    onLog('补全源站原文地址…');
+    let src = { ok: 0, fail: 0, total: 0 };
+    try {
+      src = await backfillSourceUrls(120);
+      onLog(`原文地址补全 ${src.ok}/${src.total}`);
+    } catch (err) {
+      console.warn('[抓取] 原文地址补全失败', err.message);
+    }
 
     const maxPublish = db.prepare('SELECT MAX(publish_at) AS m FROM projects').get()?.m || null;
     const maxDeal = db.prepare('SELECT MAX(deal_at) AS m FROM deals').get()?.m || null;

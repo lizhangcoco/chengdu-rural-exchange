@@ -1,5 +1,10 @@
 /* 通用 UI 工具：转义、格式化、徽标、抽屉、提示 */
 
+/* 源站原文地址：优先用同步落库的 source_url，回落到资产资源公告列表 */
+export const SOURCE_SITE = 'https://zc.cdaee.com:18080/tianfuxinqunccq';
+export const sourceUrl = (p) =>
+  p?.sourceUrl || p?.source_url || `${SOURCE_SITE}/jyxx/018003/resource_assets.html`;
+
 export const esc = (s) =>
   String(s ?? '')
     .replace(/&/g, '&amp;')

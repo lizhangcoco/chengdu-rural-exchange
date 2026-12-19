@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS streets (
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 `);
 
+/* 迁移：源站原文地址（早期库无此列） */
+try { db.exec('ALTER TABLE projects ADD COLUMN source_url TEXT'); } catch { /* 已存在 */ }
+
 export function getMeta(k, d = null) {
   const row = db.prepare('SELECT v FROM meta WHERE k = ?').get(k);
   return row ? row.v : d;

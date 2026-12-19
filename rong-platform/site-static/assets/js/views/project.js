@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, openDrawer, toast, emptyBox } from '../ui.js';
+import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, openDrawer, toast, emptyBox, sourceUrl } from '../ui.js';
 
 export async function render(view, { params, state }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:280px"></div></div>';
@@ -136,6 +136,7 @@ export async function render(view, { params, state }) {
               <div class="flex gap-8 mt-12">
                 <a class="btn btn-primary btn-sm" style="flex:1" href="tel:${esc(d.phone || '02864572723')}">电话咨询</a>
                 <button class="btn btn-ghost btn-sm" style="flex:1" id="bookVisit">预约看地</button>
+                <a class="btn btn-quiet btn-sm pd-ext" style="flex-basis:100%" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
               </div>
             </div>
           </div>

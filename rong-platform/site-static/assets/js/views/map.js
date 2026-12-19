@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, industryMeta, chartBase, axisStyle } from '../ui.js';
+import { esc, num, money, industryMeta, chartBase, axisStyle, sourceUrl } from '../ui.js';
 import { ensureChengdu, bubbleOption, METRICS } from '../mapcore.js';
 
 const HEX_ORDER = ['510190001', '510190002', '510190006', '510190003', '510190004', '510190005', '510190008', '510190007', '510190009'];
@@ -329,16 +329,19 @@ export async function render(view, { state, query }) {
           d.topProjects?.length
             ? `<div class="list-rows">${d.topProjects
                 .map(
-                  (p) => `<a class="row-item" href="#/project/${esc(p.zcfxxid)}" style="padding:8px">
-                    <div class="row-main">
-                      <span class="row-title" style="font-size:var(--fs-sm)">${esc(p.xmname)}</span>
-                      <div class="row-meta">
-                        <span>${p.area ? `${num(p.area, 1)} ${esc(p.area_unit)}` : '—'}</span>
-                        <span>${esc(p.price_unit || '')}</span>
-                        <span>${p.has_deal ? '已成交' : '可对接'}</span>
+                  (p) => `<div class="row-wrap">
+                    <a class="row-item" href="#/project/${esc(p.zcfxxid)}" style="padding:8px">
+                      <div class="row-main">
+                        <span class="row-title" style="font-size:var(--fs-sm)">${esc(p.xmname)}</span>
+                        <div class="row-meta">
+                          <span>${p.area ? `${num(p.area, 1)} ${esc(p.area_unit)}` : '—'}</span>
+                          <span>${esc(p.price_unit || '')}</span>
+                          <span>${p.has_deal ? '已成交' : '可对接'}</span>
+                        </div>
                       </div>
-                    </div>
-                  </a>`
+                    </a>
+                    <a class="row-ext" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
+                  </div>`
                 )
                 .join('')}</div>`
             : '<p class="small muted">暂无项目。</p>'
