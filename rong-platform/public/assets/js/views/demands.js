@@ -66,7 +66,7 @@ export async function render(view, { state, query }) {
                   </div>
                   <span class="small muted">${esc(date(d.created_at))}</span>
                 </div>
-                <h3 style="font-size:15.5px;line-height:1.5;margin:10px 0 8px">${esc(d.title)}</h3>
+                <h3 style="font-size:var(--fs-lg);line-height:1.5;margin:10px 0 8px">${esc(d.title)}</h3>
                 <p class="small" style="color:#465268;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(d.detail)}</p>
                 <div class="row-meta" style="margin-top:10px">
                   <span>${esc(d.street || '全域')}</span>

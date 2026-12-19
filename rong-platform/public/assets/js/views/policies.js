@@ -80,7 +80,7 @@ export async function render(view, { state, query }) {
                   </div>
                   <button class="btn btn-quiet btn-sm" data-toggle="${i}">要点与依据</button>
                 </div>
-                <h3 style="font-size:16.5px;line-height:1.5;margin:10px 0 8px">${esc(p.title)}</h3>
+                <h3 style="font-size:var(--fs-lg);line-height:1.5;margin:10px 0 8px">${esc(p.title)}</h3>
                 <p class="small" style="color:#465268;line-height:1.75">${esc(p.summary)}</p>
                 <div class="row-meta" style="margin-top:10px">
                   <span>${esc(p.issuer || '—')}</span>

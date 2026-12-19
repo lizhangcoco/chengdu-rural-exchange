@@ -46,7 +46,7 @@ export async function render(view, { params, state }) {
                 ${p.is_key ? '<span class="badge badge-key">重点推荐</span>' : ''}
               </div>
               <h1 class="detail-title" style="margin-top:10px">${esc(p.xmname)}</h1>
-              <div class="row-meta" style="font-size:12.5px">
+              <div class="row-meta" style="font-size:var(--fs-xs)">
                 <span>${esc(p.street || '—')}${p.village ? ` · ${esc(p.village)}` : ''}</span>
                 <span>项目编号 ${esc(p.xmbh || '—')}</span>
                 <span>发布 ${esc(date(p.publish_at))}</span>
@@ -58,7 +58,7 @@ export async function render(view, { params, state }) {
             <div class="panel-head"><h3>挂牌信息</h3><span class="hint">数据来源：成都农交所天府新区交易数据</span></div>
             <div class="panel-body" style="padding:0">
               <table class="info-table">
-                <tr><th>挂牌价格</th><td><b style="font-size:16px;color:#0b3382">${p.price ? `${num(p.price)} ${esc(p.price_unit)}` : '价格面议'}</b>${d.deposit ? `<span class="muted small">（保证金 ${num(d.deposit)} 元）</span>` : ''}</td></tr>
+                <tr><th>挂牌价格</th><td><b style="font-size:var(--fs-lg);color:#0b3382">${p.price ? `${num(p.price)} ${esc(p.price_unit)}` : '价格面议'}</b>${d.deposit ? `<span class="muted small">（保证金 ${num(d.deposit)} 元）</span>` : ''}</td></tr>
                 <tr><th>流转期限</th><td>${p.term_years ? `${num(p.term_years)} 年` : '—'}${d.payMode ? `<span class="muted small">（${esc(d.payMode)}）</span>` : ''}</td></tr>
                 <tr><th>标的面积</th><td>${p.area ? `${num(p.area, 2)} ${esc(p.area_unit)}` : '—'}${p.area_unit === '㎡' && p.area_mu ? `<span class="muted small">（约 ${num(p.area_mu, 2)} 亩）</span>` : ''}</td></tr>
                 <tr><th>转出方</th><td>${esc(p.owner_name || '—')}<span class="muted small"> · ${esc(p.owner_type || '')}</span></td></tr>

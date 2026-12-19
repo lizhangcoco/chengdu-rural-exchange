@@ -73,8 +73,8 @@ export async function render(view) {
               ]
                 .map(
                   (s, i) => `<div style="background:#f6f9fd;border:1px solid #e3e9f2;border-radius:10px;padding:12px">
-                    <div class="mono" style="color:#f29225;font-size:11.5px">STEP ${i + 1}</div>
-                    <b style="display:block;font-size:13.5px;margin:4px 0 4px">${esc(s[0])}</b>
+                    <div class="mono" style="color:#f29225;font-size:var(--fs-2xs)">STEP ${i + 1}</div>
+                    <b style="display:block;font-size:var(--fs-sm);margin:4px 0 4px">${esc(s[0])}</b>
                     <span class="small muted" style="line-height:1.6">${esc(s[1])}</span>
                   </div>`
                 )
@@ -92,10 +92,10 @@ export async function render(view) {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           ${FAQ.map(
             (f) => `<details class="panel" style="padding:0">
-              <summary style="cursor:pointer;padding:14px 16px;font-size:14px;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:10px">
+              <summary style="cursor:pointer;padding:14px 16px;font-size:var(--fs-md);font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:10px">
                 <span>${esc(f.q)}</span><span class="muted">＋</span>
               </summary>
-              <div style="padding:0 16px 16px;font-size:13px;color:#465268;line-height:1.85">${esc(f.a)}</div>
+              <div style="padding:0 16px 16px;font-size:var(--fs-sm);color:#465268;line-height:1.85">${esc(f.a)}</div>
             </details>`
           ).join('')}
         </div>
@@ -121,7 +121,7 @@ export async function render(view) {
               <div class="flex between center gap-8">
                 <span class="badge badge-dealt">${esc(s.category)}</span>
               </div>
-              <h3 style="font-size:15.5px;margin:10px 0 6px">${esc(s.name)}</h3>
+              <h3 style="font-size:var(--fs-lg);margin:10px 0 6px">${esc(s.name)}</h3>
               <p class="small" style="color:#465268;line-height:1.75">${esc(s.intro)}</p>
               <div class="ktags mt-12">${(s.strengths || []).map((x) => `<span class="ktag">${esc(x)}</span>`).join('')}</div>
               <div class="hr-dashed"></div>

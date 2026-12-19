@@ -168,7 +168,7 @@ export async function render(view, { state, navigate }) {
             .map(
               (s) => `<div class="panel"><div class="panel-body">
                 <div class="mono" style="color:#f29225;font-weight:600">${s.n}</div>
-                <h4 style="margin:6px 0 6px;font-size:15px">${esc(s.t)}</h4>
+                <h4 style="margin:6px 0 6px;font-size:var(--fs-base)">${esc(s.t)}</h4>
                 <p class="small muted" style="line-height:1.7">${esc(s.d)}</p>
               </div></div>`
             )

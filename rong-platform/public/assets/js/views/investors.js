@@ -78,7 +78,7 @@ export async function render(view, { state }) {
                   <span class="badge badge-key">${esc(v.scale)}</span>
                   <span class="small muted">${num(v.deals)} 宗成交</span>
                 </div>
-                <h3 style="font-size:15px;margin:9px 0 8px;line-height:1.45">${esc(v.name)}</h3>
+                <h3 style="font-size:var(--fs-base);margin:9px 0 8px;line-height:1.45">${esc(v.name)}</h3>
                 <div class="ktags">${v.industries
                   .filter(Boolean)
                   .map((k) => {

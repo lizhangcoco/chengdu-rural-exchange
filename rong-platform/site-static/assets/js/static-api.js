@@ -45,7 +45,7 @@ const routes = [
   [/^\/investors\/?$/, (q) => Q.investorsList(q)],
   [/^\/ledger\/?$/, () => Q.ledger()],
   [/^\/search\/?$/, (q) => Q.searchAll(q)],
-  [/^\/health\/?$/, () => ({ ok: true, mode: 'static', build: '20261219.1818-f9f9945', projects: getState().projects.length, updatedAt: getState().meta.last_sync_at })]
+  [/^\/health\/?$/, () => ({ ok: true, mode: 'static', build: '20261219.1840-dec4647', projects: getState().projects.length, updatedAt: getState().meta.last_sync_at })]
 ];
 
 function statusPayload() {
@@ -143,5 +143,5 @@ window.fetch = (input, init = {}) => {
 
 // 标记运行模式，便于排查
 document.documentElement.dataset.runtime = 'static';
-document.documentElement.dataset.build = '20261219.1818-f9f9945';
+document.documentElement.dataset.build = '20261219.1840-dec4647';
 ensure();

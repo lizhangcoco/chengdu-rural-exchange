@@ -165,7 +165,7 @@ export async function render(view, { state, query }) {
               style="${st.street === s.code ? '' : `background:${ind.color}14`}">
               <b>${esc(s.name.replace('街道', ''))}</b>
               <span>${esc((s.zone || '').split(' / ')[0].replace('片区', ''))}</span>
-              <i>${num(s[st.metric] || 0, st.metric === 'premium' ? 1 : 0)}<small style="font-size:10px;font-weight:400"> ${esc(METRICS[st.metric].unit)}</small></i>
+              <i>${num(s[st.metric] || 0, st.metric === 'premium' ? 1 : 0)}<small style="font-size:var(--fs-2xs);font-weight:400"> ${esc(METRICS[st.metric].unit)}</small></i>
             </button>`;
           })
           .join('')}
@@ -190,7 +190,7 @@ export async function render(view, { state, query }) {
                         style="${n ? `background:${hexA(i.color, strong)};color:${strong > 0.5 ? '#fff' : i.color};border-color:transparent` : ''}">${n || '·'}</button></td>`;
                     })
                     .join('')}
-                  <td><b style="font-size:12.5px">${num(total)}</b></td>
+                  <td><b style="font-size:var(--fs-xs)">${num(total)}</b></td>
                 </tr>`;
               })
               .join('')}
@@ -314,7 +314,7 @@ export async function render(view, { state, query }) {
             ? `<div class="list-rows">${d.policies
                 .map(
                   (p) => `<a class="row-item" href="#/policies?q=${encodeURIComponent(p.title)}" style="padding:8px">
-                    <div class="row-main"><span class="row-title" style="font-size:13px">${esc(p.title)}</span>
+                    <div class="row-main"><span class="row-title" style="font-size:var(--fs-sm)">${esc(p.title)}</span>
                     <div class="row-meta"><span>${esc(p.level)} · ${esc(p.category)}</span></div></div>
                   </a>`
                 )
@@ -331,7 +331,7 @@ export async function render(view, { state, query }) {
                 .map(
                   (p) => `<a class="row-item" href="#/project/${esc(p.zcfxxid)}" style="padding:8px">
                     <div class="row-main">
-                      <span class="row-title" style="font-size:13px">${esc(p.xmname)}</span>
+                      <span class="row-title" style="font-size:var(--fs-sm)">${esc(p.xmname)}</span>
                       <div class="row-meta">
                         <span>${p.area ? `${num(p.area, 1)} ${esc(p.area_unit)}` : '—'}</span>
                         <span>${esc(p.price_unit || '')}</span>
