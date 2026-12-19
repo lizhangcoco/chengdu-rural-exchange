@@ -102,7 +102,7 @@ export async function render(view, { state }) {
     const byName = new Map(data.items.map((x) => [x.name, x]));
     listEl.innerHTML = `
       <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 个主体${data.items.length > 24 ? `，当前展示成交规模前 24 个` : ''}</div>
-      <div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
         ${visible
           .map(
             (v) => `<article class="panel">

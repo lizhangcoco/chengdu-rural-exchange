@@ -53,10 +53,24 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 CREATE TABLE IF NOT EXISTS demands (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL, type TEXT, industry TEXT, street TEXT,
-  area_need TEXT, budget TEXT, contact TEXT, phone TEXT,
-  detail TEXT, source TEXT DEFAULT '平台征集', status TEXT DEFAULT '对接中',
-  created_at TEXT
+  village TEXT, address TEXT,
+  area_need TEXT, budget TEXT,
+  area REAL, area_unit TEXT, price REAL, price_unit TEXT, term TEXT,
+  contact TEXT, phone TEXT,
+  detail TEXT, source TEXT DEFAULT '平台征集', status TEXT DEFAULT '已发布',
+  source_type TEXT DEFAULT '平台征集', source_url TEXT, source_note TEXT,
+  phone_public INTEGER DEFAULT 0,
+  project_id TEXT, xmbh TEXT,
+  created_by TEXT, updated_by TEXT,
+  created_at TEXT, updated_at TEXT
 );
+
+/* 机会清单操作日志：谁在何时新增/修改/上下架/删除 */
+CREATE TABLE IF NOT EXISTS demand_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  demand_id INTEGER, action TEXT, actor TEXT, detail TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_demand_logs_demand ON demand_logs(demand_id);
 
 /* 对接申请：用户提交 → 后台处理 → 用户凭受理编号与手机号后四位查询 */
 CREATE TABLE IF NOT EXISTS inquiries (
@@ -105,6 +119,23 @@ try { db.exec('ALTER TABLE deals ADD COLUMN sync_hash TEXT'); } catch { /* 已�
 try { db.exec('ALTER TABLE demands ADD COLUMN source_note TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE demands ADD COLUMN project_id TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE demands ADD COLUMN xmbh TEXT'); } catch { /* 已存在 */ }
+/* 机会清单管理字段（人工录入 / 来源 / 公开范围 / 操作留痕） */
+for (const col of [
+  'village TEXT', 'address TEXT', 'area REAL', 'area_unit TEXT',
+  'price REAL', 'price_unit TEXT', 'term TEXT', 'source_type TEXT',
+  'source_url TEXT', 'phone_public INTEGER DEFAULT 0', 'updated_at TEXT',
+  'created_by TEXT', 'updated_by TEXT'
+]) {
+  try { db.exec(`ALTER TABLE demands ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+}
+
+/* 状态统一为 草稿 / 已发布 / 已下架；来源统一为 源站公告 / 人工录入 / 平台征集 */
+db.exec(`UPDATE demands SET status = '已发布' WHERE status IN ('对接中', '已上架');
+  UPDATE demands SET status = '草稿' WHERE status = '待审核';
+  UPDATE demands SET status = '已下架' WHERE status = '已驳回';
+  UPDATE demands SET source_type = '平台征集' WHERE source_type IS NULL AND source = '平台征集';
+  UPDATE demands SET source_type = '人工录入' WHERE source_type IS NULL;
+  UPDATE demands SET updated_at = COALESCE(updated_at, created_at) WHERE updated_at IS NULL`);
 
 /* 历史“平台发布”条目实为运营整理、无源站公告可溯源：统一改标“平台征集”并写入说明 */
 db.exec(`UPDATE demands SET source = '平台征集',
@@ -179,12 +210,13 @@ export function loadSeed() {
   if (Array.isArray(demands)) {
     const count = db.prepare("SELECT COUNT(*) AS c FROM demands WHERE source IN ('平台征集', '平台发布')").get();
     if (!count || count.c === 0) {
-      const st = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at,source_note)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const st = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at,source_note,source_type,phone_public,updated_at,created_by,updated_by)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
       for (const d of demands) {
         st.run(d.title, d.type || '', d.industry || '', d.street || '', d.areaNeed || '', d.budget || '',
-          d.contact || '', d.phone || '', d.detail || '', '平台征集', d.status || '对接中', d.createdAt || new Date().toISOString(),
-          d.sourceNote || '平台运营整理，非源站挂牌公告，无项目编号可溯源');
+          d.contact || '', d.phone || '', d.detail || '', '平台征集', '已发布', d.createdAt || new Date().toISOString(),
+          d.sourceNote || '平台运营整理，非源站挂牌公告，无项目编号可溯源', '平台征集', 0,
+          d.createdAt || new Date().toISOString(), '平台运营', '平台运营');
       }
     }
   }

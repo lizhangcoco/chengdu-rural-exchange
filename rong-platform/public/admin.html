@@ -9,25 +9,28 @@
     :root { --ink:#152238; --muted:#6b7a90; --line:#e3e9f2; --brand:#0b3382; --bg:#f5f7fb; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.6; }
-    header { background:#0b3382; color:#fff; padding:12px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; }
+    header { background:#0b3382; color:#fff; padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:20; }
     header h1 { font-size:16px; margin:0; font-weight:600; }
     header .tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     input, select, textarea, button { font:inherit; }
     .input { height:36px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; min-width:0; }
-    header .input { height:34px; border:none; width:190px; }
+    header .input { height:34px; border:none; }
+    header #token { width:200px; }
+    header #actor { width:120px; }
     .btn { height:36px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
     .btn-primary { background:#0b3382; border-color:#0b3382; color:#fff; }
+    .btn-danger { color:#b4412c; border-color:#e7c5bd; }
     .btn-sm { height:32px; padding:0 10px; font-size:13px; }
     .btn:disabled { opacity:.55; cursor:not-allowed; }
-    main { max-width:980px; margin:0 auto; padding:16px; }
+    main { max-width:1080px; margin:0 auto; padding:16px; }
     .tabs { display:flex; gap:8px; margin-bottom:12px; }
     .tabs button { flex:1; }
     .tabs button.active { background:#0b3382; color:#fff; border-color:#0b3382; }
-    .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
     .chip { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }
     .chip.active { background:#e8efff; border-color:#9db6ea; color:#0b3382; }
     .stats { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-    .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; min-width:96px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; min-width:92px; }
     .stat b { display:block; font-size:18px; }
     .stat span { color:var(--muted); font-size:12px; }
     .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
@@ -38,28 +41,52 @@
     .badge.st-已联系 { background:#e8efff; color:#0b3382; }
     .badge.st-已完成 { background:#e3f5e9; color:#1f7a45; }
     .badge.st-已关闭 { background:#f1f3f6; color:#6b7a90; }
+    .badge.ds-已发布 { background:#e3f5e9; color:#1f7a45; }
+    .badge.ds-草稿 { background:#fff3df; color:#9a6208; }
+    .badge.ds-已下架 { background:#f1f3f6; color:#6b7a90; }
+    .badge.src-源站公告 { background:#e8efff; color:#0b3382; }
     .meta { color:var(--muted); font-size:12px; margin-top:6px; display:flex; flex-wrap:wrap; gap:4px 12px; }
     .msg { margin:10px 0; padding:10px 12px; background:#f7f9fc; border-radius:8px; white-space:pre-wrap; word-break:break-word; }
     .ops { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
     .ops .input { flex:1; min-width:160px; }
     .empty { text-align:center; color:var(--muted); padding:40px 10px; background:#fff; border:1px dashed var(--line); border-radius:12px; }
-    #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#152238; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:.2s; pointer-events:none; max-width:90vw; }
+    .modal-mask { position:fixed; inset:0; background:rgba(8,22,45,.45); z-index:50; display:flex; align-items:flex-start; justify-content:center; padding:24px 12px; overflow:auto; }
+    .modal { background:#fff; border-radius:14px; width:100%; max-width:720px; box-shadow:0 18px 50px rgba(10,30,70,.2); }
+    .modal-head { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+    .modal-head h3 { margin:0; font-size:16px; }
+    .modal-body { padding:16px 18px; max-height:70vh; overflow:auto; }
+    .modal-foot { padding:12px 18px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; background:#fbfcff; border-radius:0 0 14px 14px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; }
+    .grid .full { grid-column:1/-1; }
+    .field label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+    .field .input, .field textarea, .field select { width:100%; }
+    .field textarea { min-height:80px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
+    .hint { color:var(--muted); font-size:12px; }
+    #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#152238; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:.2s; pointer-events:none; max-width:90vw; z-index:90; }
     #toast.show { opacity:1; }
     #toast.err { background:#b4412c; }
-    .hint { color:var(--muted); font-size:12px; }
+    .log-row { padding:8px 0; border-bottom:1px dashed var(--line); font-size:13px; }
+    .log-row:last-child { border-bottom:0; }
     @media (max-width:560px) {
       header .input { width:100%; }
       header .tools { width:100%; }
+      header #token, header #actor { width:100%; }
       main { padding:12px; }
+      .grid { grid-template-columns:1fr; }
+      .modal-mask { padding:0; }
+      .modal { max-width:none; min-height:100vh; border-radius:0; }
+      .modal-body { max-height:none; }
+      .ops .input { flex:1 1 100%; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>管理后台 · 对接与需求</h1>
+    <h1>管理后台 · 对接与机会清单</h1>
     <div class="tools">
       <input class="input" id="token" type="password" placeholder="管理令牌（ADMIN_TOKEN）" autocomplete="current-password" />
-      <button class="btn" id="saveToken">保存令牌</button>
+      <input class="input" id="actor" placeholder="操作人（写入日志）" />
+      <button class="btn" id="saveToken">保存</button>
       <button class="btn btn-primary" id="refresh">刷新</button>
     </div>
   </header>
@@ -67,22 +94,27 @@
   <main>
     <div class="tabs">
       <button class="btn active" data-tab="inquiries">对接申请</button>
-      <button class="btn" data-tab="demands">需求提交</button>
+      <button class="btn" data-tab="demands">机会清单</button>
     </div>
 
     <div id="panel"></div>
-    <p class="hint" style="margin-top:18px">说明：本页仅用于平台运营处理用户提交的对接申请与需求；令牌保存在本机浏览器，不会写入页面代码。对接申请处理状态将同步展示给用户端查询。</p>
+    <p class="hint" style="margin-top:18px">令牌与操作人仅保存在本机浏览器；所有新增、编辑、上下架、删除都会写入操作日志。</p>
   </main>
 
+  <div id="modalRoot"></div>
   <div id="toast"></div>
 
   <script type="module">
     const $ = (id) => document.getElementById(id);
     let token = localStorage.getItem('rong_admin_token') || '';
+    let actor = localStorage.getItem('rong_admin_actor') || '平台管理员';
     let tab = 'inquiries';
     let status = '';
+    let sourceType = '';
     let q = '';
+    let lastStat = null;
     $('token').value = token;
+    $('actor').value = actor;
 
     function toast(msg, err = false) {
       const el = $('toast');
@@ -98,7 +130,7 @@
       if (!token) throw new Error('请先填写并保存管理令牌');
       const res = await fetch(path, {
         ...opts,
-        headers: { 'Content-Type': 'application/json', 'x-admin-token': token, ...(opts.headers || {}) }
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': token, 'x-admin-actor': encodeURIComponent(actor), ...(opts.headers || {}) }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
@@ -112,6 +144,21 @@
       return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
     }
 
+    function closeModal() { $('modalRoot').innerHTML = ''; document.body.style.overflow = ''; }
+    function openModal(title, bodyHtml, footHtml) {
+      $('modalRoot').innerHTML = `
+        <div class="modal-mask">
+          <div class="modal">
+            <div class="modal-head"><h3>${esc(title)}</h3><button class="btn btn-sm" data-close>关闭</button></div>
+            <div class="modal-body">${bodyHtml}</div>
+            <div class="modal-foot">${footHtml || '<button class="btn" data-close>关闭</button>'}</div>
+          </div>
+        </div>`;
+      document.body.style.overflow = 'hidden';
+      $('modalRoot').querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
+    }
+
+    /* ---------------- 对接申请 ---------------- */
     async function loadInquiries() {
       const box = $('panel');
       box.innerHTML = '<div class="empty">加载中…</div>';
@@ -175,48 +222,253 @@
       }
     }
 
+    /* ---------------- 机会清单 ---------------- */
+    const FORM = `
+      <div class="grid">
+        <div class="field full"><label>项目名称 *</label><input class="input" data-f="title" maxlength="100" /></div>
+        <div class="field"><label>类型</label><select class="input" data-f="type">
+          ${['招商', '求租', '合作', '预约看地'].map((x) => `<option>${x}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>业态</label><input class="input" data-f="industry" maxlength="30" placeholder="如 设施农业 / 民宿文旅" /></div>
+        <div class="field"><label>街道</label><input class="input" data-f="street" maxlength="20" placeholder="如 永兴街道" /></div>
+        <div class="field"><label>村 / 社区</label><input class="input" data-f="village" maxlength="30" /></div>
+        <div class="field full"><label>坐落地址</label><input class="input" data-f="address" maxlength="120" /></div>
+        <div class="field"><label>面积</label><input class="input" data-f="area" inputmode="decimal" placeholder="如 500" /></div>
+        <div class="field"><label>面积单位</label><input class="input" data-f="areaUnit" maxlength="10" placeholder="亩 / ㎡" /></div>
+        <div class="field"><label>价格</label><input class="input" data-f="price" inputmode="decimal" placeholder="如 1200" /></div>
+        <div class="field"><label>价格单位</label><input class="input" data-f="priceUnit" maxlength="20" placeholder="元/亩/年" /></div>
+        <div class="field"><label>期限</label><input class="input" data-f="term" maxlength="40" placeholder="如 5 年 / 20 年" /></div>
+        <div class="field"><label>状态</label><select class="input" data-f="status">
+          ${['草稿', '已发布', '已下架'].map((x) => `<option>${x}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>联系人</label><input class="input" data-f="contact" maxlength="40" /></div>
+        <div class="field"><label>联系电话</label><input class="input" data-f="phone" maxlength="30" placeholder="手机号或座机" /></div>
+        <div class="field full"><label><input type="checkbox" data-f="phonePublic" /> 公开联系电话（默认不公开，统一展示平台热线 028-64572723）</label></div>
+        <div class="field"><label>来源类型</label><select class="input" data-f="sourceType">
+          ${['源站公告', '人工录入', '平台征集'].map((x) => `<option>${x}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>来源链接 source_url</label><input class="input" data-f="sourceUrl" maxlength="500" placeholder="https://..." /></div>
+        <div class="field full"><label>来源说明</label><input class="input" data-f="sourceNote" maxlength="300" placeholder="如：平台运营整理，非源站公告 / 成交公告原文" /></div>
+        <div class="field full"><label>简介</label><textarea data-f="detail" maxlength="2000"></textarea></div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">非“源站公告”的条目会在前台标注“人工录入/平台征集”；填写来源链接后前台显示“查看来源”。</p>`;
+
+    function fillForm(root, item) {
+      const set = (k, v) => {
+        const el = root.querySelector(`[data-f="${k}"]`);
+        if (!el) return;
+        if (el.type === 'checkbox') el.checked = v === 1 || v === true;
+        else el.value = v ?? '';
+      };
+      set('title', item.title);
+      set('type', item.type || '招商');
+      set('industry', item.industry);
+      set('street', item.street);
+      set('village', item.village);
+      set('address', item.address);
+      set('area', item.area ?? '');
+      set('areaUnit', item.area_unit);
+      set('price', item.price ?? '');
+      set('priceUnit', item.price_unit);
+      set('term', item.term);
+      set('status', item.status || '草稿');
+      set('contact', item.contact);
+      set('phone', item.phone);
+      set('phonePublic', item.phone_public);
+      set('sourceType', item.source_type || '人工录入');
+      set('sourceUrl', item.source_url);
+      set('sourceNote', item.source_note);
+      set('detail', item.detail);
+    }
+
+    function readForm(root) {
+      const val = (k) => {
+        const el = root.querySelector(`[data-f="${k}"]`);
+        if (!el) return '';
+        return el.type === 'checkbox' ? el.checked : el.value.trim();
+      };
+      return {
+        title: val('title'), type: val('type'), industry: val('industry'), street: val('street'),
+        village: val('village'), address: val('address'), area: val('area'), areaUnit: val('areaUnit'),
+        price: val('price'), priceUnit: val('priceUnit'), term: val('term'), status: val('status'),
+        contact: val('contact'), phone: val('phone'), phonePublic: val('phonePublic'),
+        sourceType: val('sourceType'), sourceUrl: val('sourceUrl'), sourceNote: val('sourceNote'),
+        detail: val('detail')
+      };
+    }
+
+    function openDemandForm(item = null) {
+      openModal(item ? '编辑机会' : '新增机会', FORM,
+        `<button class="btn" data-close>取消</button><button class="btn btn-primary" id="dSave">${item ? '保存修改' : '新增'}</button>`);
+      const root = $('modalRoot');
+      fillForm(root, item || { status: '草稿', sourceType: '人工录入', type: '招商' });
+      root.querySelector('#dSave').addEventListener('click', async () => {
+        const payload = readForm(root);
+        if (!payload.title) return toast('请填写项目名称', true);
+        const btn = root.querySelector('#dSave');
+        btn.disabled = true;
+        try {
+          if (item) {
+            const r = await api(`/api/admin/demands/${item.id}`, { method: 'POST', body: JSON.stringify(payload) });
+            toast(`已保存（${r.action}）`);
+          } else {
+            const r = await api('/api/admin/demands', { method: 'POST', body: JSON.stringify(payload) });
+            toast(`已新增，编号 ${r.items?.[0]?.id ?? ''}`);
+          }
+          closeModal();
+          loadDemands();
+        } catch (e) {
+          toast(e.message, true);
+          btn.disabled = false;
+        }
+      });
+    }
+
+    function openBatch() {
+      openModal('批量录入机会', `
+        <p class="hint" style="margin-top:0">粘贴 JSON 数组，每项字段与单条录入一致（title 必填；status 默认草稿；sourceType 默认人工录入）。</p>
+        <textarea id="batchText" style="width:100%;min-height:280px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder='[{"title":"某村冷链项目","type":"招商","street":"永兴街道","village":"井堰村","area":300,"areaUnit":"亩","price":1200,"priceUnit":"元/亩/年","term":"5 年","contact":"平台专员","phone":"028-64572723","detail":"项目简介","sourceType":"人工录入","sourceNote":"用户提供，平台核验","status":"草稿"}]'></textarea>
+        <p class="hint" style="margin-bottom:0">单次最多 200 条；全部写入草稿后可逐条核验发布。</p>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="bGo">导入</button>');
+      const root = $('modalRoot');
+      root.querySelector('#bGo').addEventListener('click', async () => {
+        let items;
+        try {
+          const raw = JSON.parse(root.querySelector('#batchText').value || '[]');
+          items = Array.isArray(raw) ? raw : raw.items;
+          if (!Array.isArray(items) || !items.length) throw new Error('请提供非空 JSON 数组');
+        } catch (e) {
+          return toast('JSON 解析失败：' + e.message, true);
+        }
+        const btn = root.querySelector('#bGo');
+        btn.disabled = true;
+        try {
+          const r = await api('/api/admin/demands', { method: 'POST', body: JSON.stringify({ items }) });
+          const failed = r.failed ? `，失败 ${r.failed} 条：${(r.errors || []).slice(0, 2).map((x) => `第${x.index + 1}条 ${x.error}`).join('；')}` : '';
+          toast(`已导入 ${r.created} 条${failed}`, !!r.failed);
+          closeModal();
+          loadDemands();
+        } catch (e) {
+          toast(e.message, true);
+          btn.disabled = false;
+        }
+      });
+    }
+
+    async function showLogs(id, title) {
+      try {
+        const r = await api(`/api/admin/demand-logs${id ? `?demandId=${id}` : ''}`);
+        openModal(`操作日志${title ? ' · ' + title : ''}`,
+          r.items.length
+            ? r.items.map((l) => `<div class="log-row"><b>${esc(l.action)}</b> · ${esc(timeText(l.created_at))} · ${esc(l.actor || '—')}<div class="hint">${esc(l.detail || '')}${!id && l.demand_title ? `（${esc(l.demand_title)}）` : ''}</div></div>`).join('')
+            : '<div class="empty">暂无日志</div>');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    function demandCard(it) {
+      const loc = [it.street, it.village].filter(Boolean).join(' · ') || '未标注位置';
+      const area = it.area != null && it.area !== '' ? `${it.area}${it.area_unit ? ' ' + it.area_unit : ''}` : '—';
+      const price = it.price != null && it.price !== '' ? `${it.price}${it.price_unit ? ' ' + it.price_unit : ''}` : '—';
+      const open = it.status === '已发布';
+      return `<article class="card" data-id="${it.id}">
+        <div class="top">
+          <div>
+            <b>${esc(it.title)}</b>
+            <span class="badge ds-${esc(it.status)}">${esc(it.status)}</span>
+            <span class="badge src-${esc(it.source_type)}">${esc(it.source_type)}</span>
+            ${Number(it.phone_public) === 1 ? '<span class="badge">电话公开</span>' : '<span class="badge">电话不公开</span>'}
+          </div>
+          <span class="hint">更新 ${esc(timeText(it.updated_at || it.created_at))}</span>
+        </div>
+        <div class="meta">
+          <span>${esc(it.type || '—')} · ${esc(it.industry || '不限')} · ${esc(loc)}</span>
+          <span>面积 ${esc(area)} · 价格 ${esc(price)} · 期限 ${esc(it.term || '—')}</span>
+          <span>联系人：${esc(it.contact || '—')} · ${esc(it.phone || '—')}</span>
+          <span>新增：${esc(it.created_by || '—')} · 修改：${esc(it.updated_by || '—')}</span>
+        </div>
+        ${it.address ? `<div class="hint" style="margin-top:6px">坐落：${esc(it.address)}</div>` : ''}
+        ${it.source_url ? `<div class="hint" style="margin-top:6px">来源：<a href="${esc(it.source_url)}" target="_blank" rel="noopener noreferrer">${esc(it.source_url)}</a></div>` : ''}
+        ${it.source_note ? `<div class="hint" style="margin-top:6px">说明：${esc(it.source_note)}</div>` : ''}
+        ${it.detail ? `<div class="msg">${esc(it.detail)}</div>` : ''}
+        <div class="ops">
+          <button class="btn btn-sm" data-act="edit">编辑</button>
+          <button class="btn btn-sm ${open ? 'btn-danger' : 'btn-primary'}" data-act="toggle">${open ? '下架' : '发布'}</button>
+          <button class="btn btn-sm" data-act="logs">日志</button>
+          <button class="btn btn-sm btn-danger" data-act="del">删除</button>
+        </div>
+      </article>`;
+    }
+
     async function loadDemands() {
       const box = $('panel');
       box.innerHTML = '<div class="empty">加载中…</div>';
       try {
-        const data = await api('/api/admin/demands');
-        const pending = data.items.filter((x) => x.status === '待审核');
+        const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(sourceType ? { sourceType } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/demands${qs.toString() ? '?' + qs : ''}`);
+        lastStat = data;
+        const byStatus = data.stats.byStatus || {};
+        const bySource = data.stats.bySource || {};
+        const total = Object.values(byStatus).reduce((a, b) => a + b, 0);
         box.innerHTML = `
           <div class="stats">
-            <div class="stat"><b>${data.total}</b><span>全部需求</span></div>
-            <div class="stat"><b>${pending.length}</b><span>待审核</span></div>
+            <div class="stat"><b>${total}</b><span>全部</span></div>
+            ${['已发布', '草稿', '已下架'].map((s) => `<div class="stat"><b>${byStatus[s] || 0}</b><span>${s}</span></div>`).join('')}
+            ${['源站公告', '人工录入', '平台征集'].map((s) => `<div class="stat"><b>${bySource[s] || 0}</b><span>${s}</span></div>`).join('')}
           </div>
-          ${data.items.length
-            ? data.items.map((it) => `
-              <article class="card" data-id="${it.id}">
-                <div class="top">
-                  <div><b>${esc(it.title)}</b> <span class="badge">${esc(it.status)}</span> <span class="badge">${esc(it.source || '')}</span></div>
-                  <span class="hint">${esc(timeText(it.created_at))}</span>
-                </div>
-                <div class="meta">
-                  <span>${esc(it.type || '')} · ${esc(it.industry || '不限')} · ${esc(it.street || '全域')}</span>
-                  <span>联系人：${esc(it.contact)} · ${esc(it.phone)}</span>
-                  <span>规模：${esc(it.area_need || '—')} · 预算：${esc(it.budget || '—')}</span>
-                </div>
-                ${it.detail ? `<div class="msg">${esc(it.detail)}</div>` : ''}
-                <div class="ops">
-                  ${['待审核', '对接中', '已上架', '已驳回'].map((s) => `<button class="btn btn-sm ${it.status === s ? 'btn-primary' : ''}" data-role="set" data-status="${s}">${s}</button>`).join('')}
-                </div>
-              </article>`).join('')
-            : '<div class="empty">暂无需求提交</div>'}
+          <div class="bar">
+            ${['', '已发布', '草稿', '已下架'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部状态'}</button>`).join('')}
+            <select class="input" id="srcFilter" style="width:130px">
+              ${['', '源站公告', '人工录入', '平台征集'].map((s) => `<option value="${s}" ${sourceType === s ? 'selected' : ''}>${s || '全部来源'}</option>`).join('')}
+            </select>
+            <input class="input" id="q" placeholder="搜索名称 / 街道 / 联系人" value="${esc(q)}" style="flex:1;min-width:160px" />
+            <button class="btn btn-primary" id="addDemand">新增机会</button>
+            <button class="btn" id="batchBtn">批量录入</button>
+            <button class="btn" id="allLogs">操作日志</button>
+          </div>
+          ${data.items.length ? data.items.map(demandCard).join('') : '<div class="empty">暂无机会条目</div>'}
         `;
-        box.querySelectorAll('[data-role="set"]').forEach((b) => {
-          b.addEventListener('click', async () => {
-            const card = b.closest('.card');
-            b.disabled = true;
-            try {
-              await api(`/api/admin/demands/${card.dataset.id}`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) });
-              toast(`已更新为「${b.dataset.status}」`);
-              loadDemands();
-            } catch (e) {
-              toast(e.message, true);
-              b.disabled = false;
-            }
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadDemands(); }));
+        box.querySelector('#srcFilter').addEventListener('change', (e) => { sourceType = e.target.value; loadDemands(); });
+        box.querySelector('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadDemands(); } });
+        box.querySelector('#addDemand').addEventListener('click', () => openDemandForm(null));
+        box.querySelector('#batchBtn').addEventListener('click', openBatch);
+        box.querySelector('#allLogs').addEventListener('click', () => showLogs(null, null));
+        box.querySelectorAll('.card').forEach((card) => {
+          const id = Number(card.dataset.id);
+          const item = data.items.find((x) => x.id === id);
+          card.querySelectorAll('[data-act]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              const act = b.dataset.act;
+              if (act === 'edit') return openDemandForm(item);
+              if (act === 'logs') return showLogs(id, item.title);
+              if (act === 'toggle') {
+                b.disabled = true;
+                try {
+                  const next = item.status === '已发布' ? '已下架' : '已发布';
+                  const r = await api(`/api/admin/demands/${id}`, { method: 'POST', body: JSON.stringify({ status: next }) });
+                  toast(`已${r.action}：${item.title}`);
+                  loadDemands();
+                } catch (e) {
+                  toast(e.message, true);
+                  b.disabled = false;
+                }
+                return;
+              }
+              if (act === 'del') {
+                if (!confirm(`确认删除「${item.title}」？删除后前台不再展示，操作会记录日志。`)) return;
+                b.disabled = true;
+                try {
+                  await api(`/api/admin/demands/${id}`, { method: 'DELETE' });
+                  toast('已删除');
+                  loadDemands();
+                } catch (e) {
+                  toast(e.message, true);
+                  b.disabled = false;
+                }
+              }
+            });
           });
         });
       } catch (e) {
@@ -233,19 +485,23 @@
       b.addEventListener('click', () => {
         tab = b.dataset.tab;
         document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+        status = '';
+        q = '';
         load();
       });
     });
     $('saveToken').addEventListener('click', () => {
       token = $('token').value.trim();
+      actor = $('actor').value.trim() || '平台管理员';
       localStorage.setItem('rong_admin_token', token);
-      toast('令牌已保存');
+      localStorage.setItem('rong_admin_actor', actor);
+      toast('已保存');
       load();
     });
     $('refresh').addEventListener('click', load);
 
     if (token) load();
-    else $('panel').innerHTML = '<div class="empty">请填写管理令牌后点击“保存令牌”。</div>';
+    else $('panel').innerHTML = '<div class="empty">请填写管理令牌后点击“保存”。</div>';
   </script>
 </body>
 </html>

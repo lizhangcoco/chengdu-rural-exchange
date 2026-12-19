@@ -388,9 +388,83 @@ function statusPayload() {
   };
 }
 
+/* ---------------- 机会清单（后台管理 + 来源标注 + 隐私） ---------------- */
+const DEMAND_STATUS = ['草稿', '已发布', '已下架'];
+const DEMAND_SOURCES = ['源站公告', '人工录入', '平台征集'];
+const HOTLINE = '028-64572723';
+
+/** 前台输出：只展示已发布；未选择公开的手机号统一用平台热线 */
+function demandPublic(r) {
+  const area = r.area !== null && r.area !== '' && r.area !== undefined
+    ? `${r.area}${r.area_unit ? ` ${r.area_unit}` : ''}` : r.area_need;
+  const budget = r.price !== null && r.price !== '' && r.price !== undefined
+    ? `${r.price}${r.price_unit ? ` ${r.price_unit}` : ''}` : r.budget;
+  const openPhone = Number(r.phone_public) === 1;
+  return { ...r, area_need: area, budget, phone_public: openPhone ? 1 : 0, phone: openPhone ? r.phone : HOTLINE };
+}
+
+/** 后台单条录入/编辑字段校验与归一 */
+function buildDemand(body = {}, base = null) {
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  const numOr = (v, d = null) => {
+    if (v === '' || v === null || v === undefined) return d;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : d;
+  };
+  const title = body.title !== undefined ? str(body.title, 100) : base?.title;
+  if (!title) return { error: '请填写项目名称' };
+  const status = body.status !== undefined ? str(body.status, 10) : (base?.status || '草稿');
+  if (!DEMAND_STATUS.includes(status)) return { error: '状态不合法（草稿/已发布/已下架）' };
+  const sourceType = body.sourceType !== undefined ? str(body.sourceType, 10) : (base?.source_type || '人工录入');
+  if (!DEMAND_SOURCES.includes(sourceType)) return { error: '来源类型不合法（源站公告/人工录入/平台征集）' };
+  const sourceUrl = body.sourceUrl !== undefined ? str(body.sourceUrl, 500) : (base?.source_url || '');
+  if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) return { error: '来源链接需以 http:// 或 https:// 开头' };
+  const phone = body.phone !== undefined ? str(body.phone, 30) : (base?.phone || '');
+  if (phone && !/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(phone)) return { error: '联系电话格式不正确' };
+  const phonePublic = body.phonePublic !== undefined
+    ? (body.phonePublic === true || body.phonePublic === 1 || body.phonePublic === '1' ? 1 : 0)
+    : (Number(base?.phone_public) === 1 ? 1 : 0);
+  return {
+    row: {
+      title,
+      type: body.type !== undefined ? str(body.type, 20) : (base?.type || '招商'),
+      industry: body.industry !== undefined ? str(body.industry, 30) : (base?.industry || ''),
+      street: body.street !== undefined ? str(body.street, 20) : (base?.street || ''),
+      village: body.village !== undefined ? str(body.village, 30) : (base?.village || ''),
+      address: body.address !== undefined ? str(body.address, 120) : (base?.address || ''),
+      area: body.area !== undefined ? numOr(body.area) : (base?.area ?? null),
+      area_unit: body.areaUnit !== undefined ? str(body.areaUnit, 10) : (base?.area_unit || ''),
+      price: body.price !== undefined ? numOr(body.price) : (base?.price ?? null),
+      price_unit: body.priceUnit !== undefined ? str(body.priceUnit, 20) : (base?.price_unit || ''),
+      term: body.term !== undefined ? str(body.term, 40) : (base?.term || ''),
+      contact: body.contact !== undefined ? str(body.contact, 40) : (base?.contact || ''),
+      phone,
+      phone_public: phonePublic,
+      detail: body.detail !== undefined ? str(body.detail, 2000) : (base?.detail || ''),
+      source_type: sourceType,
+      source_url: sourceUrl,
+      source_note: body.sourceNote !== undefined ? str(body.sourceNote, 300) : (base?.source_note || ''),
+      status
+    }
+  };
+}
+
+function logDemand(demandId, action, actor, detail) {
+  db.prepare('INSERT INTO demand_logs(demand_id, action, actor, detail, created_at) VALUES(?,?,?,?,?)')
+    .run(demandId, action, actor || '平台管理员', detail || '', new Date().toISOString());
+}
+
+const adminActor = (req, body) => {
+  const raw = String(req?.headers['x-admin-actor'] || body?.actor || '平台管理员');
+  try {
+    return decodeURIComponent(raw).slice(0, 40);
+  } catch {
+    return raw.slice(0, 40);
+  }
+};
+
 export const handlers = {
-  'GET /api/overview': () => overview(),
-  'GET /api/map': (q) => mapData(q),
+  'GET /api/overview': () => overview(),  'GET /api/map': (q) => mapData(q),
   'GET /api/streets': () => ({ streets: STREETS, updatedAt: getMeta('last_sync_at') }),
   'GET /api/streets/:code': (q, params) => streetDetail(params.code),
   'GET /api/industries': () => ({ industries: INDUSTRIES, scaleBands: SCALE_BANDS, types: ZCGLTYPE_NAME }),
@@ -442,21 +516,19 @@ export const handlers = {
     return { total, page, pageSize, pages: Math.ceil(total / pageSize), items };
   },
   'GET /api/demands': (q) => {
-    const w = [];
+    const w = ["status = '已发布'"];
     const params = [];
     if (q.industry) { w.push('industry = ?'); params.push(q.industry); }
     if (q.street) { w.push('street = ?'); params.push(q.street); }
     if (q.type) { w.push('type = ?'); params.push(q.type); }
-    if (q.q) { w.push('(title LIKE ? OR detail LIKE ?)'); params.push(`%${q.q}%`, `%${q.q}%`); }
-    /* 用户提交的需求：未审核/已驳回不公开；通过后以平台热线对外，保护提交人隐私 */
-    w.push("NOT (source = '用户提交' AND status IN ('待审核', '已驳回'))");
+    if (q.sourceType) { w.push('source_type = ?'); params.push(q.sourceType); }
+    if (q.q) { w.push('(title LIKE ? OR detail LIKE ? OR street LIKE ? OR village LIKE ?)'); params.push(`%${q.q}%`, `%${q.q}%`, `%${q.q}%`, `%${q.q}%`); }
     const where = ` WHERE ${w.join(' AND ')}`;
-    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY created_at DESC LIMIT 60`).all(...params)
-      .map((r) => (r.source === '用户提交'
-        ? { ...r, contact: '平台核验用户', phone: '028-64572723' }
-        : r));
+    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 60`).all(...params)
+      .map(demandPublic);
     return { total: items.length, items };
   },
+  /** 前台“发布需求”：进入草稿，由后台核验后再发布 */
   'POST /api/demands': (q, params, body) => {
     const title = String(body.title || '').trim();
     const contact = String(body.contact || '').trim();
@@ -464,14 +536,18 @@ export const handlers = {
     if (title.length < 6) return { __status: 400, error: '需求标题至少 6 个字' };
     if (!/^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/.test(phone)) return { __status: 400, error: '请填写有效的联系电话' };
     if (!contact) return { __status: 400, error: '请填写联系人' };
-    const info = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    const now = new Date().toISOString();
+    const info = db.prepare(`INSERT INTO demands(title,type,industry,street,area_need,budget,contact,phone,detail,source,status,
+        source_type,source_note,phone_public,created_at,updated_at,created_by,updated_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       title, String(body.type || '求租').slice(0, 20), String(body.industry || '').slice(0, 30),
       String(body.street || '').slice(0, 20), String(body.areaNeed || '').slice(0, 40),
       String(body.budget || '').slice(0, 40), contact.slice(0, 30), phone,
-      String(body.detail || '').slice(0, 1200), '用户提交', '待审核', new Date().toISOString()
+      String(body.detail || '').slice(0, 1200), '用户提交', '草稿',
+      '人工录入', '用户提交，待平台核验后发布', 0, now, now, '用户提交', '用户提交'
     );
-    return { ok: true, id: info.lastInsertRowid, message: '需求已提交，平台工作人员将在 1 个工作日内与您联系核实。' };
+    logDemand(info.lastInsertRowid, '新增', '用户提交', `用户发布需求：${title}`);
+    return { ok: true, id: info.lastInsertRowid, message: '需求已提交，平台核验后发布；工作人员将在 1 个工作日内与您联系。' };
   },
 
   /* ---------------- 对接申请（闭环：提交 → 持久化 → 后台处理 → 用户查询） ---------------- */
@@ -583,21 +659,101 @@ export const handlers = {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
     const w = [];
     const p = [];
-    if (q.source) { w.push('source = ?'); p.push(q.source); }
     if (q.status) { w.push('status = ?'); p.push(q.status); }
+    if (q.sourceType) { w.push('source_type = ?'); p.push(q.sourceType); }
+    if (q.q) {
+      w.push('(title LIKE ? OR detail LIKE ? OR contact LIKE ? OR street LIKE ? OR village LIKE ?)');
+      const like = `%${q.q}%`;
+      p.push(like, like, like, like, like);
+    }
     const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
-    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY created_at DESC LIMIT 200`).all(...p);
-    return { total: items.length, items };
+    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 300`).all(...p);
+    const byStatus = Object.fromEntries(DEMAND_STATUS.map((s) => [s, db.prepare('SELECT COUNT(*) c FROM demands WHERE status = ?').get(s).c]));
+    const bySource = Object.fromEntries(DEMAND_SOURCES.map((s) => [s, db.prepare('SELECT COUNT(*) c FROM demands WHERE source_type = ?').get(s).c]));
+    return { total: items.length, items, stats: { byStatus, bySource }, statuses: DEMAND_STATUS, sources: DEMAND_SOURCES };
   },
 
+  /** 新增：body 为单条对象，或 { items: [...] } 批量（最多 200 条） */
+  'POST /api/admin/demands': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const batch = Array.isArray(body.items);
+    const list = batch ? body.items : [body];
+    if (!list.length) return { __status: 400, error: '请提供要新增的机会条目' };
+    if (list.length > 200) return { __status: 400, error: '单次批量最多 200 条' };
+    const actor = adminActor(req, body);
+    const now = new Date().toISOString();
+    const insert = db.prepare(`INSERT INTO demands(title,type,industry,street,village,address,area,area_unit,price,price_unit,term,
+        contact,phone,phone_public,detail,source,status,source_type,source_url,source_note,created_at,updated_at,created_by,updated_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const items = [];
+    const errors = [];
+    list.forEach((raw, index) => {
+      const built = buildDemand(raw || {});
+      if (built.error) {
+        errors.push({ index, title: String(raw?.title || ''), error: built.error });
+        return;
+      }
+      const r = built.row;
+      const info = insert.run(r.title, r.type, r.industry, r.street, r.village, r.address, r.area, r.area_unit,
+        r.price, r.price_unit, r.term, r.contact, r.phone, r.phone_public, r.detail,
+        r.source_type, r.status, r.source_type, r.source_url, r.source_note, now, now, actor, actor);
+      logDemand(info.lastInsertRowid, '新增', actor, `新增「${r.title}」（${r.status} / ${r.source_type}）`);
+      items.push({ id: Number(info.lastInsertRowid), title: r.title, status: r.status, sourceType: r.source_type });
+    });
+    if (!batch && errors.length) return { __status: 400, error: errors[0].error };
+    return { ok: true, created: items.length, failed: errors.length, items, errors };
+  },
+
+  /** 编辑 / 发布 / 下架 / 转草稿（支持只传 status） */
   'POST /api/admin/demands/:id': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
     const id = Number(params.id);
-    const status = String(body.status || '').trim();
-    if (!['待审核', '对接中', '已上架', '已驳回'].includes(status)) return { __status: 400, error: '状态不合法' };
-    const info = db.prepare('UPDATE demands SET status = ? WHERE id = ?').run(status, id);
-    if (!info.changes) return { __status: 404, error: '需求不存在' };
-    return { ok: true, id, status };
+    const old = db.prepare('SELECT * FROM demands WHERE id = ?').get(id);
+    if (!old) return { __status: 404, error: '机会条目不存在' };
+    const built = buildDemand(body, old);
+    if (built.error) return { __status: 400, error: built.error };
+    const r = built.row;
+    const actor = adminActor(req, body);
+    const labels = {
+      title: '项目名称', type: '类型', industry: '业态', street: '街道', village: '村', address: '地址',
+      area: '面积', area_unit: '面积单位', price: '价格', price_unit: '价格单位', term: '期限',
+      contact: '联系人', phone: '电话', phone_public: '电话公开', detail: '简介', status: '状态',
+      source_type: '来源类型', source_url: '来源链接', source_note: '来源说明'
+    };
+    const changed = Object.keys(labels).filter((k) => k !== 'status' && String(old[k] ?? '') !== String(r[k] ?? '')).map((k) => labels[k]);
+    const action = old.status !== r.status
+      ? (r.status === '已发布' ? '发布' : r.status === '已下架' ? '下架' : '转为草稿')
+      : '编辑';
+    db.prepare(`UPDATE demands SET title=?, type=?, industry=?, street=?, village=?, address=?, area=?, area_unit=?,
+        price=?, price_unit=?, term=?, contact=?, phone=?, phone_public=?, detail=?, source=?, status=?,
+        source_type=?, source_url=?, source_note=?, updated_at=?, updated_by=? WHERE id = ?`).run(
+      r.title, r.type, r.industry, r.street, r.village, r.address, r.area, r.area_unit, r.price, r.price_unit,
+      r.term, r.contact, r.phone, r.phone_public, r.detail, r.source_type, r.status, r.source_type, r.source_url,
+      r.source_note, new Date().toISOString(), actor, id
+    );
+    logDemand(id, action, actor, `${action}「${r.title}」${changed.length ? `：${changed.join('、')}` : ''}${old.status !== r.status ? `（状态 ${old.status} → ${r.status}）` : ''}`);
+    return { ok: true, id, status: r.status, action, changed };
+  },
+
+  'DELETE /api/admin/demands/:id': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const id = Number(params.id);
+    const old = db.prepare('SELECT id, title, status FROM demands WHERE id = ?').get(id);
+    if (!old) return { __status: 404, error: '机会条目不存在' };
+    db.prepare('DELETE FROM demands WHERE id = ?').run(id);
+    logDemand(id, '删除', adminActor(req, body), `删除「${old.title}」（原状态 ${old.status}）`);
+    return { ok: true, id, message: '已删除' };
+  },
+
+  'GET /api/admin/demand-logs': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const w = [];
+    const p = [];
+    if (q.demandId) { w.push('l.demand_id = ?'); p.push(Number(q.demandId)); }
+    const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
+    const items = db.prepare(`SELECT l.*, d.title AS demand_title FROM demand_logs l
+      LEFT JOIN demands d ON d.id = l.demand_id${where} ORDER BY l.id DESC LIMIT 200`).all(...p);
+    return { total: items.length, items };
   },
   'GET /api/policies': (q) => {
     const rows = db.prepare('SELECT * FROM policies ORDER BY hot DESC, publish_date DESC').all().map((r) => ({

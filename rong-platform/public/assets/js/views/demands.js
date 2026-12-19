@@ -20,8 +20,8 @@ export async function render(view, { state, query }) {
       </div>
 
       <div class="note" style="margin-bottom:14px;line-height:1.8">
-        <b>数据说明：</b>本页机会为平台运营整理与征集的对接线索，<b>非源站挂牌公告</b>，没有公告编号可溯源；如需查看可溯源的挂牌项目与公告原文，请前往
-        <a href="#/projects" style="color:#0b3382">交易项目库</a>。点击“联系对接”提交后即生成受理编号，可在“我的对接”中查询处理进度。
+        <b>数据说明：</b>本页仅展示平台审核发布的对接机会。来源分为“源站公告”（附公告原文链接）、“人工录入”与“平台征集”（非源站公告，已在条目上标注）。
+        如需查看可溯源的挂牌项目，请前往 <a href="#/projects" style="color:#0b3382">交易项目库</a>；点击“联系对接”提交后生成受理编号，可在“我的对接”中查询进度。
       </div>
 
       <div class="filterbar">
@@ -61,7 +61,7 @@ export async function render(view, { state, query }) {
     }
     list.innerHTML = `
       <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条机会与需求</div>
-      <div class="cards" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">
         ${data.items
           .map((d) => {
             const ind = industries.find((i) => i.name === d.industry);
@@ -71,8 +71,9 @@ export async function render(view, { state, query }) {
                   <div class="flex gap-8 center">
                     <span class="badge ${d.type === '招商' ? 'badge-key' : 'badge-open'}">${esc(d.type || '需求')}</span>
                     ${ind ? `<span class="badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>` : ''}
-                    ${d.source === '平台征集' ? '<span class="badge badge-ghost" title="平台运营整理，非源站公告，无项目编号可溯源">平台征集·非源站公告</span>' : ''}
-                    ${d.source === '用户提交' ? '<span class="badge badge-ghost">用户提交</span>' : ''}
+                    ${d.source_type === '源站公告'
+                      ? '<span class="badge badge-dealt">源站公告</span>'
+                      : `<span class="badge badge-ghost" title="非源站公告，来源见条目说明">${esc(d.source_type || '平台征集')}·非源站公告</span>`}
                     ${d.status === '待审核' ? '<span class="badge badge-ghost">待审核</span>' : ''}
                   </div>
                   <span class="small muted">${esc(date(d.created_at))}</span>
@@ -80,18 +81,21 @@ export async function render(view, { state, query }) {
                 <h3 style="font-size:var(--fs-lg);line-height:1.5;margin:10px 0 8px">${esc(d.title)}</h3>
                 <p class="small" style="color:#465268;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(d.detail)}</p>
                 <div class="row-meta" style="margin-top:10px">
-                  <span>${esc(d.street || '全域')}</span>
-                  ${d.area_need ? `<span>规模 ${esc(d.area_need)}</span>` : ''}
-                  ${d.budget ? `<span>预算 ${esc(d.budget)}</span>` : ''}
+                  <span>${esc([d.street, d.village].filter(Boolean).join(' · ') || '全域')}</span>
+                  ${d.area_need ? `<span>面积 ${esc(d.area_need)}</span>` : ''}
+                  ${d.budget ? `<span>价格 ${esc(d.budget)}</span>` : ''}
+                  ${d.term ? `<span>期限 ${esc(d.term)}</span>` : ''}
                 </div>
+                ${d.address ? `<div class="small muted" style="margin-top:6px">坐落：${esc(d.address)}</div>` : ''}
                 <div class="hr-dashed"></div>
                 <div class="flex between center">
-                  <span class="small muted">${esc(d.contact)} · ${esc(d.phone)}</span>
+                  <span class="small muted">${esc(d.contact || '平台对接专员')} · ${esc(d.phone)}</span>
                   <div class="flex gap-8">
                     <a class="btn btn-quiet btn-sm" href="tel:${esc(d.phone)}">电话</a>
                     <button class="btn btn-ghost btn-sm" data-inquiry="${d.id}" data-title="${esc(d.title)}">联系对接</button>
                   </div>
                 </div>
+                ${d.source_url ? `<div style="margin-top:8px"><a class="small" href="${esc(d.source_url)}" target="_blank" rel="noopener noreferrer" style="color:#0b3382">查看来源 →</a></div>` : ''}
                 ${d.source_note ? `<div class="small muted" style="margin-top:8px;line-height:1.7">${esc(d.source_note)}</div>` : ''}
               </div>
             </article>`;
