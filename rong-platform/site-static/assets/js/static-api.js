@@ -2,9 +2,26 @@
  * 复用服务端查询逻辑，在浏览器内直接应答；不含抓取、入库等常驻能力。 */
 globalThis.process = globalThis.process || { env: {} };
 
-const { loadState, getState, applyDemands, persistDemands } = await import('./store.js');
-const Q = await import('./query.js');
-const { config } = await import('./config.js');
+/* 依赖延迟加载，但 fetch 拦截必须同步安装，避免首屏请求早于适配层就绪 */
+let Q = null;
+let config = null;
+let getState = null;
+let applyDemands = null;
+let persistDemands = null;
+let loading = null;
+const ensure = () =>
+  (loading ||= (async () => {
+    if (Q) return;
+    const store = await import('./store.js');
+    const query = await import('./query.js');
+    const cfg = await import('./config.js');
+    store.loadState();
+    Q = query;
+    config = cfg.config;
+    getState = store.getState;
+    applyDemands = store.applyDemands;
+    persistDemands = store.persistDemands;
+  })());
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
@@ -78,6 +95,7 @@ async function handleDemandPost(request) {
 }
 
 async function handleApi(url, init) {
+  await ensure();
   const method = (init.method || 'GET').toUpperCase();
   const path = url.pathname.replace(/^\/api(?=\/|$)/, '') || '/';
   const query = Object.fromEntries(url.searchParams);
@@ -107,8 +125,7 @@ async function handleApi(url, init) {
   return json({ error: '接口不存在' }, 404);
 }
 
-loadState();
-
+/* 先安装 fetch 拦截，再加载数据快照，保证首屏请求不会穿透到服务器 */
 const origFetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   const raw = typeof input === 'string' ? input : input.url;
@@ -126,3 +143,4 @@ window.fetch = (input, init = {}) => {
 
 // 标记运行模式，便于排查
 document.documentElement.dataset.runtime = 'static';
+ensure();

@@ -19,16 +19,16 @@ export async function render(view, { state, query }) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>精选项目</h2>
-          <p>项目库与摸底建档同步生成，按设施农业、冷链加工、民宿文旅、商贸服务、劳务合作等业态打标签，一宗一档、动态更新。</p>
+          <h2>交易项目</h2>
+          <p>交易项目库与摸底建档同步生成，按设施农业、冷链加工、民宿文旅、商贸服务、劳务合作等业态归类，一宗一档、动态更新；挂牌、报名、竞价与成交状态随源站同步。</p>
         </div>
-        <a class="more" href="#/map">在地图上选址 →</a>
+        <a class="more" href="#/map">在资源地图上选址 →</a>
       </div>
 
       <div class="filterbar">
         <div class="filter-line">
           <div class="filter-search">
-            <input class="input" id="pSearch" placeholder="搜索项目名称、坐落、转出方" value="${esc(st.q)}" />
+            <input class="input" id="pSearch" placeholder="搜索项目名称、坐落或转出方" value="${esc(st.q)}" />
             <button class="btn btn-primary" id="pSearchBtn">检索</button>
           </div>
           <select class="select" id="pSort" style="width:150px">
@@ -96,7 +96,7 @@ export async function render(view, { state, query }) {
     });
     syncUrl();
     if (!data.items.length) {
-      result.innerHTML = emptyBox('没有符合条件的项目', '试着放宽业态、街道或规模条件。');
+      result.innerHTML = emptyBox('没有符合条件的交易项目', '试着放宽业态、街道或规模条件。');
       return;
     }
     result.innerHTML = `
@@ -116,7 +116,7 @@ export async function render(view, { state, query }) {
     return `<article class="pcard">
       <a class="pcard-media" href="#/project/${esc(p.zcfxxid)}">
         ${img}
-        ${!img ? '<span class="ph">TIANFU · RURAL ASSET</span>' : ''}
+        ${!img ? '<span class="ph">TIANFU · RURAL PROPERTY</span>' : ''}
         <div class="pcard-badges">${indBadge(p.industry, industries)}${p.is_key ? '<span class="badge badge-key">重点推荐</span>' : ''}</div>
       </a>
       <div class="pcard-body">

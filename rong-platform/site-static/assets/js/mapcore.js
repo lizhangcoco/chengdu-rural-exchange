@@ -91,7 +91,7 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
         label: { position: labelPos(s) },
         itemStyle: {
           color: ind.color,
-          borderColor: selected === s.code ? '#c8a04a' : 'rgba(255,255,255,.92)',
+          borderColor: selected === s.code ? '#f29225' : 'rgba(255,255,255,.92)',
           borderWidth: selected === s.code ? 3 : 2,
           shadowBlur: selected === s.code ? 18 : 8,
           shadowColor: 'rgba(10,47,38,.28)'
@@ -115,14 +115,14 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
       center: [104.148, 30.4],
       scaleLimit: { min: 0.9, max: 12 },
       itemStyle: {
-        areaColor: '#eaf1eb',
+        areaColor: '#eaf0f9',
         borderColor: '#ffffff',
         borderWidth: 1.2,
         shadowColor: 'rgba(16,35,29,.12)',
         shadowBlur: 6
       },
-      emphasis: { itemStyle: { areaColor: '#e0eae2' }, label: { show: false } },
-      label: { show: !minimal, color: '#93a89d', fontSize: 11, letterSpacing: 2 },
+      emphasis: { itemStyle: { areaColor: '#e0e8f4' }, label: { show: false } },
+      label: { show: !minimal, color: '#8298b8', fontSize: 11, letterSpacing: 2 },
       select: { disabled: true }
     },
     tooltip: {
@@ -156,7 +156,7 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
             shape: { points },
             style: {
               fill: 'rgba(20,128,106,.06)',
-              stroke: 'rgba(200,160,74,.55)',
+              stroke: 'rgba(242,146,37,.6)',
               lineWidth: 1.5,
               lineDash: [6, 4]
             },
@@ -177,8 +177,8 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
           position: 'right',
           formatter: (p) => `{a|${p.name}}\n{b|${num(p.value[2])}${m.unit}}`,
           rich: {
-            a: { fontSize: minimal ? 10.5 : 12, fontWeight: 600, color: '#1c352c', lineHeight: 15 },
-            b: { fontSize: minimal ? 9.5 : 11, color: '#6a7d75', lineHeight: 13 }
+            a: { fontSize: minimal ? 10.5 : 12, fontWeight: 600, color: '#17233d', lineHeight: 15 },
+            b: { fontSize: minimal ? 9.5 : 11, color: '#66748c', lineHeight: 13 }
           }
         },
         emphasis: { scale: 1.15 },
@@ -201,7 +201,7 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
                 const d = data.find((x) => x.code === selected);
                 return sizeOf(d.value[2]) + 14;
               })(),
-              itemStyle: { color: 'rgba(200,160,74,.08)', borderColor: '#c8a04a', borderWidth: 1.6, borderType: 'dashed' }
+              itemStyle: { color: 'rgba(242,146,37,.09)', borderColor: '#f29225', borderWidth: 1.6, borderType: 'dashed' }
             }
           ]
         : [])

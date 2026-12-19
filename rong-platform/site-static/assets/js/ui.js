@@ -51,14 +51,14 @@ export function dateTime(s) {
 
 export const IND_COLORS = {
   facility_agri: '#2f8f5b',
-  cold_chain: '#2b6cb0',
-  homestay: '#c2762c',
+  cold_chain: '#1a58b8',
+  homestay: '#e0891f',
   commerce: '#7b5ea7',
   labor: '#b4412c',
   eco: '#0f8b8d'
 };
 
-export const industryMeta = (key, list = []) => list.find((i) => i.key === key) || { key, name: key || '其他', color: IND_COLORS[key] || '#7d8f87' };
+export const industryMeta = (key, list = []) => list.find((i) => i.key === key) || { key, name: key || '其他', color: IND_COLORS[key] || '#7c8aa3' };
 
 export function indBadge(key, list) {
   const m = industryMeta(key, list);
@@ -154,23 +154,23 @@ export function pager({ page, pages, total }, onGo) {
 
 /** ECharts 统一风格 */
 export const chartBase = {
-  color: ['#0d5c46', '#c8a04a', '#2b6cb0', '#c2762c', '#7b5ea7', '#0f8b8d'],
-  textStyle: { fontFamily: '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif', color: '#33473f' },
+  color: ['#0b3382', '#f29225', '#1a58b8', '#2f8f5b', '#7b5ea7', '#0f8b8d'],
+  textStyle: { fontFamily: '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif', color: '#37435c' },
   tooltip: {
-    backgroundColor: 'rgba(10,47,38,.94)',
+    backgroundColor: 'rgba(8,29,74,.94)',
     borderWidth: 0,
     padding: [8, 12],
     textStyle: { color: '#fff', fontSize: 12.5 },
-    extraCssText: 'border-radius:8px;box-shadow:0 8px 24px rgba(10,47,38,.25);'
+    extraCssText: 'border-radius:8px;box-shadow:0 8px 24px rgba(8,29,74,.25);'
   }
 };
 
 export function axisStyle(extra = {}) {
   return {
-    axisLine: { lineStyle: { color: '#dbe4dd' } },
+    axisLine: { lineStyle: { color: '#dbe4f2' } },
     axisTick: { show: false },
-    axisLabel: { color: '#6a7d75', fontSize: 11.5 },
-    splitLine: { lineStyle: { color: '#eef2ee' } },
+    axisLabel: { color: '#66748c', fontSize: 11.5 },
+    splitLine: { lineStyle: { color: '#eef2f8' } },
     ...extra
   };
 }

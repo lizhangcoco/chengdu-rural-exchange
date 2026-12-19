@@ -9,10 +9,10 @@ export async function render(view, { state, query }) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>政策查询</h2>
-          <p>按“层级—类别—业态—区域”组织的政策要点库，配合产业地图实现「选区域、看产业、查政策」同页联动；条文以官方正式发布为准。</p>
+          <h2>政策法规</h2>
+          <p>按“层级—类别—业态—区域”组织的政策法规要点库，配合资源地图实现「选区域、看产业、查政策」同页联动；条文以官方正式发布为准。</p>
         </div>
-        <a class="more" href="#/map">在产业地图中查看 →</a>
+        <a class="more" href="#/map">在资源地图中查看 →</a>
       </div>
 
       <div class="filterbar">
@@ -62,7 +62,7 @@ export async function render(view, { state, query }) {
     renderChips();
     document.getElementById('qCount').textContent = `共 ${num(data.total)} 条`;
     if (!data.items.length) {
-      listEl.innerHTML = emptyBox('没有匹配的政策', '试着更换层级、类别或关键词。');
+      listEl.innerHTML = emptyBox('没有匹配的政策法规', '试着更换层级、类别或关键词。');
       return;
     }
     listEl.innerHTML = `
@@ -81,7 +81,7 @@ export async function render(view, { state, query }) {
                   <button class="btn btn-quiet btn-sm" data-toggle="${i}">要点与依据</button>
                 </div>
                 <h3 style="font-size:16.5px;line-height:1.5;margin:10px 0 8px">${esc(p.title)}</h3>
-                <p class="small" style="color:#4a5f56;line-height:1.75">${esc(p.summary)}</p>
+                <p class="small" style="color:#465268;line-height:1.75">${esc(p.summary)}</p>
                 <div class="row-meta" style="margin-top:10px">
                   <span>${esc(p.issuer || '—')}</span>
                   ${p.doc_no ? `<span>${esc(p.doc_no)}</span>` : ''}

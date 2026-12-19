@@ -5,7 +5,7 @@ const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const times = (v) => (v ? String(v).split(',').map((s) => s.trim()).filter(Boolean) : ['06:30', '11:30', '16:30', '21:30']);
 
 export const config = {
-  brand: '蓉综合服务平台',
+  brand: '蓉交易 · 天府新区农村产权交易专区',
   areaName: '四川天府新区',
   timezone: 'Asia/Shanghai',
   adminToken: process.env.ADMIN_TOKEN || 'rong-tfx-2027',

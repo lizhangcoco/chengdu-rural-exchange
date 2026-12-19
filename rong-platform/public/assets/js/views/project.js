@@ -10,7 +10,7 @@ export async function render(view, { params, state }) {
     view.innerHTML = `<div class="wrap section">${emptyBox('项目不存在或已下架', e.message)}</div>`;
     return;
   }
-  document.title = `${p.xmname} · 蓉综合服务平台`;
+  document.title = `${p.xmname} · 蓉交易`;
   const d = p.detail || {};
   const parcels = d.parcels || [];
   const images = (p.images?.length ? p.images : d.images?.length ? d.images : []).slice(0, 8);
@@ -20,7 +20,7 @@ export async function render(view, { params, state }) {
 
   view.innerHTML = `
     <div class="wrap">
-      <div class="crumbs"><a href="#/">首页</a> / <a href="#/projects">精选项目</a> / <span class="muted">${esc(p.xmbh || p.zcfxxid)}</span></div>
+      <div class="crumbs"><a href="#/">首页</a> / <a href="#/projects">交易项目</a> / <span class="muted">${esc(p.xmbh || p.zcfxxid)}</span></div>
 
       <div class="detail-grid">
         <div>
@@ -58,7 +58,7 @@ export async function render(view, { params, state }) {
             <div class="panel-head"><h3>挂牌信息</h3><span class="hint">数据来源：成都农交所天府新区交易数据</span></div>
             <div class="panel-body" style="padding:0">
               <table class="info-table">
-                <tr><th>挂牌价格</th><td><b style="font-size:16px;color:#0d5c46">${p.price ? `${num(p.price)} ${esc(p.price_unit)}` : '价格面议'}</b>${d.deposit ? `<span class="muted small">（保证金 ${num(d.deposit)} 元）</span>` : ''}</td></tr>
+                <tr><th>挂牌价格</th><td><b style="font-size:16px;color:#0b3382">${p.price ? `${num(p.price)} ${esc(p.price_unit)}` : '价格面议'}</b>${d.deposit ? `<span class="muted small">（保证金 ${num(d.deposit)} 元）</span>` : ''}</td></tr>
                 <tr><th>流转期限</th><td>${p.term_years ? `${num(p.term_years)} 年` : '—'}${d.payMode ? `<span class="muted small">（${esc(d.payMode)}）</span>` : ''}</td></tr>
                 <tr><th>标的面积</th><td>${p.area ? `${num(p.area, 2)} ${esc(p.area_unit)}` : '—'}${p.area_unit === '㎡' && p.area_mu ? `<span class="muted small">（约 ${num(p.area_mu, 2)} 亩）</span>` : ''}</td></tr>
                 <tr><th>转出方</th><td>${esc(p.owner_name || '—')}<span class="muted small"> · ${esc(p.owner_type || '')}</span></td></tr>
@@ -106,7 +106,7 @@ export async function render(view, { params, state }) {
           ${
             p.similar?.length
               ? `<div class="panel" style="margin-top:16px">
-                  <div class="panel-head"><h3>同街道同类项目</h3><a class="more" href="#/projects?street=${esc(p.street_code)}&industry=${esc(p.industry)}">更多 →</a></div>
+                  <div class="panel-head"><h3>同街道同类交易项目</h3><a class="more" href="#/projects?street=${esc(p.street_code)}&industry=${esc(p.industry)}">更多 →</a></div>
                   <div class="panel-body tight">
                     <div class="list-rows">
                       ${p.similar
@@ -169,7 +169,7 @@ export async function render(view, { params, state }) {
           </div>
 
           <div class="side-card">
-            <div class="panel-head"><h3>数据与同步</h3></div>
+            <div class="panel-head"><h3>数据来源与同步</h3></div>
             <div class="side-body small muted" style="line-height:1.8">
               <div>数据来源：成都农交所天府新区交易数据</div>
               <div>源站编号：${esc(p.zcfxxid)}</div>
@@ -237,7 +237,7 @@ export async function render(view, { params, state }) {
       }
     });
   });
-  return () => { document.title = '蓉综合服务平台 · 天府新区乡村资源对接专区'; };
+  return () => { document.title = '蓉交易 · 天府新区农村产权交易专区'; };
 }
 
 function buildTimeline(p, deal) {

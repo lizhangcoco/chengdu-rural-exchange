@@ -32,7 +32,7 @@ export const config = {
   publicDir: path.join(ROOT, 'public'),
   seedDir: path.join(ROOT, 'data', 'seed'),
   adminToken: process.env.ADMIN_TOKEN || 'rong-tfx-2027',
-  brand: '蓉综合服务平台',
+  brand: '蓉交易 · 天府新区农村产权交易专区',
   areaName: '四川天府新区',
   timezone: 'Asia/Shanghai',
   scheduleTimes: list(process.env.SYNC_TIMES, ['06:30', '11:30', '16:30', '21:30']),

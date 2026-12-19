@@ -41,10 +41,10 @@ export async function render(view) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>服务机构</h2>
-          <p>平台逐步建立评估、测绘、设计、法律、财税、运营等机构库，村集体有需要时由农交所从库中推荐，并全程做好挂牌辅导、公告发布、报名竞价、合同签订、交割结算等帮办服务。</p>
+          <h2>办事指南</h2>
+          <p>平台按评估、测绘、设计、法律、财税、运营等类别建立服务机构库，村集体有需要时由农交所从库中推荐，并全程做好挂牌辅导、公告发布、报名竞价、合同签订与交割结算等帮办服务。</p>
         </div>
-        <a class="more" href="#/demands?post=1">提交服务需求 →</a>
+        <a class="more" href="#/demands?post=1">提交办事需求 →</a>
       </div>
 
       <div class="filterbar">
@@ -58,7 +58,7 @@ export async function render(view) {
 
       <section class="section">
         <div class="section-head">
-          <div><h2>全程帮办流程</h2><p>从摸底建档到交割结算，村集体只需按清单准备材料，其余环节由平台跟办。</p></div>
+          <div><h2>办事流程</h2><p>从摸底建档到交割结算，村集体按清单准备材料，其余环节由平台跟办。</p></div>
         </div>
         <div class="panel">
           <div class="panel-body">
@@ -72,8 +72,8 @@ export async function render(view) {
                 ['交割与鉴证', '出具鉴证书，对接金融与档案服务']
               ]
                 .map(
-                  (s, i) => `<div style="background:#f7faf8;border:1px solid #e6ece7;border-radius:10px;padding:12px">
-                    <div class="mono" style="color:#c8a04a;font-size:11.5px">STEP ${i + 1}</div>
+                  (s, i) => `<div style="background:#f6f9fd;border:1px solid #e3e9f2;border-radius:10px;padding:12px">
+                    <div class="mono" style="color:#f29225;font-size:11.5px">STEP ${i + 1}</div>
                     <b style="display:block;font-size:13.5px;margin:4px 0 4px">${esc(s[0])}</b>
                     <span class="small muted" style="line-height:1.6">${esc(s[1])}</span>
                   </div>`
@@ -86,7 +86,7 @@ export async function render(view) {
 
       <section class="section" style="padding-bottom:30px">
         <div class="section-head">
-          <div><h2>常见问题标准问答</h2><p>基层问得最多的问题，先做成简明问答，减少重复咨询和往返办理。</p></div>
+          <div><h2>常见问题</h2><p>基层问得最多的问题整理为简明问答，减少重复咨询与往返办理。</p></div>
           <span class="hint">服务热线 028-64572723</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -95,7 +95,7 @@ export async function render(view) {
               <summary style="cursor:pointer;padding:14px 16px;font-size:14px;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:10px">
                 <span>${esc(f.q)}</span><span class="muted">＋</span>
               </summary>
-              <div style="padding:0 16px 16px;font-size:13px;color:#4a5f56;line-height:1.85">${esc(f.a)}</div>
+              <div style="padding:0 16px 16px;font-size:13px;color:#465268;line-height:1.85">${esc(f.a)}</div>
             </details>`
           ).join('')}
         </div>
@@ -122,7 +122,7 @@ export async function render(view) {
                 <span class="badge badge-dealt">${esc(s.category)}</span>
               </div>
               <h3 style="font-size:15.5px;margin:10px 0 6px">${esc(s.name)}</h3>
-              <p class="small" style="color:#4a5f56;line-height:1.75">${esc(s.intro)}</p>
+              <p class="small" style="color:#465268;line-height:1.75">${esc(s.intro)}</p>
               <div class="ktags mt-12">${(s.strengths || []).map((x) => `<span class="ktag">${esc(x)}</span>`).join('')}</div>
               <div class="hr-dashed"></div>
               <div class="flex between center">
@@ -151,6 +151,6 @@ export async function render(view) {
     });
     renderList();
   } catch (e) {
-    listEl.innerHTML = emptyBox('服务机构加载失败', e.message);
+    listEl.innerHTML = emptyBox('机构库加载失败', e.message);
   }
 }

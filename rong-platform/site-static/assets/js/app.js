@@ -115,7 +115,7 @@ async function loadDatabar() {
       <span class="databar-sep">|</span>
       <span class="databar-item">每日自动同步 ${esc((s.schedule || []).join(' / '))}（北京时间），下次 <b>${esc(next)}</b></span>
       <span class="databar-sep">|</span>
-      <a class="databar-item" href="#/status">查看数据源与同步记录 →</a>
+      <a class="databar-item" href="#/status">查看数据服务与同步记录 →</a>
     `;
     const badge = document.getElementById('syncBadge');
     if (badge) badge.classList.toggle('is-warn', !ok);
@@ -157,19 +157,19 @@ function initSearch() {
       const r = await get('/search', { q });
       const blocks = [];
       if (r.projects?.length) {
-        blocks.push('<div class="sr-group">项目</div>');
+        blocks.push('<div class="sr-group">交易项目</div>');
         r.projects.forEach((p) => {
           blocks.push(`<a class="sr-item" href="#/project/${esc(p.id)}"><span class="badge">${esc(p.industry || '项目')}</span><span>${esc(p.title)}</span></a>`);
         });
       }
       if (r.policies?.length) {
-        blocks.push('<div class="sr-group">政策</div>');
+        blocks.push('<div class="sr-group">政策法规</div>');
         r.policies.forEach((p) => {
           blocks.push(`<a class="sr-item" href="#/policies?q=${encodeURIComponent(q)}"><span class="badge badge-key">${esc(p.level || '政策')}</span><span>${esc(p.title)}</span></a>`);
         });
       }
       if (r.demands?.length) {
-        blocks.push('<div class="sr-group">需求</div>');
+        blocks.push('<div class="sr-group">机会清单</div>');
         r.demands.forEach((p) => {
           blocks.push(`<a class="sr-item" href="#/demands?q=${encodeURIComponent(q)}"><span class="badge badge-open">${esc(p.type || '需求')}</span><span>${esc(p.title)}</span></a>`);
         });

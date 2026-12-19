@@ -22,14 +22,14 @@ export async function render(view) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>增收台账</h2>
-          <p>以增收台账为基础，按季度统计入库项目数、成交宗数、成交金额、溢价率与集体增收额，服务月跟踪、季调度、年评估。</p>
+          <h2>盘活台账</h2>
+          <p>以盘活台账为基础，按季度统计在库项目数、成交宗数、成交规模、溢价率与集体增收额，服务月跟踪、季调度、年评估。</p>
         </div>
         <button class="btn btn-ghost btn-sm" id="exportCsv">导出 CSV</button>
       </div>
 
       <div class="kpi-grid" style="margin-top:0">
-        <div class="kpi"><div class="kpi-label">入库项目</div><div class="kpi-value">${num(totals.projects)}<small>宗</small></div><div class="kpi-foot">覆盖 ${num(totals.villages)} 个村（社区）</div></div>
+        <div class="kpi"><div class="kpi-label">在库项目</div><div class="kpi-value">${num(totals.projects)}<small>宗</small></div><div class="kpi-foot">覆盖 ${num(totals.villages)} 个村（社区）</div></div>
         <div class="kpi"><div class="kpi-label">成交宗数</div><div class="kpi-value">${num(totals.deals)}<small>宗</small></div><div class="kpi-foot">成交率 ${totals.projects ? num((totals.deals / totals.projects) * 100, 1) : 0}%</div></div>
         <div class="kpi"><div class="kpi-label">挂牌面积</div><div class="kpi-value">${num(totals.area, 0)}<small>亩</small></div><div class="kpi-foot">含农用地、林地、水域与资产折算</div></div>
         <div class="kpi"><div class="kpi-label">成交规模</div><div class="kpi-value">${moneyShort(totals.dealAmount)}</div><div class="kpi-foot">源站口径合计</div></div>
@@ -39,7 +39,7 @@ export async function render(view) {
 
       <div class="panel" style="margin-top:18px">
         <div class="panel-head">
-          <h3>分街道台账</h3>
+          <h3>分街道盘活台账</h3>
           <span class="hint">数据截止 ${esc(date(data.cutoff))} · 同步于 ${esc(date(data.updatedAt))}</span>
         </div>
         <div class="panel-body" style="padding:0">
@@ -94,9 +94,9 @@ export async function render(view) {
           <div class="panel-body" style="padding:6px 8px"><div id="ledgerChart" class="chart-box" style="height:300px"></div></div>
         </div>
         <div class="panel">
-          <div class="panel-head"><h3>台账口径说明</h3></div>
-          <div class="panel-body small" style="line-height:1.9;color:#4a5f56">
-            <p><b>入库项目数：</b>指已进入平台项目库的挂牌项目宗数，按源站项目编号去重。</p>
+          <div class="panel-head"><h3>统计口径说明</h3></div>
+          <div class="panel-body small" style="line-height:1.9;color:#465268">
+            <p><b>在库项目数：</b>指已进入平台交易项目库的挂牌项目宗数，按源站项目编号去重。</p>
             <p><b>成交宗数：</b>取源站成交公示记录，与项目库按项目 ID 关联。</p>
             <p><b>成交规模：</b>按源站成交价原值合计。源站对农用地多为“元/亩/年”、对资产多为“元/年”、作价入股为“总额”，口径不一，合计值仅反映规模量级，不能直接作为财政或审计口径的成交金额。</p>
             <p><b>溢价率：</b>（成交价－挂牌价）÷ 挂牌价，仅对同一计价口径的挂牌与成交价计算；平均溢价幅度取有溢价成交项目的算术平均。</p>
@@ -115,18 +115,18 @@ export async function render(view) {
     ...chartBase,
     grid: { left: 46, right: 48, top: 34, bottom: 34 },
     tooltip: { ...chartBase.tooltip, trigger: 'axis' },
-    legend: { top: 0, right: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11.5, color: '#6a7d75' } },
+    legend: { top: 0, right: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { fontSize: 11.5, color: '#66748c' } },
     xAxis: { type: 'category', data: months, ...axisStyle({ splitLine: { show: false } }) },
     yAxis: [
-      { type: 'value', name: '宗', nameTextStyle: { fontSize: 11, color: '#8a9a93' }, ...axisStyle() },
-      { type: 'value', name: '万元', nameTextStyle: { fontSize: 11, color: '#8a9a93' }, ...axisStyle(), splitLine: { show: false } }
+      { type: 'value', name: '宗', nameTextStyle: { fontSize: 11, color: '#8494ad' }, ...axisStyle() },
+      { type: 'value', name: '万元', nameTextStyle: { fontSize: 11, color: '#8494ad' }, ...axisStyle(), splitLine: { show: false } }
     ],
     series: [
       {
         name: '成交宗数',
         type: 'bar',
         barWidth: 14,
-        itemStyle: { borderRadius: [4, 4, 0, 0], color: '#0d5c46' },
+        itemStyle: { borderRadius: [4, 4, 0, 0], color: '#0b3382' },
         data: data.monthly.map((m) => m.n)
       },
       {
@@ -136,8 +136,8 @@ export async function render(view) {
         smooth: true,
         symbol: 'circle',
         symbolSize: 6,
-        lineStyle: { width: 2, color: '#c8a04a' },
-        itemStyle: { color: '#c8a04a' },
+        lineStyle: { width: 2, color: '#f29225' },
+        itemStyle: { color: '#f29225' },
         areaStyle: { color: 'rgba(200,160,74,.12)' },
         data: data.monthly.map((m) => +((m.amount || 0) / 1e4).toFixed(1))
       }
@@ -151,7 +151,7 @@ export async function render(view) {
     const csv = `\uFEFF${[head, ...rows].map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')}`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `天府新区增收台账-${date(new Date().toISOString())}.csv`;
+    a.download = `天府新区盘活台账-${date(new Date().toISOString())}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
     toast('台账已导出');

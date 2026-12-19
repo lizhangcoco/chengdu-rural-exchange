@@ -18,12 +18,12 @@ export async function render(view, { state, query }) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>产业地图</h2>
-          <p>按“选区域—看产业—查政策”三层组织：选定街道，即可同页查看产业基础、产业准入、扶持政策与联系人。</p>
+          <h2>资源地图</h2>
+          <p>按“选区域—看资源—查政策”三层组织：选定街道，即可同页查看资源与产业基础、产业准入、适用政策法规与联系人。</p>
         </div>
         <div class="flex gap-8">
           <button class="btn btn-quiet btn-sm" id="mapReset">重置筛选</button>
-          <button class="btn btn-ghost btn-sm" id="mapExport">下载地图</button>
+          <button class="btn btn-ghost btn-sm" id="mapExport">导出地图</button>
         </div>
       </div>
 
@@ -32,7 +32,7 @@ export async function render(view, { state, query }) {
           <div class="rail-block">
             <h4>视图</h4>
             <div class="segmented" id="viewSwitch">
-              <button data-view="geo" class="${st.view === 'geo' ? 'active' : ''}">地理态势</button>
+              <button data-view="geo" class="${st.view === 'geo' ? 'active' : ''}">地理分布</button>
               <button data-view="hex" class="${st.view === 'hex' ? 'active' : ''}">片区矩阵</button>
               <button data-view="matrix" class="${st.view === 'matrix' ? 'active' : ''}">业态矩阵</button>
             </div>
@@ -263,7 +263,7 @@ export async function render(view, { state, query }) {
       </div>
 
       <div class="mp-section">
-        <h4>产业基础</h4>
+        <h4>资源与产业基础</h4>
         <div style="display:flex;flex-direction:column;gap:8px">
           ${
             d.mix.length
@@ -276,7 +276,7 @@ export async function render(view, { state, query }) {
                         <span><span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${meta.color};margin-right:6px"></span>${esc(meta.name)}</span>
                         <span class="muted">${num(m.n)} 宗 · ${num((m.n / total) * 100, 0)}%</span>
                       </div>
-                      <div style="height:5px;border-radius:3px;background:#eef2ee;overflow:hidden">
+                      <div style="height:5px;border-radius:3px;background:#eef2f8;overflow:hidden">
                         <i style="display:block;height:100%;width:${(m.n / total) * 100}%;background:${meta.color}"></i>
                       </div>
                     </div>`;
@@ -289,7 +289,7 @@ export async function render(view, { state, query }) {
 
       <div class="mp-section">
         <h4>盘活重点</h4>
-        <p class="small" style="line-height:1.75;color:#33473f">${esc(d.focus || '')}</p>
+        <p class="small" style="line-height:1.75;color:#37435c">${esc(d.focus || '')}</p>
         <div class="ktags" style="margin-top:8px">
           ${(d.tags || []).map((t) => `<span class="ktag">${esc(t)}</span>`).join('')}
         </div>
@@ -308,7 +308,7 @@ export async function render(view, { state, query }) {
       </div>
 
       <div class="mp-section">
-        <h4>适用政策</h4>
+        <h4>适用政策法规</h4>
         ${
           d.policies?.length
             ? `<div class="list-rows">${d.policies
@@ -324,7 +324,7 @@ export async function render(view, { state, query }) {
       </div>
 
       <div class="mp-section">
-        <h4>重点项目</h4>
+        <h4>重点交易项目</h4>
         ${
           d.topProjects?.length
             ? `<div class="list-rows">${d.topProjects
@@ -425,7 +425,7 @@ export async function render(view, { state, query }) {
     const url = chart.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' });
     const a = document.createElement('a');
     a.href = url;
-    a.download = `天府新区产业地图-${METRICS[st.metric].name}.png`;
+    a.download = `天府新区资源地图-${METRICS[st.metric].name}.png`;
     a.click();
   });
 

@@ -9,8 +9,8 @@ export async function render(view, { state, query }) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>需求大厅</h2>
-          <p>村集体、投资人、运营主体可在此发布需求；平台 1 个工作日内电话核验，并安排专员跟办看地、洽谈与签约。</p>
+          <h2>机会清单</h2>
+          <p>村集体、投资主体与运营方均可在此发布机会与需求。平台 1 个工作日内电话核验，并安排专员跟办看地、洽谈与签约。</p>
         </div>
         <button class="btn btn-primary" id="postDemand">我要发布需求</button>
       </div>
@@ -18,7 +18,7 @@ export async function render(view, { state, query }) {
       <div class="filterbar">
         <div class="filter-line">
           <div class="filter-search">
-            <input class="input" id="dSearch" placeholder="搜索需求标题或内容" value="${esc(st.q)}" />
+            <input class="input" id="dSearch" placeholder="搜索机会或需求标题与内容" value="${esc(st.q)}" />
           </div>
           <div class="chip-row" id="dType">
             <button class="chip sm active" data-type="">全部类型</button>
@@ -47,11 +47,11 @@ export async function render(view, { state, query }) {
     list.innerHTML = '<div class="skeleton loading-block"></div>';
     const data = await get('/demands', { q: st.q, type: st.type, industry: st.industry }, { fresh: true });
     if (!data.items.length) {
-      list.innerHTML = emptyBox('暂无匹配需求', '换个业态或类型看看，也可以直接发布您的需求。');
+      list.innerHTML = emptyBox('暂无匹配的机会或需求', '换个业态或类型看看，也可以直接发布您的需求。');
       return;
     }
     list.innerHTML = `
-      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条需求</div>
+      <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条机会与需求</div>
       <div class="cards" style="grid-template-columns:repeat(2,minmax(0,1fr))">
         ${data.items
           .map((d) => {
@@ -67,7 +67,7 @@ export async function render(view, { state, query }) {
                   <span class="small muted">${esc(date(d.created_at))}</span>
                 </div>
                 <h3 style="font-size:15.5px;line-height:1.5;margin:10px 0 8px">${esc(d.title)}</h3>
-                <p class="small" style="color:#4a5f56;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(d.detail)}</p>
+                <p class="small" style="color:#465268;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(d.detail)}</p>
                 <div class="row-meta" style="margin-top:10px">
                   <span>${esc(d.street || '全域')}</span>
                   ${d.area_need ? `<span>规模 ${esc(d.area_need)}</span>` : ''}
@@ -89,7 +89,7 @@ export async function render(view, { state, query }) {
     openDrawer({
       title: '发布需求',
       body: `
-        <div class="note" style="margin-bottom:14px">平台将核验联系方式后上架；涉及具体地块的需求，专员会协助匹配项目库中的可对接项目。</div>
+        <div class="note" style="margin-bottom:14px">平台核验联系方式后上架；涉及具体地块的需求，专员会协助匹配交易项目库中的可对接项目。</div>
         <div class="form-grid">
           <div class="field full"><label>需求标题 *</label><input class="input" id="fTitle" placeholder="如：寻求 500 亩连片农用地种植合作" maxlength="60" /></div>
           <div class="field"><label>需求类型</label>

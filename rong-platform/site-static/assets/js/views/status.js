@@ -10,8 +10,8 @@ export async function render(view) {
     <div class="wrap">
       <div class="section-head" style="padding-top:20px">
         <div>
-          <h2>数据源与同步状态</h2>
-          <p>专区数据全部来自成都农交所天府新区交易数据，由后台服务定时抓取、增量入库；本页面向运维与管理人员，公开透明展示数据截止与同步记录。</p>
+          <h2>数据服务与同步</h2>
+          <p>专区数据全部来自成都农交所天府新区交易数据，由后台服务定时抓取、增量入库。本页面向运维与管理人员，公开数据截止时间与同步记录。</p>
         </div>
         <span class="badge ${ok ? 'badge-dealt' : 'badge-danger'}">${ok ? '同步正常' : '同步异常'}</span>
       </div>
@@ -22,7 +22,7 @@ export async function render(view) {
             <div class="panel-head"><h3>数据源</h3><span class="hint">只读采集，不做任何改写</span></div>
             <div class="panel-body" style="padding:0">
               <table class="info-table">
-                <tr><th>门户入口</th><td><a href="${esc(s.source.portal)}" target="_blank" rel="noopener" style="color:#0d5c46">${esc(s.source.portal)}</a></td></tr>
+                <tr><th>门户入口</th><td><a href="${esc(s.source.portal)}" target="_blank" rel="noopener" style="color:#0b3382">${esc(s.source.portal)}</a></td></tr>
                 <tr><th>数据接口</th><td class="mono">${esc(s.source.api)}</td></tr>
                 <tr><th>区域范围</th><td>${esc(s.source.region)}　行政区划代码 <b>${esc(s.source.xzcode)}</b>　分公司 ID <b>${esc(s.source.companyId)}</b></td></tr>
                 <tr><th>挂牌数据截止</th><td><b>${esc((s.cutoffs.publish || '—').slice(0, 10))}</b>（源站最新一条挂牌发布时间）</td></tr>
@@ -92,7 +92,7 @@ export async function render(view) {
 
           <div class="panel" style="margin-top:16px">
             <div class="panel-head"><h3>数据处理说明</h3></div>
-            <div class="panel-body small" style="line-height:1.9;color:#4a5f56">
+            <div class="panel-body small" style="line-height:1.9;color:#465268">
               <p><b>面积：</b>源站面积字段未标注单位，按品种与名称识别亩 / ㎡ 并统一折算亩当量；单宗超过 10 万亩视为录入异常，不参与汇总。</p>
               <p><b>价格：</b>源站计价单位编码不统一，按编码、品种与名称语义推断“元/亩/年、元/年、一次性、作价入股总额”等口径，详情页展示原始口径。</p>
               <p><b>街道：</b>依据行政区划代码（第 4 段）识别，缺失时按项目名称与坐落匹配；无法识别的计入“未归属街道”，不参与地图展示。</p>
