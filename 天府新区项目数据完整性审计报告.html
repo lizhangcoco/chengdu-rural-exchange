@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天府新区项目数据完整性核验报告（只读审计）</title>
+<style>
+  :root{--bg:#f5f7fa;--card:#fff;--ink:#1c2430;--muted:#66707d;--line:#e3e8ef;--brand:#1f6feb;--red:#d64545;--amber:#b7791f;--green:#2f855a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 20px 64px}
+  header{border-bottom:3px solid var(--brand);padding-bottom:18px;margin-bottom:24px}
+  h1{font-size:24px;margin:0 0 8px}
+  .sub{color:var(--muted);font-size:13px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px}
+  .b-ro{background:#e8f0fe;color:#1a56db}
+  .b-no{background:#fdecec;color:var(--red)}
+  h2{font-size:18px;margin:36px 0 12px;padding-left:10px;border-left:4px solid var(--brand)}
+  h3{font-size:15px;margin:22px 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:12px 0}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:26px;font-weight:700;line-height:1.2}
+  .kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .kpi.red .n{color:var(--red)} .kpi.amber .n{color:var(--amber)} .kpi.green .n{color:var(--green)}
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:13px;margin:10px 0}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#f0f4f9;font-weight:600;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.lvl1 td{background:#fafcff;font-weight:600}
+  tr.total td{background:#eef4ff;font-weight:700}
+  .muted{color:var(--muted)}
+  .tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#eef2f7;color:#44505f;white-space:nowrap}
+  .diff{color:var(--red);font-weight:600}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  code{background:#f1f4f8;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;overflow:auto;font-size:12.5px;line-height:1.6}
+  a{color:var(--brand);text-decoration:none} a:hover{text-decoration:underline}
+  .warn{background:#fff8e6;border:1px solid #f3d48a;border-radius:8px;padding:14px 16px;margin:12px 0}
+  .answer{background:#fff;border:1px solid var(--line);border-left:6px solid var(--red);border-radius:8px;padding:18px 20px;font-size:15px;line-height:1.8}
+  ul,ol{margin:8px 0 8px 20px;padding:0}
+  li{margin:4px 0}
+  .ellip{max-width:430px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom}
+  footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  @media(max-width:860px){.kpis{grid-template-columns:repeat(2,1fr)}.ellip{max-width:220px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>天府新区项目数据完整性核验报告</h1>
+  <div class="sub">
+    <span class="badge b-ro">只读审计</span><span class="badge b-no">未修改平台 / 服务器 / 数据库</span>
+    <span class="badge">核验日期：2026-12-19</span>
+  </div>
+  <div class="sub" style="margin-top:8px">
+    核验对象：<a href="https://zc.cdaee.com/tianfuxinqu" target="_blank">https://zc.cdaee.com/tianfuxinqu</a>（成都农交所·天府新区频道）与
+    <a href="https://zc.cdaee.com:18080/tianfuxinqunccq" target="_blank">https://zc.cdaee.com:18080/tianfuxinqunccq</a>（四川省农村产权综合交易平台·天府新区分站）
+  </div>
+</header>
+
+<h2>一、直接结论</h2>
+<div class="answer">
+  <b>不是只有 216 个项目。</b>在源站（天府新区分站）按“项目编号 xmbh 去重”统计，可公开查询到
+  <b>244 个不同项目编号、822 条资产资源类公告</b>；再叠加省级平台上独有的 6 个项目，去重后约 <b>250 个</b>。
+  <br><br>
+  “216”只对应其中一种口径：<b>有挂牌（项目公告）/成交/鉴证公告的项目</b>，当前为 <b>217 个</b>（与 216 相差 1 个，为快照后新增）。
+  “190 宗成交”对应当前 <b>191 宗</b>（成交公示 ∪ 成交公告 ∪ 鉴证，相差 1 个）。
+  <br><br>
+  平台真正漏掉的是两类：<b>27 个仅有终止公告、从未进入挂牌/成交口径的项目</b>，以及 <b>6 个只在省级平台可见、分站索引已不可见的项目</b>，合计 <b>33 个</b>。
+  按 250 个全量口径计算，平台覆盖率约 <b>86.4%</b>。
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="n">22,534</div><div class="l">分站公开公告总数（4 大业务板块）</div></div>
+  <div class="kpi green"><div class="n">244</div><div class="l">资产资源项目去重数（822 条公告）</div></div>
+  <div class="kpi amber"><div class="n">217</div><div class="l">挂牌/成交/鉴证项目数（≈平台 216）</div></div>
+  <div class="kpi red"><div class="n">33</div><div class="l">平台未收录项目（27 + 6）</div></div>
+</div>
+
+<h2>二、站点与分站入口</h2>
+<div class="card">
+  <p>省平台首页（<a href="https://www.cdaee.com/nccq/" target="_blank">www.cdaee.com/nccq</a>）的分站 JSON 中，“天府新区”出现两次，指向两套不同系统：</p>
+  <table>
+    <thead><tr><th>分类号</th><th>名称</th><th>地址</th><th>系统性质</th><th>是否有项目编号</th></tr></thead>
+    <tbody>
+      <tr><td>015001001021</td><td>天府新区</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqu/" target="_blank">zc.cdaee.com:18080/tianfuxinqu/</a></td><td>Epoint CMS 门户（成都农交所频道）</td><td>否，仅文章/机会清单</td></tr>
+      <tr><td>024002001016</td><td>天府新区</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/" target="_blank">zc.cdaee.com:18080/tianfuxinqunccq/</a></td><td><b>省农村产权平台分站（数据源）</b></td><td><b>是（xmbh）</b></td></tr>
+    </tbody>
+  </table>
+  <p class="muted">另：<code>https://zc.cdaee.com/tianfuxinqu</code>（443 端口）会 301 到 <code>http://zc.cdaee.com:8197/...</code> 并返回 502，必须使用 <code>https://zc.cdaee.com:18080/tianfuxinqu/</code>（带结尾斜杠）访问，否则拿不到页面。</p>
+  <p>CMS 频道（tianfuxinqu）各栏目条数：优质项目 42、通知公告 16、制度办法 84、机构 7，内容为“机会清单/政策/新闻”，且夹带丹棱县、眉山等非天府新区内容，<b>不承载项目编号，不能作为项目数据源</b>。</p>
+</div>
+
+<h2>三、源站各分类统计表</h2>
+<p class="muted">数据源：分站检索接口（cnum=006），全量分页拉取，按 <code>webdate</code>（发布日期）统计；去重键为 <code>xmbh</code>。合计 22,534 条，与接口 totalcount 完全一致。</p>
+<table>
+  <thead>
+    <tr><th>分类号</th><th>分类</th><th class="num">公告条数</th><th class="num">去重项目数</th><th>日期范围</th><th>年份分布</th></tr>
+  </thead>
+  <tbody>
+    <tr class="lvl1"><td>018001</td><td>阳光招采（采购）</td><td class="num">19,896</td><td class="num">0</td><td>2023-06-05 ~ 2026-12-18</td><td>2023:1,889 / 2024:6,099 / 2025:6,875 / 2026:5,033</td></tr>
+    <tr><td>018001001001</td><td>　网络竞价</td><td class="num">1,001</td><td class="num">0</td><td>2023-06-05 ~ 2026-12-18</td><td>2023:437 / 2024:284 / 2025:220 / 2026:60</td></tr>
+    <tr><td>018001001002</td><td>　公开招标</td><td class="num">142</td><td class="num">0</td><td>2023-12-20 ~ 2026-09-17</td><td>2023:2 / 2024:102 / 2025:23 / 2026:15</td></tr>
+    <tr><td>018001001003</td><td>　竞争性磋商</td><td class="num">1,567</td><td class="num">0</td><td>2023-09-25 ~ 2026-12-18</td><td>2023:13 / 2024:305 / 2025:571 / 2026:678</td></tr>
+    <tr><td>018001001004</td><td>　竞争性谈判</td><td class="num">1</td><td class="num">0</td><td>2024-07-29</td><td>2024:1</td></tr>
+    <tr><td>018001001005</td><td>　绿色通道</td><td class="num">17,185</td><td class="num">0</td><td>2023-06-26 ~ 2026-12-02</td><td>2023:1,437 / 2024:5,407 / 2025:6,061 / 2026:4,280</td></tr>
+    <tr><td>018001001006</td><td>　其他方式</td><td class="num">0</td><td class="num">0</td><td>—</td><td>—</td></tr>
+
+    <tr class="lvl1"><td>018002</td><td>粮油肉类</td><td class="num">480</td><td class="num">1</td><td>2023-05-26 ~ 2025-11-27</td><td>2023:99 / 2024:198 / 2025:183</td></tr>
+    <tr><td>018002001001</td><td>　交易公告</td><td class="num">1</td><td class="num">1</td><td>2025-08-19</td><td>2025:1</td></tr>
+    <tr><td>018002002</td><td>　价格指数（日更）</td><td class="num">479</td><td class="num">0</td><td>2023-05-26 ~ 2025-11-27</td><td>2023:99 / 2024:198 / 2025:182</td></tr>
+
+    <tr class="lvl1"><td>018003</td><td><b>资产资源（核心项目库）</b></td><td class="num"><b>822</b></td><td class="num"><b>244</b></td><td>2024-04-17 ~ 2026-12-16</td><td>2024:227 / 2025:414 / 2026:181</td></tr>
+    <tr><td>018003001001</td><td>　项目公告（挂牌）</td><td class="num">218</td><td class="num">215</td><td>2024-04-17 ~ 2026-12-15</td><td>2024:59 / 2025:105 / 2026:54</td></tr>
+    <tr><td>018003001002</td><td>　成交公示</td><td class="num">184</td><td class="num">184</td><td>2024-04-26 ~ 2026-11-25</td><td>2024:52 / 2025:92 / 2026:40</td></tr>
+    <tr><td>018003001003</td><td>　成交公告</td><td class="num">182</td><td class="num">182</td><td>2024-04-30 ~ 2026-11-30</td><td>2024:52 / 2025:90 / 2026:40</td></tr>
+    <tr><td>018003001004</td><td>　鉴证公告</td><td class="num">181</td><td class="num">181</td><td>2024-04-30 ~ 2026-12-16</td><td>2024:47 / 2025:96 / 2026:38</td></tr>
+    <tr><td>018003001005</td><td>　暂停(中止)公告</td><td class="num">0</td><td class="num">0</td><td>—</td><td>分站索引为 0（省级平台有 4 条，均属眉山天府）</td></tr>
+    <tr><td>018003001006</td><td>　终止公告</td><td class="num">56</td><td class="num">54</td><td>2024-06-13 ~ 2026-11-25</td><td>2024:17 / 2025:31 / 2026:8</td></tr>
+    <tr><td>018003001007</td><td>　标的信息</td><td class="num">0</td><td class="num">0</td><td>—</td><td>被“不限”筛选默认排除，实测也为 0</td></tr>
+    <tr><td>018003001008</td><td>　预公告</td><td class="num">0</td><td class="num">0</td><td>—</td><td>—</td></tr>
+    <tr><td>018003001009</td><td>　变更公告</td><td class="num">1</td><td class="num">1</td><td>2026-08-20</td><td>2026:1</td></tr>
+    <tr><td>018003001010</td><td>　标的信息变更</td><td class="num">0</td><td class="num">0</td><td>—</td><td>被默认排除</td></tr>
+
+    <tr class="lvl1"><td>018004</td><td>小额绿色通道专区</td><td class="num">1,294</td><td class="num">0</td><td>2026-09-23 ~ 2026-12-18</td><td>2026:1,294</td></tr>
+    <tr><td>018004001</td><td>　成交公告</td><td class="num">1,276</td><td class="num">0</td><td>2026-09-23 ~ 2026-12-18</td><td>2026:1,276</td></tr>
+    <tr><td>018004002</td><td>　成交变更公告</td><td class="num">15</td><td class="num">0</td><td>2026-10-13 ~ 2026-12-18</td><td>2026:15</td></tr>
+    <tr><td>018004003</td><td>　终止公告</td><td class="num">3</td><td class="num">0</td><td>2026-12-02 ~ 2026-12-08</td><td>2026:3</td></tr>
+    <tr><td>018004004</td><td>　鉴证公告</td><td class="num">0</td><td class="num">0</td><td>—</td><td>—</td></tr>
+
+    <tr><td>019</td><td>行业资讯/政策转载</td><td class="num">15</td><td class="num">0</td><td>2024-09-25 ~ 2025-10-13</td><td>非项目</td></tr>
+    <tr><td>020</td><td>制度/操作手册</td><td class="num">25</td><td class="num">0</td><td>2023-05-23 ~ 2025-03-19</td><td>非项目</td></tr>
+    <tr><td>026</td><td>首页轮播</td><td class="num">1</td><td class="num">0</td><td>2025-11-30</td><td>非项目</td></tr>
+    <tr><td>007</td><td>综合通知</td><td class="num">1</td><td class="num">0</td><td>2023-12-14</td><td>非项目</td></tr>
+    <tr class="total"><td colspan="2">合计（cnum=006）</td><td class="num">22,534</td><td class="num">244</td><td>2023-05-23 ~ 2026-12-18</td><td>—</td></tr>
+  </tbody>
+</table>
+<p class="muted">说明：只有 018003（资产资源）带项目编号 xmbh；018001 采购公告、018002 粮油价格指数、018004 小额绿色通道成交公告的 xmbh 字段为空，属独立业务线。</p>
+
+<h2>四、资产资源（018003）去重口径</h2>
+<table>
+  <thead><tr><th>口径</th><th class="num">项目编号数</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>全部公告出现过的项目编号</td><td class="num"><b>244</b></td><td>含只有终止公告的项目</td></tr>
+    <tr><td>项目公告（挂牌）∪ 成交公示 ∪ 成交公告 ∪ 鉴证</td><td class="num"><b>217</b></td><td>≈ 平台“216 个项目”</td></tr>
+    <tr><td>成交公示 ∪ 成交公告 ∪ 鉴证</td><td class="num"><b>191</b></td><td>≈ 平台“190 宗成交”</td></tr>
+    <tr><td>成交公示 ∪ 成交公告</td><td class="num">185</td><td>不含鉴证</td></tr>
+    <tr><td>仅项目公告（挂牌）</td><td class="num">215</td><td>218 条公告，3 个项目各有“原公告 + 变更”</td></tr>
+    <tr><td>仅有终止公告的项目</td><td class="num"><b>27</b></td><td class="diff">平台未收录（2024:16 / 2025:11）</td></tr>
+  </tbody>
+</table>
+<p>项目按首次发布年份：2024 年 76 个、2025 年 117 个、2026 年 51 个。每个项目的公告数分布：4 条 170 个、3 条 10 个、2 条 24 个、1 条 34 个（其中 27 个仅终止、7 个仅挂牌）、5 条 6 个。</p>
+<p class="muted">项目编号有两种格式：<code>TFXQCQ_CQ_2024/2025_S_xxxx</code>（189 个，2024–2025，含 2024 年数据迁移批次）与 <code>510110xxxxxxxxxxxxx</code>（55 个，2025-10 之后新系统编号）。按编号前缀拆分统计可避免“只认一种格式”的漏采。</p>
+
+<h3>标的类型（林权 / 土地经营权 / 集体资产等）分布</h3>
+<table>
+  <thead><tr><th>标的类型编码</th><th>标的类型</th><th class="num">公告条数</th><th>归属板块</th></tr></thead>
+  <tbody>
+    <tr><td>zczy003001</td><td>农村土地经营权</td><td class="num">353</td><td>资源类</td></tr>
+    <tr><td>zczy002001</td><td>农村集体经营性财产（集体资产）</td><td class="num">347</td><td>资产类</td></tr>
+    <tr><td>zczy003005</td><td>农村集体经营性建设用地使用权</td><td class="num">18</td><td>资源类</td></tr>
+    <tr><td>zczy002008</td><td>自然资源集成交易</td><td class="num">16</td><td>资产类</td></tr>
+    <tr><td>zczy004003</td><td>其他涉农项目</td><td class="num">10</td><td>招商类</td></tr>
+    <tr><td>zczy004001</td><td>土地综合整治项目</td><td class="num">9</td><td>招商类</td></tr>
+    <tr><td>zczy003004</td><td><b>林权</b></td><td class="num"><b>6</b></td><td>资源类</td></tr>
+    <tr><td>zczy003003</td><td>农村养殖水面经营权</td><td class="num">4</td><td>资源类</td></tr>
+    <tr><td>zczy002002</td><td>闲置农村房屋</td><td class="num">4</td><td>资产类</td></tr>
+    <tr><td>zczy002004</td><td>农村集体财产股权</td><td class="num">4</td><td>资产类</td></tr>
+    <tr><td>zczy002009</td><td>砂石交易</td><td class="num">1</td><td>资产类</td></tr>
+    <tr><td>（空）</td><td>未标注标的类型</td><td class="num">50</td><td>—</td></tr>
+    <tr class="total"><td colspan="2">合计</td><td class="num">822</td><td>—</td></tr>
+  </tbody>
+</table>
+<p class="muted">林权仅 6 条，集中在 2 个项目：1316.59 亩公益林（S_0039）与 8848.47 亩商品林（S_0052），均为 2025 年挂牌并成交。另有同名的 8848.47 亩商品林项目（S_0041，含林木所有权）仅在省级平台可见、以终止收尾，分站无索引——林权类是最需要跨站补录的子类。</p>
+
+<h2>五、与平台 216 / 190 的对账</h2>
+<table>
+  <thead><tr><th>平台指标</th><th class="num">平台值</th><th>源站对应口径</th><th class="num">源站当前值</th><th>差异与判断</th></tr></thead>
+  <tbody>
+    <tr><td>项目数</td><td class="num">216</td><td>挂牌 ∪ 成交 ∪ 鉴证 去重</td><td class="num">217</td><td>差 1，属快照后新增（源站更新至 2026-12-18），<b>该口径基本准确</b></td></tr>
+    <tr><td>成交宗数</td><td class="num">190</td><td>成交公示 ∪ 成交公告 ∪ 鉴证 去重</td><td class="num">191</td><td>差 1，同上，<b>基本准确</b></td></tr>
+    <tr><td>项目总数</td><td class="num">216</td><td>全部公告出现过的项目编号</td><td class="num">244</td><td class="diff">少 28 个（27 个仅终止 + 1 个新增）</td></tr>
+    <tr><td>项目总数（跨站合并）</td><td class="num">216</td><td>分站 244 + 省级平台独有 6</td><td class="num"><b>250</b></td><td class="diff">覆盖率 86.4%，漏 33 个（27 + 6，另 1 个为快照新增）</td></tr>
+    <tr><td>公告条数</td><td class="num">—</td><td>018003 全量公告</td><td class="num">822</td><td>平台若只存项目不存公告，此项无对应</td></tr>
+  </tbody>
+</table>
+<p class="muted">注：平台数据库未开放读取（按只读要求也未尝试写入/后台登录），“216 / 190”的口径为按源站数据结构反推的最接近口径；上表已列出全部候选口径（215 / 217 / 185 / 191 / 244），无论采用哪一种，都不存在“恰好 216 个”的完整集合。</p>
+
+<h3>省级平台交叉核验（关键旁证）</h3>
+<div class="card">
+  <ul>
+    <li>省平台 <code>cnum=001</code> + <code>xiaquname=成都天府新区</code>：659 条公告、196 个项目编号，日期 2024-04-17 ~ <b>2025-12-24</b>（2026 年数据缺失，索引滞后于分站）。</li>
+    <li>与分站 244 个编号对比：<b>189 个重合，55 个仅分站有，7 个仅省平台有</b>（按标题去重后 <b>6 个为新增项目</b>，1 个为同一项目的重新挂牌）。这 6 个均为 2025 年上半年“终止/挂牌”项目，分站索引已查不到。</li>
+    <li>省平台 <code>xiaquname=天府新区</code> 还混入 <b>314 条 / 120 个项目编号的“眉山天府新区”（MSTF_ 前缀）</b>数据，若按“天府新区”标签直接汇总会把眉山片区算进成都片区，<b>不可直接使用该标签做口径</b>。</li>
+  </ul>
+</div>
+
+<h2>六、抽样 10 条（可直接打开核对）</h2>
+<table>
+  <thead><tr><th>项目编号</th><th>公告名称</th><th>类型</th><th>发布日期</th><th>URL</th></tr></thead>
+  <tbody>
+    <tr><td>510110006072026002</td><td><span class="ellip">天府新区新兴街道庙山社区三组178号1栋附13号房屋招租流转公告</span></td><td>项目公告</td><td>2026-12-15</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20261215/e45c2a95-dfba-4826-8d77-f87399ed2e09.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110004022026003</td><td><span class="ellip">四川天府新区兴隆街道瓦窑村一组（原1社）土地流转项目流转公告</span></td><td>项目公告</td><td>2026-12-14</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20261214/e916820a-a834-4557-858f-c53c6003d0c0.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110001072026007</td><td><span class="ellip">天府新区华阳街道正北上街70号、72号、74号、76号商铺成交公告</span></td><td>成交公告</td><td>2026-11-30</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001003/20261130/c4305588-2192-43a1-89e9-662183f124d4.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110002072026003</td><td><span class="ellip">万安街道和韵南路333号4层办公用房交易鉴证</span></td><td>鉴证公告</td><td>2026-12-16</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001004/20261216/5ecc349e-ae0d-41db-a7e5-c3e3b05bb279.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110006062026001</td><td><span class="ellip">成都天府新区新兴街道庙山社区农民集中建房整理项目（第二次）终止公告</span></td><td>终止公告</td><td>2026-11-25</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001006/20261125/cf5c89b6-9c4f-49b6-b428-3a6822c04a83.html" target="_blank">详情</a></td></tr>
+    <tr><td>TFXQCQ_CQ_2024_S_0080</td><td><span class="ellip">天府新区新兴街道孔雀1组、2组、5社渔场流转</span></td><td>项目公告</td><td>2024-12-31</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20241231/2cqjygg-6155.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110000992025002</td><td><span class="ellip">天府新区新兴街道梅家村10组盛华佳园小区二栋（原盛华村办公楼）招租成交公示</span></td><td>成交公示</td><td>2025-12-18</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001002/20251218/363535f0-7b55-437f-a871-13cfa2356d28.html" target="_blank">详情</a></td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0118</td><td><span class="ellip">天府新区华阳街道伏龙社区集体资产商业综合体（酒店）招租（三次挂网）鉴证公告</span></td><td>鉴证公告</td><td>2025-12-24</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001004/20251224/cqjzgg-3274.html" target="_blank">详情</a></td></tr>
+    <tr><td>510110001072026008</td><td><span class="ellip">天府新区华阳街道正北上街70号附2号1层、78号、80号商铺成交公示</span></td><td>成交公示</td><td>2026-11-25</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001002/20261125/f2226b0b-4fc5-42c7-ad03-bd7c975a4b4c.html" target="_blank">详情</a></td></tr>
+    <tr><td>TFXQCQ_CQ_2024_S_0072</td><td><span class="ellip">天府新区太平街道鹿林村办公室主楼招租</span></td><td>成交公示</td><td>2024-12-24</td><td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001002/20241224/cqcjgs-3129.html" target="_blank">详情</a></td></tr>
+  </tbody>
+</table>
+<p class="muted">10 条均已实测 HTTP 200 且页面标题一致；其中 2 条成交公示页正文未直接出现 xmbh 字段（页面用标的编号展示），以标题与发布日期核对。</p>
+
+<h2>七、接口、参数与证据 URL</h2>
+<pre>POST https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew
+Content-Type: application/json;charset=UTF-8
+Referer: https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/resource_assets.html
+
+{
+  "token": "", "pn": 0, "rn": 1000,
+  "sdt": "", "edt": "", "wd": "", "inc_wd": "", "exc_wd": "", "fields": "",
+  "cnum": "006",                                  // 006 = 天府新区农村产权
+  "sort": "{\"webdate\":\"0\",\"id\":\"1\"}",
+  "ssort": "", "cl": 200, "terminal": "",
+  "condition": [                                  // 按分类号过滤（前缀匹配）
+    {"fieldName":"categorynum","equal":"018003","notEqual":null,"equalList":null,
+     "notEqualList":null,"isLike":true,"likeType":2}
+  ],
+  "time": null, "highlights": "", "statistics": null, "unionCondition": null,
+  "accuracy": "", "noParticiple": "1", "searchRange": null, "noWd": true
+}
+
+// 按发布日过滤（不是 sdt/edt，sdt/edt 走的是入库日 infodate）：
+"time": [{"fieldName":"webdate","startTime":"2024-01-01 00:00:00","endTime":"2024-12-31 23:59:59"}]</pre>
+<div class="card">
+  <p><b>列表页（人工复核入口）</b></p>
+  <ul>
+    <li>资产资源：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/resource_assets.html" target="_blank">/jyxx/018003/resource_assets.html</a></li>
+    <li>阳光招采：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018001/018001001/recruitment_procurement.html" target="_blank">/jyxx/018001/018001001/recruitment_procurement.html</a></li>
+    <li>粮油肉类：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018002/grain_oil.html" target="_blank">/jyxx/018002/grain_oil.html</a></li>
+    <li>小额绿色通道：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018004/procurement_xels.html" target="_blank">/jyxx/018004/procurement_xels.html</a></li>
+  </ul>
+  <p><b>仅省级平台可见的 6 个项目（分站已无索引）</b></p>
+  <ul>
+    <li>TFXQCQ_CQ_2025_S_0038 天府新区兴隆街道瓦窑村废旧固定资产转让处置（2025-06-04，终止）</li>
+    <li>TFXQCQ_CQ_2025_S_0041 籍田/永兴/太平/大林等村 8848.47 亩商品林林地经营权（2025-05-23，终止）</li>
+    <li>TFXQCQ_CQ_2025_S_0046 新兴街道凉水村五组（原双石4社）土地流转（2025-05-23，终止）</li>
+    <li>TFXQCQ_CQ_2025_S_0047 兴隆街道刘家坝村废旧办公用品转让处置（2025-05-29，终止；分站有同标题的 S_0053 重新挂牌）</li>
+    <li>TFXQCQ_CQ_2025_S_0049 新兴街道凉水村五组 21.5 亩农用地流转（2025-05-26，终止）</li>
+    <li>TFXQCQ_CQ_2025_S_0058 / S_0062 新兴街道庙山社区3组178号1栋附9号房屋招租（2025-06，挂牌+成交公示+终止）</li>
+  </ul>
+</div>
+
+<h2>八、抓取限制与“隐藏陷阱”（复现时必须注意）</h2>
+<div class="warn">
+  <ol>
+    <li><b>分页上限 10,000 条（ES max_result_window）。</b>请求 <code>pn=100&amp;rn=100</code>（偏移 10,000）返回的 id 与 <code>pn=0</code> 完全相同，即超过 10,000 条后开始回卷重复；直接翻页会把 22,534 条拉成“只有 10,000 条唯一”。必须按分类号/年份切片（本报告用 categorynum + webdate 年度切片，每片均小于 10,000）。</li>
+    <li><b>日期筛选字段是入库日 infodate，不是发布日 webdate。</b>用 <code>sdt/edt</code> 查 2024 年返回 0 条，但 2024 年实际有 227 条资产资源公告（2025-10-14 才入库迁移）。按年份统计必须显式传 <code>time.fieldName=webdate</code>。</li>
+    <li><b>“不限”存在隐式排除。</b>018003 的“不限”会通过 <code>notEqualList</code> 排除 007 标的信息、010 标的信息变更；本次实测两类均为 0 条，不影响结果，但换站点需重新验证。</li>
+    <li><b>无年份切换控件。</b>页面只有起止日期筛选，默认全部年份；不存在“年份下拉”藏量。</li>
+    <li><b>“天府新区”标签混装两个片区。</b>省级平台 <code>xiaquname=天府新区</code> 同时包含成都直管区（510110/TFXQCQ）与眉山天府新区（MSTF，314 条/120 个项目）；<code>xiaquname=成都天府新区</code> 才是成都片区，但只更新到 2025-12-24。</li>
+    <li><b>域名/端口/结尾斜杠敏感。</b><code>zc.cdaee.com/tianfuxinqu</code> 会 301 到已下线的 8197 端口（502）；可用入口是 <code>https://zc.cdaee.com:18080/tianfuxinqu/</code> 与 <code>.../tianfuxinqunccq/</code>（必须带结尾斜杠）。</li>
+  </ol>
+</div>
+
+<h2>九、漏采结论与建议</h2>
+<div class="card">
+  <p><b>结论：平台的 216 并不是“天府新区的全部项目”，而是“挂牌/成交/鉴证项目”这一口径的快照。</b>该口径本身准确（现 217，差 1 为新增），但存在两类确定遗漏：</p>
+  <ol>
+    <li><b>27 个仅有终止公告的项目</b>（2024 年 16 个、2025 年 11 个）。这些项目在分站只发布过终止公告，从未进入“项目公告/成交公告”列表；若采集只订阅挂牌与成交栏目，就会整批漏掉。</li>
+    <li><b>6 个仅省级平台可见的项目</b>（2025 年上半年，均以终止收尾）。分站检索索引已不含这些记录，需回源省级平台（<code>xiaquname=成都天府新区</code>）补齐。</li>
+  </ol>
+  <p><b>建议（不在本次执行范围）：</b>①采集口径增加“终止/暂停/变更”公告并用 xmbh 反查补全项目；②双源合并（分站 + 省平台成都天府新区）并按 xmbh 去重；③xmbh 同时兼容 <code>TFXQCQ_*</code> 与 <code>510110*</code> 两种格式；④若要统计“成交”，先定义是否含鉴证（含鉴证 191，不含 185）。</p>
+  <p><b>年份边界：</b>分站与省平台的资产资源数据都从 <b>2024-04-17</b> 起（此前无公开索引，早期数据在 2025-10-14 批量迁移入库），2023 年及更早的天府新区资产项目无法在线核验；而 018001 阳光招采可追溯到 2023-06，说明系统更早即已运行，<b>2024-04 之前是否存在未上架的历史项目，需向交易中心调档确认</b>。</p>
+  <p class="muted">另需明确：018004 小额绿色通道 1,294 条成交类公告、018001 阳光招采 19,896 条采购公告若也被视为“项目”，应单列业务线，不宜与 244/250 的农村产权项目混算。</p>
+</div>
+
+<h2>十、随附数据文件</h2>
+<table>
+  <thead><tr><th>文件</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td><a href="./tfx_audit_data/tfx_source_stats.csv">tfx_source_stats.csv</a></td><td>45 行分类统计：分类号、公告条数、去重项目数、日期范围、年份分布</td></tr>
+    <tr><td><a href="./tfx_audit_data/tfx_018003_projects.csv">tfx_018003_projects.csv</a></td><td>244 个项目：编号、公告条数、公告类型、首末发布日期、标的类型、URL</td></tr>
+    <tr><td><a href="./tfx_audit_data/tfx_018003_notices.csv">tfx_018003_notices.csv</a></td><td>822 条资产资源公告明细（类型/编号/标题/日期/URL）</td></tr>
+    <tr><td><a href="./tfx_audit_data/tfx_platform_missing_candidates.csv">tfx_platform_missing_candidates.csv</a></td><td>33 个疑似漏采项目（27 个仅终止 + 7 条省平台独有记录）</td></tr>
+    <tr><td><a href="./tfx_audit_data/tfx_samples_10.csv">tfx_samples_10.csv</a></td><td>抽样 10 条原始记录</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  本报告为只读审计：仅使用 HTTP GET/POST 检索接口读取公开数据，未登录后台、未写入任何平台、服务器或数据库；所有统计均可按第七节参数复现。
+  数据截取时间 2026-12-19（源站最新公告 2026-12-18）。
+</footer>
+
+</div>
+</body>
+</html>
