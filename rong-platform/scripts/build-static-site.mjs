@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { makeBuildInfo, writeBuild } from './stamp-build.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -30,14 +31,19 @@ const copyDir = (from, to) => {
   }
 };
 
+/* 构建号：写入脚本 URL 的 ?v=，避免 CDN/浏览器继续使用上一版 JS（旧版存在首屏 /api 穿透竞态）
+ * 与环境角标使用同一构建号（本地时间 + 短 commit） */
+const BUILD_INFO = makeBuildInfo({ channel: 'static' });
+const BUILD = process.env.BUILD_ID || BUILD_INFO.build;
+
 copyDir(path.join(SRC, 'assets'), path.join(OUT, 'assets'));
 copyDir(path.join(SRC, 'vendor'), path.join(OUT, 'vendor'));
+/* 环境角标：静态包内重新生成一份（channel=static，构建号与 index.html 的 ?v= 一致） */
+writeBuild(path.join(OUT, 'assets', 'build.js'), { ...BUILD_INFO, build: BUILD });
 fs.mkdirSync(path.join(OUT, 'assets', 'data'), { recursive: true });
 fs.copyFileSync(SNAP, path.join(OUT, 'assets', 'data', 'snapshot.js'));
 
 /* ---------- 1. index.html：绝对路径改相对 + 注入静态 API 适配层 ---------- */
-/* 构建号：写入脚本 URL 的 ?v=，避免 CDN/浏览器继续使用上一版 JS（旧版存在首屏 /api 穿透竞态） */
-const BUILD = process.env.BUILD_ID || new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
 
 /* 头部引导：在 <head> 里同步接管 /api/* 请求，先排队、待适配层安装后按序放行。
  * 不依赖 module 求值顺序、也不依赖 static-api.js 是不是最新缓存，从根上消除首屏穿透 404。 */
