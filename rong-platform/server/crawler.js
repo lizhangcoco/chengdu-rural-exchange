@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import config from './config.js';
 import db, { recordSync, setMeta, getMeta } from './db.js';
-import { requestJson } from './http.js';
+import { requestJson, requestBuffer } from './http.js';
 import { STREET_BY_NAME, scaleBand } from './geo.js';
 import { normalizeProject, normalizeDeal, statusOf } from './normalize.js';
 
@@ -202,6 +202,71 @@ export function normalizeAnnouncement(rec) {
   };
 }
 
+/** 成交公告详情页：从表格行里读取受让方/转让方/价格/成交时间 */
+function parseDealHtml(html) {
+  const cell = (x) => String(x)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rows = [...String(html).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
+    .map((m) => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((x) => cell(x[1])));
+  const map = {};
+  for (const cells of rows) {
+    if (cells.length < 2 || !cells[0]) continue;
+    const key = cells[0].replace(/[：:]$/, '');
+    if (!map[key]) map[key] = cells[1];
+  }
+  const text = cell(html);
+  const fromText = (re) => {
+    const m = text.match(re);
+    return m ? m[1].trim() : '';
+  };
+  const winner = map['受让方'] || map['竞得人'] || map['成交方'] || map['受让方名称']
+    || fromText(/受让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·\-]{2,50}?)\s*(?=转出|成交|交易|项目|公示|备注|附件|咨询|电话|$)/);
+  const owner = map['转让方'] || map['流出方'] || map['委托方']
+    || fromText(/转让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·\-]{2,60}?)\s*(?=受让方|转出|成交|交易|项目|公示|备注|附件|$)/);
+  const num = (v) => {
+    const m = String(v || '').replace(/,/g, '').match(/([0-9]+(?:\.[0-9]+)?)/);
+    return m ? Number(m[1]) : null;
+  };
+  const dealAtRaw = map['成交时间'] || fromText(/成交时间\s*([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\s+[0-9:]{5,8})?)/);
+  const dealAt = dealAtRaw && /\d{4}-\d{2}-\d{2}/.test(dealAtRaw)
+    ? new Date(dealAtRaw.replace(' ', 'T') + '+08:00').toISOString()
+    : null;
+  return {
+    winner: winner || '',
+    owner: owner || '',
+    listPrice: num(map['项目底价'] || map['成交项目底价'] || map['挂牌价格']),
+    dealPrice: num(map['成交单价'] || map['成交价格']),
+    dealAt
+  };
+}
+
+/** 抓取成交公告详情页（跟随一次 301/302） */
+async function fetchDealDetail(url) {
+  try {
+    const get = (u) => requestBuffer(u, {
+      timeout: P2.timeoutMs,
+      maxBytes: 4_000_000,
+      headers: { 'User-Agent': 'Mozilla/5.0 RongPlatform' }
+    });
+    let { status, headers, body } = await get(url);
+    if (status >= 300 && status < 400 && headers?.location) {
+      const next = new URL(headers.location, url).href;
+      ({ status, body } = await get(next));
+    }
+    if (status >= 400) return null;
+    const html = body.toString('utf8');
+    if (!/受让方|竞得人|成交/.test(html)) return null;
+    return parseDealHtml(html);
+  } catch (err) {
+    console.warn(`[成交] 详情解析失败 ${url}: ${err.message}`);
+    return null;
+  }
+}
+
 /** 成交公告/公示 → 成交明细行 */
 export function normalizePortal2Deal(rec, projectId) {
   const base = normalizeAnnouncement(rec);
@@ -210,8 +275,8 @@ export function normalizePortal2Deal(rec, projectId) {
     const m = text.match(re);
     return m ? m[1].trim() : '';
   };
-  const winner = grab(/受让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,40}?)(?=转出|成交|交易|项目名称|项目编号|咨询|$)/);
-  const owner = grab(/转让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,50}?)(?=受让方|转出|成交|项目|交易|$)/)
+  const winner = grab(/受让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,40}?)\s*(?=转出|成交|交易|项目名称|项目编号|咨询|$)/);
+  const owner = grab(/转让方(?:名称)?[：:]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,50}?)\s*(?=受让方|转出|成交|项目|交易|$)/)
     || base.owner_name;
   const listPrice = Number(grab(/(?:成交)?项目底价\s*([0-9.]+)/)) || Number(rec.gpjg || 0) || null;
   const dealPrice = Number(grab(/成交单价\s*([0-9.]+)/))
@@ -499,10 +564,23 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
     const dealtProjects = new Set(
       db.prepare('SELECT project_id FROM deals WHERE project_id IS NOT NULL').all().map((r) => String(r.project_id))
     );
+    let detailFetched = 0;
     for (const rec of rawDeals) {
       const pid = projByXmbh.get(String(rec.xmbh || ''));
       if (!pid) { stats.skippedDeals += 1; continue; }
       const d = normalizePortal2Deal(rec, pid);
+      /* 检索快照可能截断正文：缺受让方时回源成交公告详情页补全（每次最多 12 条） */
+      if ((!d.winner || !d.owner_name) && rec.linkurl && detailFetched < 12) {
+        detailFetched += 1;
+        const info = await fetchDealDetail(`${P2.site}${rec.linkurl.startsWith('/') ? '' : '/'}${rec.linkurl}`);
+        if (info) {
+          d.winner = d.winner || info.winner;
+          d.owner_name = d.owner_name || info.owner;
+          if (!d.deal_at && info.dealAt) d.deal_at = info.dealAt;
+          if (!d.list_price && info.listPrice) d.list_price = info.listPrice;
+          if (!d.deal_price && info.dealPrice) d.deal_price = info.dealPrice;
+        }
+      }
       const hash = dealHash(d);
       const prev = existingDeals.get(d.id);
       const isNewDeal = !existingDeals.has(d.id);
