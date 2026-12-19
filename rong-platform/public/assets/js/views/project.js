@@ -237,7 +237,7 @@ export async function render(view, { params, state }) {
       }
     });
   });
-  return () => { document.title = '蓉交易 · 天府新区农村产权交易专区'; };
+  return () => { document.title = '蓉交易 · 天府新区招商综合服务平台'; };
 }
 
 function buildTimeline(p, deal) {

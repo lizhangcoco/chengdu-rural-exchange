@@ -190,7 +190,7 @@ function schedule() {
 loadSeed();
 
 server.listen(config.port, config.host, async () => {
-  console.log(`蓉交易 · 天府新区农村产权交易专区已启动：http://${config.host}:${config.port}`);
+  console.log(`蓉交易 · 天府新区招商综合服务平台已启动：http://${config.host}:${config.port}`);
   console.log(`数据源：${config.source.portal} → ${config.source.apiBase}`);
   schedule();
   const last = lastSync();

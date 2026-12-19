@@ -112,7 +112,7 @@ const configSrc = `/* 静态发布包配置（由 scripts/build-static-site.mjs 
 import { STREETS, INDUSTRIES, SCALE_BANDS, ZCGLTYPE_NAME } from './geo.js';
 
 export const config = {
-  brand: '蓉交易 · 天府新区农村产权交易专区',
+  brand: '蓉交易 · 天府新区招商综合服务平台',
   areaName: '四川天府新区',
   timezone: 'Asia/Shanghai',
   adminToken: '',
