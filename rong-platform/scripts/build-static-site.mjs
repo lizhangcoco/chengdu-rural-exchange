@@ -36,16 +36,56 @@ fs.mkdirSync(path.join(OUT, 'assets', 'data'), { recursive: true });
 fs.copyFileSync(SNAP, path.join(OUT, 'assets', 'data', 'snapshot.js'));
 
 /* ---------- 1. index.html：绝对路径改相对 + 注入静态 API 适配层 ---------- */
+/* 构建号：写入脚本 URL 的 ?v=，避免 CDN/浏览器继续使用上一版 JS（旧版存在首屏 /api 穿透竞态） */
+const BUILD = process.env.BUILD_ID || new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+
+/* 头部引导：在 <head> 里同步接管 /api/* 请求，先排队、待适配层安装后按序放行。
+ * 不依赖 module 求值顺序、也不依赖 static-api.js 是不是最新缓存，从根上消除首屏穿透 404。 */
+const apiBridge = `<script>
+/* 静态发布包引导：接住 /api/*，适配层安装后按序放行（不依赖模块加载顺序） */
+(function () {
+  var w = window;
+  var nativeFetch = w.fetch.bind(w);
+  var handler = null;
+  var queue = [];
+  function isApi(url) {
+    return url.origin === location.origin && (url.pathname === '/api' || url.pathname.indexOf('/api/') === 0);
+  }
+  function dispatch(input, init) {
+    var url;
+    try { url = new URL(typeof input === 'string' ? input : input.url, location.href); }
+    catch (e) { return nativeFetch(input, init); }
+    if (!isApi(url)) return nativeFetch(input, init);
+    if (handler) return handler(input, init || {});
+    return new Promise(function (resolve, reject) { queue.push([input, init || {}, resolve, reject]); });
+  }
+  Object.defineProperty(w, 'fetch', {
+    configurable: true,
+    get: function () { return dispatch; },
+    set: function (fn) {
+      handler = fn;
+      var pending = queue.splice(0);
+      pending.forEach(function (q) {
+        Promise.resolve(handler(q[0], q[1])).then(q[2], q[3]);
+      });
+    }
+  });
+})();
+</script>`;
+
 let html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
 html = html.replaceAll('"/assets/', '"./assets/').replaceAll('"/vendor/', '"./vendor/');
+html = html.replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n' + apiBridge);
 html = html.replace(
   '<script type="module" src="./assets/js/app.js"></script>',
-  '<script type="module">\n  /* 静态包：以静态 import 保证 /api 适配层先于应用启动 */\n  import \'./assets/js/static-api.js\';\n  import \'./assets/js/app.js\';\n</script>'
+  '<script type="module">\n  /* 静态包：以静态 import 保证 /api 适配层先于应用启动 */\n  import \'./assets/js/static-api.js?v=' + BUILD + '\';\n  import \'./assets/js/app.js?v=' + BUILD + '\';\n</script>'
 );
 html = html.replace(
   '<link rel="stylesheet" href="./assets/css/app.css" />',
-  '<link rel="stylesheet" href="./assets/css/app.css" />\n<!-- 静态发布包：/api/* 由 assets/js/static-api.js 在浏览器内应答，数据为打包时快照 -->'
+  '<link rel="stylesheet" href="./assets/css/app.css?v=' + BUILD + '" />\n<!-- 静态发布包：/api/* 由 assets/js/static-api.js 在浏览器内应答，数据为打包时快照 -->'
 );
+html = html.replace('<script src="./vendor/echarts.min.js"></script>', '<script src="./vendor/echarts.min.js?v=' + BUILD + '"></script>');
+html = html.replace('</head>', '<meta name="build" content="' + BUILD + '" />\n</head>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 
 /* ---------- 2. 前端小改：geo 相对路径、图片直连源站 ---------- */
@@ -190,7 +230,7 @@ const routes = [
   [/^\\/investors\\/?$/, (q) => Q.investorsList(q)],
   [/^\\/ledger\\/?$/, () => Q.ledger()],
   [/^\\/search\\/?$/, (q) => Q.searchAll(q)],
-  [/^\\/health\\/?$/, () => ({ ok: true, mode: 'static', projects: getState().projects.length, updatedAt: getState().meta.last_sync_at })]
+  [/^\\/health\\/?$/, () => ({ ok: true, mode: 'static', build: '${BUILD}', projects: getState().projects.length, updatedAt: getState().meta.last_sync_at })]
 ];
 
 function statusPayload() {
@@ -288,6 +328,7 @@ window.fetch = (input, init = {}) => {
 
 // 标记运行模式，便于排查
 document.documentElement.dataset.runtime = 'static';
+document.documentElement.dataset.build = '${BUILD}';
 ensure();
 `;
 fs.writeFileSync(path.join(OUT, 'assets', 'js', 'static-api.js'), apiSrc);

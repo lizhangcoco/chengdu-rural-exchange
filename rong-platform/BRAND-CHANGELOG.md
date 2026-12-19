@@ -190,8 +190,41 @@
 
 ## 七、构建与兼容性修复
 
-- [build-static-site.mjs](file:///workspace/chengdu-rural-exchange-5zzhemuq/rong-platform/scripts/build-static-site.mjs)：静态包原先用两个 `type="module"` 脚本加载，首屏 `/api/*` 存在竞态（适配层未就绪时请求穿透到服务器返回 404）。改为「静态 import 顺序 + fetch 拦截同步安装、依赖延迟加载」，首屏 0 报错。
-- 品牌元数据（`/api/health` 的 `brand` 字段、启动日志）：`蓉综合服务平台` → `蓉交易 · 天府新区农村产权交易专区`；接口结构未变。
+### 7.1 首屏 404（已定位根因并修复）
+
+**现象**：部署后首次打开首页，栏目区域显示"内容加载失败 / 请求失败（404）"，点一下导航又能出内容。
+
+**复现**（冷缓存 + 全新标签页，`Network.setCacheDisabled=true`，1440×900，记录 `/api/*` 请求与 console）：
+
+| 版本 | 首屏渲染 | `/api/*` 网络请求 | 控制台 |
+| --- | --- | --- | --- |
+| 修复前（顶层 await 版） | `kpi=0`，显示「内容加载失败 / 请求失败（404）」 | 4 条请求穿透：`/api/industries`、`/api/status`、`/api/overview`、`/api/map`，均 404 `text/html`，initiator=`script` | 4 条 404 + `Error: 请求失败（404） at get (api.js:25)` |
+| 当前包（根路径 `/`） | `kpi=6`、`h2=交易流程`、`heroMetric=4`，正文 2416 字 | **0 条** | 无 |
+| 当前包（子路径 `/rong-platform/site-static/`） | 同上 | **0 条** | 无 |
+| 当前包 + 旧（缓存）`static-api.js` | 同上，仍正常出内容 | **0 条** | 无 |
+| 当前包（3G 限速 220KB/s） | 无报错；首屏数据在快照（1.19MB）下载完成后出现 | **0 条** | 无 |
+
+**根因**：不是服务器回退，也不是部署路径（子路径同样 0 穿透），而是**拦截器与路由的初始化顺序**：
+
+1. 旧包里 `static-api.js` 用顶层 `await import('./store.js' / './query.js' / './config.js')`，`window.fetch` 的改写写在这三行之后；
+2. `app.js` 的 `boot()` 在模块顶层立刻请求 `/api/industries`、`/api/overview`、`/api/map`；
+3. 顶层 await 让 `static-api.js` 的求值变成异步，`app.js` 的首次请求在拦截器安装**之前**发出，直接打到静态服务器 → 静态托管对 `/api/*` 返回 404；
+4. `api.js` 失败不缓存，等拦截器就绪后用户点一次导航即可成功 —— 于是表现为"再点一下才出内容"。
+
+**修复（改根因，非重试兜底）**，分三层：
+
+1. **入口顺序**：`scripts/build-static-site.mjs` 生成的入口改为一个内联 module，用静态 import 顺序加载 `static-api.js` → `app.js`；
+2. **适配层去 await**：`static-api.js` 去掉顶层 await，依赖改为 `ensure()` 懒加载，`window.fetch` 拦截在模块顶部同步安装，`handleApi` 内部 `await ensure()` 后再取数据；
+3. **头部同步接管（兜底但不靠重试）**：静态包 `<head>` 注入一段同步执行的引导脚本，用 getter/setter 接管 `window.fetch`：`/api/*` 先入队，等适配层赋值安装后按原顺序一次性放行。这一步让首屏请求**完全不依赖模块求值顺序，也不依赖 `static-api.js` 是否命中旧缓存**——上表"当前包 + 旧缓存适配层"即为此场景实测。
+
+**顺带加固（避免"上传了新包但线上还是旧 JS"）**：
+
+- 构建号 `20261219031535` 写入四个入口的 `?v=` 与 `<meta name="build">`，`document.documentElement.dataset.build` 同步标记；静态 `/api/health` 返回 `build` 字段；
+- 复部署后可直接核对版本，无需清缓存：控制台执行 `document.documentElement.dataset.build`，或访问 `/api/health`。
+
+### 7.2 品牌元数据
+
+- `/api/health` 的 `brand` 字段与启动日志：`蓉综合服务平台` → `蓉交易 · 天府新区农村产权交易专区`；接口结构未变。
 
 ---
 
@@ -215,6 +248,7 @@
 - 路由 10 项：8 个一级页 + 详情页 + 未知路由兜底，逐页校验渲染标题与"控制台无报错"
 - 移动端 4 项：390×844 菜单可展开、无横向溢出、logo 可见、控制台无报错
 - 静态发布包 4 项：首屏与三类子页在 `runtime=static` 下正常渲染、无 404
+- 额外：静态包内 `POST /api/demands` 经头部引导仍正常返回 200，写入 localStorage，列表总数 +1
 
 ---
 
@@ -223,6 +257,8 @@
 | 交付物 | 路径 |
 | --- | --- |
 | 新版源码（全栈） | `public/` + `iga/` |
-| 静态发布包 | `site-static/`（`index.html` 在根目录） |
-| 上传用压缩包 | `site-static.zip`（0.92 MB，根目录含 `index.html`） |
+| 静态发布包 | `site-static/`（`index.html` 在根目录，构建号 `20261219031535`） |
+| 上传用压缩包 | `site-static.zip`（947 KB，根目录含 `index.html`） |
 | 本地预览 | 全栈 `http://127.0.0.1:3100/`；静态包 `http://127.0.0.1:3200/` |
+
+**确认线上跑的是哪一版**：旧包没有构建号——打开页面看源码里是否有 `<meta name="build" content="2026…">`，或在控制台看 `document.documentElement.dataset.build`（旧版为 `undefined`），也可访问 `/api/health` 看 `build` 字段。若线上仍是旧版，重新上传本次 `site-static.zip` 覆盖部署即可（入口已带 `?v=`，新 HTML 会自动拉新 JS，无需依赖清缓存）。

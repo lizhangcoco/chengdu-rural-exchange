@@ -2,6 +2,37 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<script>
+/* 静态发布包引导：接住 /api/*，适配层安装后按序放行（不依赖模块加载顺序） */
+(function () {
+  var w = window;
+  var nativeFetch = w.fetch.bind(w);
+  var handler = null;
+  var queue = [];
+  function isApi(url) {
+    return url.origin === location.origin && (url.pathname === '/api' || url.pathname.indexOf('/api/') === 0);
+  }
+  function dispatch(input, init) {
+    var url;
+    try { url = new URL(typeof input === 'string' ? input : input.url, location.href); }
+    catch (e) { return nativeFetch(input, init); }
+    if (!isApi(url)) return nativeFetch(input, init);
+    if (handler) return handler(input, init || {});
+    return new Promise(function (resolve, reject) { queue.push([input, init || {}, resolve, reject]); });
+  }
+  Object.defineProperty(w, 'fetch', {
+    configurable: true,
+    get: function () { return dispatch; },
+    set: function (fn) {
+      handler = fn;
+      var pending = queue.splice(0);
+      pending.forEach(function (q) {
+        Promise.resolve(handler(q[0], q[1])).then(q[2], q[3]);
+      });
+    }
+  });
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>蓉交易 · 天府新区农村产权交易专区｜成都农交所</title>
 <meta name="description" content="成都交易集团「蓉交易」品牌下的天府新区农村产权交易专区：交易项目、机会清单、资源地图、政策法规、办事指南、投资主体与盘活台账，应进必进、阳光交易。" />
@@ -17,8 +48,9 @@
 <meta property="og:image" content="./assets/img/og-cover.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="./assets/img/og-cover.png" />
-<link rel="stylesheet" href="./assets/css/app.css" />
+<link rel="stylesheet" href="./assets/css/app.css?v=20261219031535" />
 <!-- 静态发布包：/api/* 由 assets/js/static-api.js 在浏览器内应答，数据为打包时快照 -->
+<meta name="build" content="20261219031535" />
 </head>
 <body>
 <div class="topbar">
@@ -123,11 +155,11 @@
 <div id="drawerRoot" class="drawer-root" hidden></div>
 <div id="toastRoot" class="toast-root"></div>
 
-<script src="./vendor/echarts.min.js"></script>
+<script src="./vendor/echarts.min.js?v=20261219031535"></script>
 <script type="module">
   /* 静态包：以静态 import 保证 /api 适配层先于应用启动 */
-  import './assets/js/static-api.js';
-  import './assets/js/app.js';
+  import './assets/js/static-api.js?v=20261219031535';
+  import './assets/js/app.js?v=20261219031535';
 </script>
 </body>
 </html>
