@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, industryMeta, chartBase, axisStyle, sourceUrl } from '../ui.js';
+import { esc, num, money, industryMeta, chartBase, axisStyle, sourceUrl, dateTime } from '../ui.js';
 import { ensureChengdu, bubbleOption, METRICS } from '../mapcore.js';
 
 const HEX_ORDER = ['510190001', '510190002', '510190006', '510190003', '510190004', '510190005', '510190008', '510190007', '510190009'];
@@ -112,7 +112,7 @@ export async function render(view, { state, query }) {
       ${industries
         .map((i) => `<span class="lg-chip"><i style="background:${i.color}"></i>${esc(i.name)}</span>`)
         .join('')}
-      <span class="lg-note">点位示意 · 界线以主管部门公布为准</span>`;
+      <span class="lg-note">点位为街道驻地近似坐标 · 统计与项目列表来自项目库实时同步 · 界线以主管部门公布为准</span>`;
   };
 
   const headline = () => {
@@ -123,7 +123,7 @@ export async function render(view, { state, query }) {
     document.getElementById('mapSub').textContent = `${indName} · ${y} · 指标：${METRICS[st.metric].name}`;
     const total = mapData.streets.reduce((a, s) => a + (s[st.metric] || 0), 0);
     const p = mapData.streets.reduce((a, s) => a + s.projects, 0);
-    document.getElementById('mapMeta').innerHTML = `共 <b>${num(p)}</b> 宗项目 · ${esc(METRICS[st.metric].name)}合计 <b>${num(total, st.metric === 'premium' ? 1 : 0)}</b> ${esc(METRICS[st.metric].unit)}`;
+    document.getElementById('mapMeta').innerHTML = `共 <b>${num(p)}</b> 宗项目 · ${esc(METRICS[st.metric].name)}合计 <b>${num(total, st.metric === 'premium' ? 1 : 0)}</b> ${esc(METRICS[st.metric].unit)} · 数据更新 <b>${esc(dateTime(mapData.updatedAt) || '—')}</b>`;
   };
 
   const rank = () => {
@@ -157,6 +157,8 @@ export async function render(view, { state, query }) {
     } else if (st.view === 'hex') {
       if (chart) { chart.dispose(); chart = null; }
       const list = HEX_ORDER.map((c) => mapData.streets.find((s) => s.code === c)).filter(Boolean);
+      const unknown = mapData.streets.find((s) => s.code === 'unknown');
+      if (unknown) list.push(unknown);
       stageBody.innerHTML = `<div class="hex-wrap">
         ${list
           .map((s) => {
@@ -356,7 +358,9 @@ export async function render(view, { state, query }) {
       </div>
 
       <div class="mp-actions">
-        <a class="btn btn-primary btn-sm" href="#/projects?street=${esc(d.code)}">该街道项目</a>
+        ${d.code === 'unknown'
+          ? '<a class="btn btn-primary btn-sm" href="#/projects">查看全部项目</a>'
+          : `<a class="btn btn-primary btn-sm" href="#/projects?street=${esc(d.code)}">该街道项目</a>`}
         <a class="btn btn-ghost btn-sm" href="#/demands?post=1&street=${encodeURIComponent(d.name)}">发布对接需求</a>
       </div>
     `;

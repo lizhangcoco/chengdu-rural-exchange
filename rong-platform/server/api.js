@@ -188,6 +188,38 @@ function mapData(query) {
     const x = byCode.get(r.street_code);
     if (x) x.mix[r.industry] = r.n;
   }
+  /* 未归属街道的项目也纳入地图聚合，保证地图合计与项目库一致（不做丢弃） */
+  const unknownWhere = `${where ? `${where} AND` : ' WHERE'} p.street_code NOT LIKE '510190%'`;
+  const uP = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt,
+      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
+    FROM projects p${unknownWhere}`).get(...params);
+  if (uP && uP.n) {
+    const uD = db.prepare(`SELECT COUNT(*) n, SUM(deal_amount) amount, AVG(CASE WHEN premium > 0 THEN premium END) premium
+      FROM deals d WHERE ${dealWhere.length ? `${dealWhere.join(' AND ')} AND` : ''} d.street_code NOT LIKE '510190%'`)
+      .get(...dealParams);
+    const uMix = db.prepare(`SELECT industry, COUNT(*) n FROM projects p${unknownWhere} GROUP BY industry`).all(...params);
+    const mix = {};
+    for (const r of uMix) mix[r.industry] = r.n;
+    byCode.set('unknown', {
+      code: 'unknown',
+      name: '未归属街道',
+      lng: 104.21,
+      lat: 30.30,
+      zone: '源站地址待核',
+      industries: [],
+      tags: ['地址待核'],
+      projects: uP.n,
+      area: round(uP.area, 1),
+      amount: round(uP.amount, 0),
+      dealt: uP.dealt || 0,
+      open: uP.open || 0,
+      deals: (uD && uD.n) || 0,
+      dealAmount: round(uD?.amount, 0),
+      premium: round(uD?.premium, 2),
+      mix,
+      synthetic: true
+    });
+  }
   const list = [...byCode.values()];
   return {
     updatedAt: getMeta('last_sync_at'),
@@ -202,20 +234,23 @@ function mapData(query) {
 }
 
 function streetDetail(code) {
-  const meta = db.prepare('SELECT * FROM streets WHERE code = ?').get(code);
-  const s = STREETS.find((x) => x.code === code);
-  if (!meta && !s) return null;
+  const isUnknown = code === 'unknown';
+  const meta = isUnknown ? null : db.prepare('SELECT * FROM streets WHERE code = ?').get(code);
+  const s = isUnknown ? null : STREETS.find((x) => x.code === code);
+  if (!isUnknown && !meta && !s) return null;
+  const cond = isUnknown ? "street_code NOT LIKE '510190%'" : 'street_code = ?';
+  const args = isUnknown ? [] : [code];
   const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt,
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
-      FROM projects WHERE street_code = ?`).get(code);
+      FROM projects WHERE ${cond}`).get(...args);
   const d = db.prepare(`SELECT COUNT(*) n, SUM(deal_amount) amount, AVG(CASE WHEN premium > 0 THEN premium END) premium,
       MAX(premium) max_premium, SUM(CASE WHEN deal_amount > list_amount THEN deal_amount - list_amount ELSE 0 END) gain
-      FROM deals WHERE street_code = ?`).get(code);
-  const mix = db.prepare('SELECT industry, COUNT(*) n, SUM(area_mu) area FROM projects WHERE street_code = ? GROUP BY industry ORDER BY n DESC').all(code);
+      FROM deals WHERE ${cond}`).get(...args);
+  const mix = db.prepare(`SELECT industry, COUNT(*) n, SUM(area_mu) area FROM projects WHERE ${cond} GROUP BY industry ORDER BY n DESC`).all(...args);
   const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status, has_deal, publish_at, image_count, source_url
-      FROM projects WHERE street_code = ? ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(code);
+      FROM projects WHERE ${cond} ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(...args);
   const deals = db.prepare(`SELECT id, project_id, xmname, deal_amount, deal_price, price_unit, premium, winner, deal_at
-      FROM deals WHERE street_code = ? ORDER BY deal_at DESC LIMIT 5`).all(code);
+      FROM deals WHERE ${cond} ORDER BY deal_at DESC LIMIT 5`).all(...args);
   const policyRows = db.prepare('SELECT id, title, level, category, summary, streets FROM policies').all()
     .filter((pol) => {
       const streets = parseList(pol.streets);
@@ -225,12 +260,16 @@ function streetDetail(code) {
     .map(({ streets, ...rest }) => rest);
   return {
     code,
-    name: meta?.name || s.name,
-    zone: meta?.zone || s.zone,
-    intro: meta?.intro || s.intro,
-    focus: meta?.focus || s.focus,
-    tags: parseList(meta?.tags),
-    industries: parseList(meta?.industries),
+    name: isUnknown ? '未归属街道' : (meta?.name || s.name),
+    zone: isUnknown ? '源站地址待核' : (meta?.zone || s.zone),
+    intro: isUnknown
+      ? '这些项目在源站未标注可识别的街道或坐落地址，暂未归属到 9 个街道，明细与公告原文可在项目库中查看。'
+      : (meta?.intro || s.intro),
+    focus: isUnknown
+      ? '待补充源站地址后重新归属；如您掌握项目位置信息，可通过“发布对接需求”反馈，平台核验后修正。'
+      : (meta?.focus || s.focus),
+    tags: isUnknown ? ['源站未标注街道', '地址待核'] : parseList(meta?.tags),
+    industries: isUnknown ? [] : parseList(meta?.industries),
     contact: meta?.contact || '成都农村产权交易所天府新区分公司',
     phone: meta?.phone || '028-64572723',
     stats: {
