@@ -171,7 +171,9 @@ function schedulePoll(delayMs) {
   if (pollTimer) clearTimeout(pollTimer);
   const base = delayMs ?? config.portal2.pollSeconds * 1000;
   const jitter = Math.floor(Math.random() * config.portal2.pollJitterSeconds * 1000);
-  pollTimer = setTimeout(pollOnce, Math.max(20_000, base + jitter));
+  const wait = Math.max(20_000, base + jitter);
+  console.log(`[轮询] 下次同步约 ${new Date(Date.now() + wait).toLocaleString('zh-CN', { timeZone: config.timezone })}（间隔 ${Math.round(wait / 1000)}s）`);
+  pollTimer = setTimeout(pollOnce, wait);
 }
 
 async function pollOnce() {
