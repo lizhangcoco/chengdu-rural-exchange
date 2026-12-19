@@ -28,8 +28,13 @@ const LEGACY_HEADERS = {
 
 /* ---------------- 新平台检索接口 ---------------- */
 
-/** 按分类号分页拉取（新平台全文检索接口） */
-export async function fetchPortal2Category(category) {
+/* 源站短时间连续请求会返回 500，分类之间与翻页之间留出间隔 */
+const REQUEST_GAP_MS = 1800;
+/* 单分类超过该条数才按年份切片，避免触发 1 万条分页上限 */
+const SLICE_LIMIT = 9000;
+
+/** 按分类号分页拉取（可带 webdate 起止，日期筛选用 sdt/edt） */
+export async function fetchCategoryRange(category, { sdt = '', edt = '' } = {}) {
   const condition = [{
     fieldName: 'categorynum', equal: category, notEqual: null,
     equalList: null, notEqualList: null, isLike: true, likeType: 2
@@ -45,7 +50,7 @@ export async function fetchPortal2Category(category) {
         Referer: `${P2.site}${P2.base}/jyxx/018003/resource_assets.html`
       },
       body: JSON.stringify({
-        token: '', pn: offset, rn: P2.pageSize, sdt: '', edt: '', wd: '', inc_wd: '', exc_wd: '',
+        token: '', pn: offset, rn: P2.pageSize, sdt, edt, wd: '', inc_wd: '', exc_wd: '',
         fields: '', cnum: P2.cnum, sort: '{"webdate":"0","id":"0"}', ssort: '', cl: 5000,
         terminal: '', condition, time: null, highlights: '', statistics: null,
         unionCondition: null, accuracy: '', noParticiple: '1', searchRange: null, noWd: true
@@ -58,32 +63,95 @@ export async function fetchPortal2Category(category) {
     all.push(...rows);
     if (rows.length < P2.pageSize) break;
     offset += P2.pageSize;
+    await sleep(REQUEST_GAP_MS);
   }
-  return all;
+  return { rows: all, total };
 }
 
-const dedupeByXmbh = (rows) => {
-  const seen = new Set();
-  return rows.filter((r) => {
-    const key = String(r.xmbh || r.id || '');
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
+/**
+ * 拉取单个分类的全部公告。
+ * 常规量级（百条）直接翻页；若单分类超过 9000 条，按年份切片（sdt/edt 作用于 webdate），
+ * 规避源站 1 万条分页上限。
+ */
+export async function fetchCategoryAll(category, onLog = () => {}) {
+  const first = await fetchCategoryRange(category);
+  if (first.total <= SLICE_LIMIT) return first.rows;
+  onLog(`单分类 ${first.total} 条超过切片阈值，按年份切片拉取`);
+  const rows = [...first.rows];
+  const seen = new Set(rows.map((r) => `${r.id || ''}`));
+  const thisYear = new Date().getFullYear();
+  for (let y = 2015; y <= thisYear; y++) {
+    await sleep(REQUEST_GAP_MS);
+    const part = await fetchCategoryRange(category, { sdt: `${y}-01-01`, edt: `${y}-12-31` });
+    for (const r of part.rows) {
+      const key = `${r.id || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(r);
+    }
+  }
+  return rows;
+}
+
+/**
+ * 省级平台（cnum=001）天府新区资产资源公告：同一批公告的省级镜像，
+ * 用来兜住“只在省级平台发布、天府新区子站没有”的项目。按 xiaqucode=510110 过滤。
+ */
+export async function fetchProvincialAnnouncements() {
+  const conditions = [
+    {
+      fieldName: 'xiaqucode', equal: '510110', notEqual: null,
+      equalList: null, notEqualList: null, isLike: true, likeType: 2
+    },
+    {
+      fieldName: 'categorynum', equal: '018003', notEqual: null,
+      equalList: null, notEqualList: null, isLike: true, likeType: 2
+    }
+  ];
+  const all = [];
+  let offset = 0;
+  let total = Infinity;
+  for (let page = 0; page < P2.maxPages && all.length < total; page++) {
+    const json = await requestJson(P2.search, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json;charset=UTF-8',
+        Referer: `${P2.site}${P2.base}/jyxx/018003/resource_assets.html`
+      },
+      body: JSON.stringify({
+        token: '', pn: offset, rn: P2.pageSize, sdt: '', edt: '', wd: '', inc_wd: '', exc_wd: '',
+        fields: '', cnum: '001', sort: '{"webdate":"0","id":"0"}', ssort: '', cl: 5000,
+        terminal: '', condition: conditions, time: null, highlights: '', statistics: null,
+        unionCondition: null, accuracy: '', noParticiple: '1', searchRange: null, noWd: true
+      }),
+      timeout: P2.timeoutMs
+    });
+    const res = json?.result || {};
+    const rows = Array.isArray(res.records) ? res.records : [];
+    total = Number(res.totalcount || 0) || rows.length;
+    all.push(...rows);
+    if (rows.length < P2.pageSize) break;
+    offset += P2.pageSize;
+    await sleep(REQUEST_GAP_MS);
+  }
+  return all.map((r) => {
+    const code = String(r.categorynum || '').slice(-3);
+    const meta = P2.categories.find((c) => c.code === code);
+    return { ...r, __category: meta ? meta.code : code, __categoryName: meta ? meta.name : '其他公告' };
   });
-};
-
-/** 挂牌公告（项目主表） */
-export async function fetchPortal2Projects() {
-  return dedupeByXmbh(await fetchPortal2Category(P2.category));
 }
 
-/** 成交公告 + 成交公示：同一项目编号优先取“成交公告”（字段更全） */
-export async function fetchPortal2Deals() {
-  const [notices, notices2] = await Promise.all([
-    fetchPortal2Category(P2.dealCategory),
-    fetchPortal2Category(P2.dealNoticeCategory)
-  ]);
-  return dedupeByXmbh([...notices, ...notices2]);
+/** 资产资源类全部公告（001 挂牌 / 002 成交公示 / 003 成交公告 / 004 鉴证 / 005 中止 / 006 终止 / 007-010 其他） */
+export async function fetchAllAnnouncements(onLog = () => {}) {
+  const out = [];
+  for (const c of P2.categories) {
+    onLog(`拉取${c.name}（${c.code}）…`);
+    const rows = await withRetry(c.name, () => fetchCategoryAll(c.num, onLog), onLog);
+    for (const r of rows) out.push({ ...r, __category: c.code, __categoryName: c.name });
+    onLog(`${c.name} ${rows.length} 条`);
+    await sleep(REQUEST_GAP_MS);
+  }
+  return out;
 }
 
 /* ---------------- 归一化 ---------------- */
@@ -125,13 +193,19 @@ export function repairStreetCodes() {
   return fixed;
 }
 
+/** 公告标题 → 项目名称：去掉“（第二次）”“成交公告/挂牌公告/终止公告/交易鉴证”等后缀 */
+export function cleanProjectName(title) {
+  return textOf(title)
+    .replace(/[（(]第[一二三四五六七八九十]+次[）)]/g, '')
+    .replace(/(成交|挂牌|终止|中止|变更|结果|交易|流拍)?\s*(公告|公示|鉴证|结果公告|结果公示)\s*$/g, '')
+    .replace(/(流转|招租|出租)$/g, '')
+    .trim();
+}
+
 /** 公告行 → 项目行 */
 export function normalizeAnnouncement(rec) {
   const title = textOf(rec.title || rec.customtitle);
-  const xmname = title
-    .replace(/[（(]第[一二三四五六七八九十]+次[）)]/g, '')
-    .replace(/(流转|招租|交易|出租)?公告(变更)?$/, '')
-    .trim();
+  const xmname = cleanProjectName(title);
   const addr = String(rec.xmdz || '');
   const street = resolveStreet(addr, xmname) || { code: 'unknown', name: '未归属街道', zone: '' };
   const vm = `${xmname}${addr}`.match(/([\u4e00-\u9fa5]{2,8}?(?:村|社区))/);
@@ -339,11 +413,88 @@ export function normalizePortal2Deal(rec, projectId) {
   };
 }
 
+/* ---------------- 全量口径：区域过滤、公告明细、项目主记录 ---------------- */
+
+/** 只保留成都天府新区（510110）：排除眉山（5114/MSTF_*）与其它区县测试数据 */
+export function isChengduTianfu(rec) {
+  const xmbh = String(rec.xmbh || '').trim();
+  if (!xmbh || /^MSTF_/i.test(xmbh)) return false;
+  const code = String(rec.xiaqucode || '').trim();
+  if (code.startsWith('5114')) return false;
+  if (code === '510110') return true;
+  const addr = String(rec.xmdz || '');
+  if (/眉山|彭山|仁寿|洪雅|丹棱|青神/.test(addr)) return false;
+  return !code && /天府新区/.test(addr);
+}
+
+/** 公告唯一键：项目编号 + 分类 + 发布时间 + 链接（同一公告重复同步保持幂等） */
+const announcementKey = (rec) => crypto.createHash('sha1')
+  .update([rec.xmbh, rec.categorynum, rec.webdate, rec.linkurl || rec.title].join('|'))
+  .digest('hex').slice(0, 18);
+
+const latestOf = (list) => [...list].sort((a, b) => String(a.webdate || '').localeCompare(String(b.webdate || ''))).pop();
+
+/**
+ * 同一项目编号的全部公告 → 项目主记录。
+ * 主记录优先取挂牌公告（001），无挂牌时取成交公告/公示，再退到鉴证、终止。
+ * 状态优先级：终止 > 中止 > 成交 > 鉴证 > 报名中/挂牌中/已结束。
+ */
+export function buildProjectFromAnnouncements(anns) {
+  const sorted = [...anns].sort((a, b) => String(a.webdate || '').localeCompare(String(b.webdate || '')));
+  const byCat = (c) => sorted.filter((a) => a.__category === c);
+  const listing = byCat('001');
+  const deals = [...byCat('003'), ...byCat('002')];
+  const cert = byCat('004');
+  const terminated = byCat('006');
+  const suspended = byCat('005');
+  const base = latestOf(listing) || deals[0] || cert[0] || terminated[0] || sorted[0];
+  const row = normalizeAnnouncement(base);
+  const state = String(base.projectstate || '');
+  let status = '挂牌中';
+  if (terminated.length) status = '已终止';
+  else if (suspended.length) status = '已中止';
+  else if (deals.length || state === 'ycj') status = '已成交';
+  else if (cert.length) status = '已鉴证';
+  else {
+    const now = Date.now();
+    const applyEnd = Date.parse(base.bmenddate);
+    const bidEnd = Date.parse(base.bidendtime);
+    if (Number.isFinite(applyEnd) && now <= applyEnd) status = '报名中';
+    else if (Number.isFinite(bidEnd) && now > bidEnd) status = '已结束';
+  }
+  return {
+    ...row,
+    zcfxxid: `tfxq-${base.xmbh}`,
+    xmbh: String(base.xmbh || ''),
+    status,
+    /* 项目发布时间：有挂牌取最近一次挂牌，无挂牌取最早公告（均为源站 webdate） */
+    publish_at: listing.length ? toIso(latestOf(listing).webdate) : toIso(sorted[0].webdate),
+    has_listing: listing.length ? 1 : 0,
+    has_cert: cert.length ? 1 : 0,
+    has_terminated: terminated.length ? 1 : 0,
+    has_suspended: suspended.length ? 1 : 0,
+    announcement_count: sorted.length,
+    last_announce_at: toIso(sorted[sorted.length - 1].webdate)
+  };
+}
+
+function projectArgs(p, startedAt, hash) {
+  return [
+    p.zcfxxid, p.xmbh, p.xmname, p.street_code, p.street, p.zone, p.village, p.zcgltype, p.zctype,
+    p.industry, p.scale_band, p.area, p.area_unit, p.area_mu, p.term_years, p.price, p.price_unit,
+    p.annual_amount, p.amount, p.owner_name, p.owner_type, p.address, p.status, p.publish_at,
+    p.apply_start, p.apply_end, p.bid_start, p.bid_end, p.images, p.image_count, p.is_key,
+    p.source_url, p.summary, p.has_listing, p.has_cert, p.has_terminated, p.has_suspended,
+    p.announcement_count, p.last_announce_at, hash, startedAt, p.updated_at
+  ];
+}
+
 /* ---------------- 入库 ---------------- */
 
 const projectHash = (r) => crypto.createHash('sha1').update(JSON.stringify([
   r.xmname, r.street, r.status, r.price, r.price_unit, r.area, r.area_mu, r.term_years,
-  r.publish_at, r.apply_start, r.apply_end, r.bid_start, r.bid_end, r.images, r.source_url, r.summary
+  r.publish_at, r.apply_start, r.apply_end, r.bid_start, r.bid_end, r.images, r.source_url, r.summary,
+  r.has_listing, r.has_cert, r.has_terminated, r.has_suspended, r.announcement_count, r.last_announce_at
 ])).digest('hex');
 
 const dealHash = (d) => crypto.createHash('sha1').update(JSON.stringify([
@@ -354,8 +505,9 @@ const upsertProject = db.prepare(`
 INSERT INTO projects (zcfxxid, xmbh, xmname, street_code, street, zone, village, zcgltype, zctype, industry,
   scale_band, area, area_unit, area_mu, term_years, price, price_unit, annual_amount, amount, owner_name, owner_type,
   address, status, publish_at, apply_start, apply_end, bid_start, bid_end, images, image_count, is_key, source_url,
-  summary, sync_hash, created_at, updated_at)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  summary, has_listing, has_cert, has_terminated, has_suspended, announcement_count, last_announce_at,
+  sync_hash, created_at, updated_at)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(zcfxxid) DO UPDATE SET
   xmbh=excluded.xmbh, xmname=excluded.xmname, street_code=excluded.street_code, street=excluded.street,
   zone=excluded.zone, village=excluded.village, zcgltype=excluded.zcgltype, zctype=excluded.zctype,
@@ -367,7 +519,18 @@ ON CONFLICT(zcfxxid) DO UPDATE SET
   images=excluded.images, image_count=excluded.image_count, is_key=excluded.is_key,
   source_url=COALESCE(excluded.source_url, projects.source_url),
   summary=COALESCE(NULLIF(excluded.summary, ''), projects.summary),
+  has_listing=excluded.has_listing, has_cert=excluded.has_cert, has_terminated=excluded.has_terminated,
+  has_suspended=excluded.has_suspended, announcement_count=excluded.announcement_count,
+  last_announce_at=excluded.last_announce_at,
   sync_hash=excluded.sync_hash, updated_at=excluded.updated_at
+`);
+
+const upsertAnnouncement = db.prepare(`
+INSERT INTO announcements (id, project_id, xmbh, category, category_name, title, publish_at, source_url, created_at, updated_at)
+VALUES (?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET
+  project_id=excluded.project_id, title=excluded.title, publish_at=excluded.publish_at,
+  source_url=excluded.source_url, updated_at=excluded.updated_at
 `);
 
 const upsertDeal = db.prepare(`
@@ -492,7 +655,8 @@ export async function mergeLegacyHistory({ onLog = () => {} } = {}) {
       row.zctype, row.industry, row.scale_band, row.area, row.area_unit, row.area_mu, row.term_years,
       row.price, row.price_unit, row.annual_amount, row.amount, row.owner_name, row.owner_type, row.address,
       statusOf(raw, dealProjectIds.has(String(row.zcfxxid))), row.publish_at, row.apply_start, row.apply_end,
-      row.bid_start, row.bid_end, row.images, row.image_count, row.is_key, null, '', hash, startedAt, row.updated_at
+      row.bid_start, row.bid_end, row.images, row.image_count, row.is_key, null, '', 0, 0, 0, 0, 0, null,
+      hash, startedAt, row.updated_at
     );
   }
 
@@ -517,24 +681,22 @@ async function withRetry(label, fn, onLog) {
 }
 
 /**
- * 近实时同步
- * - 首次运行先把旧系统历史项目/成交合并入库（仅一次），之后不再请求旧系统
- * - 日常仅从新平台增量更新项目、状态、价格、报名/竞价时间与 source_url
- * - 历史行保留：新平台已下架的老项目不会被删除
+ * 全量同步（成都天府新区口径）
+ * - 资产资源类公告全量采集：挂牌 001、成交公示 002、成交公告 003、鉴证 004、中止 005、终止 006、变更 009 等
+ * - 省级平台（cnum=001）独有项目按项目编号并入，不重复计数
+ * - 只保留成都天府新区（510110），排除眉山（5114 / MSTF_*）
+ * - 同一项目编号合并为 1 条项目主记录，公告明细逐条写入 announcements
  */
 export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = false } = {}) {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
   const stats = {
     status: 'ok', message: '', projects: 0, newProjects: 0, updated: 0, removed: 0,
-    deals: 0, newDeals: 0, removedDeals: 0, skippedDeals: 0, changed: 0
+    deals: 0, newDeals: 0, removedDeals: 0, skippedDeals: 0, changed: 0,
+    announcements: 0, provincialExtra: 0
   };
 
   try {
-    onLog('拉取新平台挂牌公告…');
-    const rawProjects = await withRetry('挂牌公告', () => fetchPortal2Projects(), onLog);
-    const rows = rawProjects.map(normalizeAnnouncement);
-
     if (getMeta('data_source') !== MERGED_FLAG) {
       const legacy = await withRetry('旧系统历史合并', () => mergeLegacyHistory({ onLog }), onLog);
       setMeta('data_source', MERGED_FLAG);
@@ -542,6 +704,35 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
       onLog(`旧系统历史合并完成：项目 ${legacy.projects} 条、成交 ${legacy.deals} 条（此后不再轮询旧系统）`);
     }
 
+    /* 1. 天府新区子站全部分类公告 */
+    onLog(`采集入口：${P2.entry || P2.portal}`);
+    const rawAll = await fetchAllAnnouncements(onLog);
+    const mine = rawAll.filter(isChengduTianfu);
+    onLog(`公告合计 ${rawAll.length} 条，成都天府新区 ${mine.length} 条（已排除眉山/其它区县）`);
+
+    /* 2. 省级平台镜像：只补天府新区子站没有的项目编号 */
+    let provincial = [];
+    try {
+      provincial = (await withRetry('省级平台', () => fetchProvincialAnnouncements(), onLog))
+        .filter(isChengduTianfu);
+      const known = new Set(mine.map((r) => String(r.xmbh)));
+      provincial = provincial.filter((r) => !known.has(String(r.xmbh)));
+      stats.provincialExtra = provincial.length;
+      onLog(`省级平台补充公告 ${provincial.length} 条`);
+    } catch (err) {
+      onLog(`省级平台补充失败（不影响主站同步）：${err.message}`);
+    }
+
+    const all = [...mine, ...provincial];
+    const groups = new Map();
+    for (const rec of all) {
+      const xmbh = String(rec.xmbh || '');
+      if (!groups.has(xmbh)) groups.set(xmbh, []);
+      groups.get(xmbh).push(rec);
+    }
+    onLog(`按项目编号去重后 ${groups.size} 个项目`);
+
+    /* 3. 写项目主记录 + 公告明细 + 成交 */
     const idByXmbh = new Map(
       db.prepare("SELECT xmbh, zcfxxid FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
         .map((r) => [String(r.xmbh), r.zcfxxid])
@@ -549,54 +740,40 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
     const existing = new Map(
       db.prepare('SELECT zcfxxid, sync_hash FROM projects').all().map((r) => [r.zcfxxid, r.sync_hash])
     );
-    for (const r of rows) {
-      r.zcfxxid = idByXmbh.get(r.xmbh) || r.zcfxxid;
-      const hash = projectHash(r);
-      const prev = existing.get(r.zcfxxid);
-      if (!existing.has(r.zcfxxid)) {
-        stats.newProjects += 1;
-        upsertProject.run(
-          r.zcfxxid, r.xmbh, r.xmname, r.street_code, r.street, r.zone, r.village, r.zcgltype, r.zctype,
-          r.industry, r.scale_band, r.area, r.area_unit, r.area_mu, r.term_years, r.price, r.price_unit,
-          r.annual_amount, r.amount, r.owner_name, r.owner_type, r.address, r.status, r.publish_at,
-          r.apply_start, r.apply_end, r.bid_start, r.bid_end, r.images, r.image_count, r.is_key,
-          r.source_url, r.summary, hash, startedAt, r.updated_at
-        );
-      } else if (prev !== hash) {
-        stats.updated += 1;
-        upsertProject.run(
-          r.zcfxxid, r.xmbh, r.xmname, r.street_code, r.street, r.zone, r.village, r.zcgltype, r.zctype,
-          r.industry, r.scale_band, r.area, r.area_unit, r.area_mu, r.term_years, r.price, r.price_unit,
-          r.annual_amount, r.amount, r.owner_name, r.owner_type, r.address, r.status, r.publish_at,
-          r.apply_start, r.apply_end, r.bid_start, r.bid_end, r.images, r.image_count, r.is_key,
-          r.source_url, r.summary, hash, r.updated_at
-        );
-      }
-    }
-    /* 旧系统历史项目保留在库中，不因新平台缺失而删除 */
-    stats.projects = db.prepare('SELECT COUNT(*) c FROM projects').get().c;
-
-    onLog('拉取新平台成交公告…');
-    const rawDeals = await withRetry('成交公告', () => fetchPortal2Deals(), onLog);
-    const projByXmbh = new Map(
-      db.prepare("SELECT xmbh, zcfxxid FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
-        .map((r) => [String(r.xmbh), r.zcfxxid])
-    );
     const existingDeals = new Map(
       db.prepare('SELECT id, sync_hash FROM deals').all().map((r) => [r.id, r.sync_hash])
     );
-    const dealtProjects = new Set(
-      db.prepare('SELECT project_id FROM deals WHERE project_id IS NOT NULL').all().map((r) => String(r.project_id))
-    );
     let detailFetched = 0;
-    for (const rec of rawDeals) {
-      const pid = projByXmbh.get(String(rec.xmbh || ''));
-      if (!pid) { stats.skippedDeals += 1; continue; }
-      const d = normalizePortal2Deal(rec, pid);
-      /* 检索快照可能截断正文：缺受让方时回源成交公告详情页补全（每次最多 12 条） */
-      if ((!d.winner || !d.owner_name) && rec.linkurl && detailFetched < 12) {
+    const nowIso = new Date().toISOString();
+
+    for (const [xmbh, anns] of groups) {
+      const p = buildProjectFromAnnouncements(anns);
+      p.zcfxxid = idByXmbh.get(xmbh) || p.zcfxxid;
+      const hash = projectHash(p);
+      const prev = existing.get(p.zcfxxid);
+      if (!existing.has(p.zcfxxid)) stats.newProjects += 1;
+      else if (prev !== hash) stats.updated += 1;
+      upsertProject.run(...projectArgs(p, startedAt, hash));
+
+      for (const a of anns) {
+        upsertAnnouncement.run(
+          announcementKey(a), p.zcfxxid, xmbh, a.__category, a.__categoryName,
+          textOf(a.title), toIso(a.webdate),
+          a.linkurl ? `${P2.site}${a.linkurl.startsWith('/') ? '' : '/'}${a.linkurl}` : null,
+          startedAt, nowIso
+        );
+        stats.announcements += 1;
+      }
+
+      /* 成交公告优先于成交公示；同一项目只保留 1 条成交记录 */
+      const dealRec = latestOf(anns.filter((a) => a.__category === '003'))
+        || latestOf(anns.filter((a) => a.__category === '002'));
+      if (!dealRec) continue;
+      const d = normalizePortal2Deal(dealRec, p.zcfxxid);
+      d.deal_at = d.deal_at || toIso(dealRec.webdate);
+      if ((!d.winner || !d.owner_name) && dealRec.linkurl && detailFetched < 40) {
         detailFetched += 1;
-        const info = await fetchDealDetail(`${P2.site}${rec.linkurl.startsWith('/') ? '' : '/'}${rec.linkurl}`);
+        const info = await fetchDealDetail(`${P2.site}${dealRec.linkurl.startsWith('/') ? '' : '/'}${dealRec.linkurl}`);
         if (info) {
           d.winner = d.winner || info.winner;
           d.owner_name = d.owner_name || info.owner;
@@ -604,26 +781,37 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
           if (!d.list_price && info.listPrice) d.list_price = info.listPrice;
           if (!d.deal_price && info.dealPrice) d.deal_price = info.dealPrice;
         }
+        await sleep(1200);
       }
-      const hash = dealHash(d);
-      const prev = existingDeals.get(d.id);
+      const hashD = dealHash(d);
       const isNewDeal = !existingDeals.has(d.id);
-      /* 旧系统已有成交记录的项目不重复计数 */
-      if (isNewDeal && dealtProjects.has(String(pid))) { stats.skippedDeals += 1; continue; }
       if (isNewDeal) stats.newDeals += 1;
-      else if (prev === hash) { dealtProjects.add(String(pid)); continue; }
-      else stats.changed += 1;
+      else if (existingDeals.get(d.id) !== hashD) stats.changed += 1;
       upsertDeal.run(d.id, d.project_id, d.xmbh, d.xmname, d.street_code, d.street, d.zcgltype, d.industry,
         d.area_mu, d.price_unit, d.list_price, d.deal_price, d.deal_amount, d.list_amount, d.premium,
-        d.winner, d.owner_name, d.deal_at, hash, startedAt, d.updated_at);
-      dealtProjects.add(String(pid));
+        d.winner, d.owner_name, d.deal_at, hashD, startedAt, d.updated_at);
     }
-    /* 历史成交保留，不因新平台缺失而删除 */
-    stats.deals = db.prepare('SELECT COUNT(*) c FROM deals').get().c;
+
+    /* 4. 清理：旧系统重复成交记录（同一项目编号已有源站成交的）、已不在源站口径内的项目 */
+    /* 成交口径统一为源站成交公告：旧系统成交记录（无源站成交公告可溯源）不再计入 */
+    stats.removedDeals = db.prepare("DELETE FROM deals WHERE id NOT LIKE 'tfxq-%'").run().changes || 0;
+
+    const covered = new Set(groups.keys());
+    const stale = db.prepare("SELECT zcfxxid, xmbh FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
+      .filter((r) => !covered.has(String(r.xmbh)));
+    for (const r of stale) {
+      db.prepare('DELETE FROM projects WHERE zcfxxid = ?').run(r.zcfxxid);
+      db.prepare('DELETE FROM deals WHERE project_id = ?').run(r.zcfxxid);
+      stats.removed += 1;
+    }
+    db.exec('DELETE FROM announcements WHERE project_id NOT IN (SELECT zcfxxid FROM projects)');
 
     db.exec('UPDATE projects SET has_deal = 0');
     db.exec('UPDATE projects SET has_deal = 1 WHERE zcfxxid IN (SELECT project_id FROM deals)');
-    db.exec("UPDATE projects SET status = '已成交' WHERE has_deal = 1 AND status <> '已成交'");
+    db.exec("UPDATE projects SET status = '已成交' WHERE has_deal = 1 AND status NOT IN ('已成交', '已终止', '已中止', '已鉴证')");
+
+    stats.projects = db.prepare('SELECT COUNT(*) c FROM projects').get().c;
+    stats.deals = db.prepare('SELECT COUNT(*) c FROM deals').get().c;
 
     const maxPublish = db.prepare('SELECT MAX(publish_at) m FROM projects').get()?.m || null;
     const maxDeal = db.prepare('SELECT MAX(deal_at) m FROM deals').get()?.m || null;
@@ -637,7 +825,8 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
     setMeta('data_version', `${Date.parse(now)}`);
 
     const dirty = stats.newProjects + stats.updated + stats.removed + stats.newDeals + stats.removedDeals + stats.changed;
-    const message = `项目 ${stats.projects} 宗（新增 ${stats.newProjects}、更新 ${stats.updated}、移除 ${stats.removed}）；成交 ${stats.deals} 宗`;
+    const message = `项目 ${stats.projects} 宗（新增 ${stats.newProjects}、更新 ${stats.updated}、移除 ${stats.removed}）；`
+      + `公告 ${stats.announcements} 条（省级补充 ${stats.provincialExtra}）；成交 ${stats.deals} 宗（清理重复 ${stats.removedDeals}）`;
     if (dirty || force) {
       recordSync({
         started_at: startedAt, finished_at: now, status: 'ok', trigger_by: triggerBy,

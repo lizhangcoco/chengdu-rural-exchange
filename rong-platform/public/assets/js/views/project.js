@@ -68,7 +68,7 @@ export async function render(view, { params, state }) {
                 <tr><th>报名时间</th><td>${dateTime(p.apply_start)} 至 ${dateTime(p.apply_end)}</td></tr>
                 <tr><th>竞价时间</th><td>${dateTime(p.bid_start)} 至 ${dateTime(p.bid_end)}</td></tr>
                 ${d.bidStep ? `<tr><th>加价幅度</th><td>${num(d.bidStep)}</td></tr>` : ''}
-                ${deal ? `<tr><th>成交信息</th><td>竞得人 <b>${esc(deal.winner || '—')}</b>　成交价 ${deal.deal_price ? num(deal.deal_price) : '—'} ${esc(deal.price_unit)}${deal.premium > 0 ? `　<span class="badge badge-key" title="成交价高于挂牌底价的幅度，按源站公告计算">溢价 ${num(deal.premium, 1)}%</span>` : ''}</td></tr>` : ''}
+                ${deal ? `<tr><th>成交信息</th><td>竞得人 <b>${esc(deal.winner || '—')}</b>　成交价 ${deal.deal_price ? num(deal.deal_price) : '—'} ${esc(deal.price_unit)}</td></tr>` : ''}
               </table>
             </div>
           </div>
@@ -90,6 +90,32 @@ export async function render(view, { params, state }) {
                               </div>
                             </div>
                             <div class="row-side"><span class="row-amount">${l.price ? `${num(l.price)} <small>${esc(l.price_unit || '')}</small>` : '面议'}</span></div>
+                          </a>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
+
+          ${
+            p.announcements && p.announcements.length
+              ? `<div class="panel" style="margin-top:16px">
+                  <div class="panel-head"><h3>公告明细</h3><span class="hint">共 ${num(p.announcements.length)} 条，逐条保留源站链接</span></div>
+                  <div class="panel-body tight">
+                    <div class="list-rows">
+                      ${p.announcements
+                        .map(
+                          (a) => `<a class="row-item" href="${esc(a.source_url || '#')}" target="_blank" rel="noopener noreferrer">
+                            <div class="row-main">
+                              <span class="row-title">${esc(a.category_name || '公告')} · ${esc(a.title || '')}</span>
+                              <div class="row-meta">
+                                <span>发布 ${esc(date(a.publish_at))}</span>
+                                <span>分类 ${esc(a.category || '—')}</span>
+                              </div>
+                            </div>
+                            <div class="row-side"><span class="row-amount small">源站公告 →</span></div>
                           </a>`
                         )
                         .join('')}

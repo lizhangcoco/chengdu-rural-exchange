@@ -106,7 +106,7 @@ export function openQueryDrawer(prefillCode = '') {
     title: '查询对接进度',
     body: `
       <div class="form-grid">
-        <div class="field full"><label>受理编号 *</label><input class="input mono" id="sCode" value="${esc(prefillCode)}" placeholder="如 DJ202612190001" /></div>
+        <div class="field full"><label>受理编号 *</label><input class="input mono" id="sCode" value="${esc(prefillCode)}" placeholder="DJ + 受理日期 + 4 位序号" /></div>
         <div class="field full"><label>手机号后四位 *</label><input class="input" id="sPhone" inputmode="numeric" maxlength="4" placeholder="提交时预留手机号后四位" /></div>
       </div>
       <div id="sResult" style="margin-top:14px"></div>`,

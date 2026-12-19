@@ -48,12 +48,27 @@ export const config = {
   portal2: {
     site: 'https://zc.cdaee.com:18080',
     base: '/tianfuxinqunccq',
-    portal: 'https://zc.cdaee.com/tianfuxinqu',
+    /* 专区入口（带结尾斜杠）；检索接口仍需 listing 页作为 Referer */
+    entry: 'https://zc.cdaee.com:18080/tianfuxinqu/',
+    portal: 'https://zc.cdaee.com:18080/tianfuxinqu/',
     search: 'https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew',
     cnum: '006',
     category: '018003001001',
     dealCategory: '018003001003',
     dealNoticeCategory: '018003001002',
+    /* 资产资源类全部公告分类（全量采集，按项目编号去重） */
+    categories: [
+      { code: '001', num: '018003001001', name: '挂牌公告' },
+      { code: '002', num: '018003001002', name: '成交公示' },
+      { code: '003', num: '018003001003', name: '成交公告' },
+      { code: '004', num: '018003001004', name: '交易鉴证' },
+      { code: '005', num: '018003001005', name: '中止公告' },
+      { code: '006', num: '018003001006', name: '终止公告' },
+      { code: '007', num: '018003001007', name: '标的信息' },
+      { code: '008', num: '018003001008', name: '预公告' },
+      { code: '009', num: '018003001009', name: '变更公告' },
+      { code: '010', num: '018003001010', name: '标的信息变更' }
+    ],
     pageSize: num(process.env.PORTAL2_PAGE_SIZE, 100),
     maxPages: num(process.env.PORTAL2_MAX_PAGES, 60),
     timeoutMs: num(process.env.SOURCE_TIMEOUT_MS, 25000),

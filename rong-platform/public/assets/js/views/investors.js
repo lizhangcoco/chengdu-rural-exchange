@@ -79,15 +79,14 @@ export async function render(view, { state }) {
     if (!listEl.isConnected) return;
     const cal = data.caliber || {};
     document.getElementById('ivKpis').innerHTML = [
-      { label: '投资主体', value: num(data.all), unit: '家', foot: '按成交公告竞得方去重', tip: cal.investors },
-      { label: '成交宗数', value: num(data.totalDeals), unit: '宗', foot: `关联项目 ${num(data.dealProjects)} 宗`, tip: cal.dealTotal },
-      { label: '年化租金成交额', value: money(data.rentAmount), unit: '', foot: '元/年、元/亩/年口径', tip: cal.rentAmount }
+      { label: '投资主体', value: num(data.all), unit: '家', foot: '按成交公告受让方去重', tip: cal.investors },
+      { label: '成交记录', value: num(data.totalDeals), unit: '宗', foot: `关联项目 ${num(data.dealProjects)} 宗`, tip: cal.dealTotal },
+      { label: '受让方覆盖', value: esc(data.winnerCoverage || '—'), unit: '', foot: '已解析受让方 / 成交记录', tip: cal.investors }
     ].map(kpiCard).join('');
     document.getElementById('ivCaliber').innerHTML = caliberBox([
       { name: '投资主体', text: cal.investors },
-      { name: '成交宗数', text: cal.dealTotal },
-      { name: '年化租金成交额', text: cal.rentAmount },
-      { name: '作价入股', text: `总额 ${money(data.equityAmount)}，仅统计计价单位为“元（作价入股总额）”的成交公告，与租金年化金额不可相加。` }
+      { name: '成交记录', text: cal.dealTotal },
+      { name: '数据完整度（不作 KPI）', text: `年化租金成交额 ${money(data.rentAmount)}（仅“元/年、元/亩/年”口径）；作价入股总额 ${money(data.equityAmount)}（仅“元（作价入股总额）”口径），二者不可相加。` }
     ], '指标口径');
     const syncEl = document.getElementById('ivSync');
     if (syncEl) syncEl.textContent = dateTime(data.updatedAt);

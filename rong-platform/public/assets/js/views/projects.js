@@ -101,7 +101,7 @@ export async function render(view, { state, query }) {
     }
     result.innerHTML = `
       <div class="flex between center" style="margin-bottom:10px">
-        <span class="small muted">共 <b>${num(data.total)}</b> 个标的 / <b>${num(data.announcements)}</b> 宗挂牌${data.multiListingGroups ? `（${num(data.multiListingGroups)} 个标的多次挂牌，已合并展示）` : ''}${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
+        <span class="small muted">共 <b>${num(data.announcements)}</b> 个项目（按项目编号去重）/ <b>${num(data.total)}</b> 个标的展示${data.multiListingGroups ? `（${num(data.multiListingGroups)} 个标的多次挂牌，已合并展示，公告明细保留在详情页）` : ''}${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
         <span class="small muted">数据更新 ${esc(dateTime(data.updatedAt))} · 第 ${data.page} / ${data.pages} 页</span>
       </div>
       ${caliberBox([{ name: '在库交易项目', text: data.caliber }], '统计口径')}

@@ -11,10 +11,9 @@ export async function ensureChengdu() {
 }
 
 export const METRICS = {
-  projects: { key: 'projects', name: '在库项目', unit: '宗', fmt: (v) => `${num(v)} 宗` },
+  projects: { key: 'projects', name: '项目总数', unit: '宗', fmt: (v) => `${num(v)} 宗` },
   deals: { key: 'deals', name: '成交宗数', unit: '宗', fmt: (v) => `${num(v)} 宗` },
-  area: { key: 'area', name: '挂牌面积', unit: '亩', fmt: (v) => `${num(v, 0)} 亩` },
-  premiumDeals: { key: 'premiumDeals', name: '溢价成交', unit: '宗', fmt: (v) => `${num(v)} 宗` }
+  open: { key: 'open', name: '可对接项目', unit: '宗', fmt: (v) => `${num(v)} 宗` }
 };
 
 function dominantIndustry(street, industries) {
@@ -84,7 +83,7 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
         projects: s.projects,
         area: s.area,
         deals: s.deals,
-        premiumDeals: s.premiumDeals,
+        open: s.open,
         dealAmount: s.dealAmount,
         mix: s.mix,
         z: selected === s.code ? 9 : 5,
@@ -133,10 +132,9 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
         const ind = dominantIndustry(d, industries);
         return `<b>${esc(d.name)}</b><br/><span style="opacity:.7">${esc(d.zone || '')}</span>
           <div style="margin-top:6px;line-height:1.8">
-            在库项目：<b>${num(d.projects)}</b> 宗<br/>
-            挂牌面积：<b>${num(d.area, 0)}</b> 亩<br/>
+            项目总数：<b>${num(d.projects)}</b> 宗<br/>
             成交宗数：<b>${num(d.deals)}</b> 宗<br/>
-            溢价成交：<b>${num(d.premiumDeals)}</b> 宗<br/>
+            可对接：<b>${num(d.open)}</b> 宗<br/>
             主导业态：<b style="color:${ind.color}">${esc(ind.name)}</b>
           </div>`;
       }

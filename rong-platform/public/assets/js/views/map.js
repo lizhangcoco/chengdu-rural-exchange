@@ -71,8 +71,8 @@ export async function render(view, { state, query }) {
             <h4>挂牌年份</h4>
             <div class="chip-row" id="yearChips">
               <button class="chip sm ${!st.year ? 'active' : ''}" data-year="">全部</button>
-              <button class="chip sm ${st.year === '2025' ? 'active' : ''}" data-year="2025">2025</button>
-              <button class="chip sm ${st.year === '2024' ? 'active' : ''}" data-year="2024">2024</button>
+              ${(mapData.years || []).slice().sort().reverse().map((y) => `
+                <button class="chip sm ${st.year === y ? 'active' : ''}" data-year="${esc(y)}">${esc(y)}</button>`).join('')}
             </div>
           </div>
 
@@ -98,12 +98,13 @@ export async function render(view, { state, query }) {
           <div class="panel-scroll" id="mapPanel"></div>
         </aside>
       </div>
-      <p class="range-note"><b>统计范围：</b>挂牌 ${esc(mapData.range?.publishFrom || '—')} 至 ${esc(mapData.range?.publishTo || '—')} · 成交 ${esc(mapData.range?.dealFrom || '—')} 至 ${esc(mapData.range?.dealTo || '—')}（源站发布时间，与项目库同一套数据）</p>
+      <p class="range-note"><b>统计范围：</b>项目 ${esc((mapData.range?.publishFrom && mapData.range?.publishTo) ? `${mapData.range.publishFrom} 至 ${mapData.range.publishTo}` : '暂无数据')} · 成交 ${esc((mapData.range?.dealFrom && mapData.range?.dealTo) ? `${mapData.range.dealFrom} 至 ${mapData.range.dealTo}` : '暂无数据')}（按 publish_at / deal_at 的 MIN/MAX 实时计算，与项目库同一套数据）</p>
       ${caliberBox([
-        { name: '在库交易项目', text: mapData.caliber?.projectTotal },
-        { name: '挂牌面积', text: mapData.caliber?.areaMu },
-        { name: '成交宗数', text: mapData.caliber?.dealTotal },
-        { name: '溢价成交', text: mapData.caliber?.premiumDeals },
+        { name: '项目总数', text: mapData.caliber?.projectTotal },
+        { name: '成交项目', text: mapData.caliber?.dealt },
+        { name: '终止项目', text: mapData.caliber?.terminated },
+        { name: '投资主体', text: mapData.caliber?.investors },
+        { name: '数据完整度（不作 KPI）', text: mapData.caliber?.areaMu },
         { name: '未归属街道', text: mapData.caliber?.unknownStreet }
       ], '地图指标口径')}
     </div>
@@ -267,11 +268,10 @@ export async function render(view, { state, query }) {
           <div class="mp-stat"><b>${num(s.projects)}</b><span>在库项目（宗）</span></div>
           <div class="mp-stat"><b>${num(s.area, 0)}</b><span>挂牌面积（亩）</span></div>
           <div class="mp-stat"><b>${num(s.deals)}</b><span>成交宗数</span></div>
-          <div class="mp-stat"><b>${num(s.premiumDeals)}</b><span>溢价成交（宗）</span></div>
           <div class="mp-stat"><b>${num(s.open)}</b><span>可继续对接</span></div>
           <div class="mp-stat"><b>${money(s.rentAmount)}</b><span>年化租金成交额</span></div>
         </div>
-        <p class="small muted" style="margin-top:8px">${s.equityAmount ? `另作价入股总额 ${money(s.equityAmount)}，计价口径与租金不同，不计入上述金额合计。` : '该区域暂无作价入股成交。'} 项目数按项目编号去重；面积按亩当量合计。</p>
+        <p class="small muted" style="margin-top:8px">项目数按项目编号去重；面积按亩当量合计，仅覆盖已标注面积的项目，作为数据完整度参考，不作为业绩指标。${s.equityAmount ? `另作价入股总额 ${money(s.equityAmount)}，与租金口径不可相加。` : ''}</p>
       </div>
 
       <div class="mp-section">

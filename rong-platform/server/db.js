@@ -42,6 +42,17 @@ CREATE TABLE IF NOT EXISTS deals (
 CREATE INDEX IF NOT EXISTS idx_deals_street ON deals(street_code);
 CREATE INDEX IF NOT EXISTS idx_deals_at ON deals(deal_at DESC);
 
+/* 公告明细：挂牌、成交公示、成交公告、鉴证、终止、变更等全部公告逐条留痕 */
+CREATE TABLE IF NOT EXISTS announcements (
+  id TEXT PRIMARY KEY,
+  project_id TEXT, xmbh TEXT, category TEXT, category_name TEXT,
+  title TEXT, publish_at TEXT, source_url TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ann_xmbh ON announcements(xmbh);
+CREATE INDEX IF NOT EXISTS idx_ann_category ON announcements(category);
+CREATE INDEX IF NOT EXISTS idx_ann_publish ON announcements(publish_at DESC);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   started_at TEXT, finished_at TEXT, status TEXT,
@@ -116,6 +127,14 @@ CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 try { db.exec('ALTER TABLE projects ADD COLUMN source_url TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE projects ADD COLUMN sync_hash TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE deals ADD COLUMN sync_hash TEXT'); } catch { /* 已存在 */ }
+/* 全量公告口径字段：挂牌/鉴证/终止、公告条数、最近公告时间 */
+for (const col of [
+  'has_listing INTEGER DEFAULT 0', 'has_cert INTEGER DEFAULT 0',
+  'has_terminated INTEGER DEFAULT 0', 'has_suspended INTEGER DEFAULT 0',
+  'announcement_count INTEGER DEFAULT 0', 'last_announce_at TEXT'
+]) {
+  try { db.exec(`ALTER TABLE projects ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+}
 try { db.exec('ALTER TABLE demands ADD COLUMN source_note TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE demands ADD COLUMN project_id TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE demands ADD COLUMN xmbh TEXT'); } catch { /* 已存在 */ }

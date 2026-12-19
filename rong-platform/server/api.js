@@ -85,21 +85,24 @@ const RENT_SQL = RENT_UNITS.map((u) => `'${u}'`).join(',');
 
 /** 口径说明：前端 tooltip / 脚注统一引用，避免各页面各说各话 */
 export const CALIBER = {
-  projectTotal: '在库交易项目：按源站项目编号（xmbh）去重统计，一个项目多次挂牌只计 1 宗，含已成交项目。',
-  projectOpen: '可继续对接：未被任何成交公告关联的项目（has_deal = 0），含挂牌结束未成交与报名中项目。',
-  signing: '报名中：源站挂牌状态为“报名中”的项目，随同步更新。',
-  dealTotal: '成交宗数：按成交公告编号去重统计；本项目库中 1 条成交公告对应 1 个项目，因此与已成交项目数一致。仅统计库内已关联项目的成交公告，源站仅发布成交、无对应挂牌公告的个别记录不在此口径内。',
-  dealRate: '成交率 = 已成交项目数 ÷ 在库项目总数，保留 1 位小数。',
-  areaMu: '挂牌面积：按源站面积折算亩当量（㎡ ÷ 666.67）后合计；未标注面积的宗次不计入，单宗超过 10 万亩的异常值不计入。',
-  streetsCovered: '街道覆盖：按项目行政区划代码识别，覆盖天府新区直管区 9 个街道。',
-  villagesCovered: '村（社区）覆盖：按项目名称/坐落解析出的村（社区）去重计数，解析不到的项目不计入。',
+  projectTotal: '项目总数：按源站项目编号（xmbh）去重统计，一个项目多次挂牌、成交、鉴证只计 1 个项目，含已终止项目；只统计成都天府新区（510110），不含眉山。',
+  listed: '挂牌项目数：至少发布过 1 条挂牌公告（001）的项目数，按项目编号去重。',
+  dealt: '成交项目数：至少发布过 1 条成交公告（003）或成交公示（002）的项目数，按项目编号去重；与成交记录 1:1 对应。',
+  certified: '鉴证项目数：发布过交易鉴证公告（004）的项目数，按项目编号去重。',
+  terminated: '终止项目数：发布过终止公告（006）的项目数，按项目编号去重；含终止后又重新挂牌的项目。',
+  projectOpen: '可对接项目：未成交、未鉴证、未终止、未中止的项目（挂牌中、报名中、已结束），按项目编号去重。',
+  signing: '报名中：源站报名截止时间晚于当前时间且未成交的项目数，随同步实时更新。',
+  dealTotal: '成交记录数：按项目编号去重后的成交公告（优先 003，其次 002）条数，1 条成交记录对应 1 个项目。',
+  investors: '投资主体：按成交公告受让方（竞得方）名称去重统计，仅统计能解析出受让方的成交记录。',
+  streetsCovered: '街道覆盖：按项目坐落识别出的天府新区直管区街道数，最多 9 个。',
+  villagesCovered: '村（社区）覆盖：按项目名称/坐落解析出的村（社区）去重计数，解析不到的不计入。',
   unknownStreet: '未归属街道：源站未给出可识别街道或坐落的项目，单列统计，不计入街道覆盖数。',
-  newProjects30: '近 30 天新增：按源站挂牌发布时间（publish_at）落在最近 30 天内统计，不按入库时间。',
-  rentAmount: '年化租金成交额：仅统计计价单位为“元/年”“元/亩/年”的成交公告，按年折算后合计（元/亩/年已乘面积），可与其他租金类项目相加。',
-  equityAmount: '作价入股总额：仅统计计价单位为“元（作价入股总额）”的成交公告合计；与租金年化金额口径不同，二者不可相加。',
-  otherDealCount: '投资回报率、源站未标注单位等其他计价口径的成交公告，只计数、不参与任何金额合计。',
-  premiumDeals: '溢价成交：成交价高于底价的成交公告数；仅统计同时解析到底价与成交价的公告（本库 180 宗，其中底价成交 142 宗）。平台不再计算平均溢价率，避免单位不一致与极端值造成失真。',
-  investors: '投资主体：按成交公告受让方（竞得方）名称去重统计。',
+  newProjects30: '近 30 天新增：按项目发布时间（publish_at，源站 webdate）落在最近 30 天内统计，不按入库时间。',
+  announcements: '公告明细：按公告类别逐条统计（挂牌、成交公示、成交公告、鉴证、终止等），同一项目可有多条公告，不与项目数混用。',
+  areaMu: '挂牌面积（仅数据完整度）：按源站面积折算亩当量（㎡ ÷ 666.67）后合计；未标注面积的不计入，单宗超过 10 万亩的异常值不计入，覆盖 N/M 宗。',
+  rentAmount: '年化租金成交额（仅数据完整度）：仅统计计价单位为“元/年”“元/亩/年”且有成交金额的成交记录，按年折算后合计；覆盖 N/M 宗，不作为全站 KPI。',
+  equityAmount: '作价入股总额（仅数据完整度）：仅统计计价单位为“元（作价入股总额）”的成交记录；与租金口径不同，不可相加。',
+  otherDealCount: '投资回报率、源站未标注单位等其他计价口径的成交记录，只计数、不参与任何金额合计。',
   demandPublished: '机会清单：仅统计状态为“已发布”的条目，按来源类型分为源站公告 / 平台征集 / 人工录入，三类不混用。',
   policies: '政策法规：平台整理的要点条目数，非源站同步数据。',
   services: '办事指南：平台整理的服务事项条目数，非源站同步数据。'
@@ -108,8 +111,13 @@ export const CALIBER = {
 function metricsPayload() {
   const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
   const p = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT NULLIF(xmbh, '')) uid,
+      SUM(CASE WHEN has_listing = 1 THEN 1 ELSE 0 END) listed,
       SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
-      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open,
+      SUM(CASE WHEN has_cert = 1 THEN 1 ELSE 0 END) certified,
+      SUM(CASE WHEN has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_suspended = 1 THEN 1 ELSE 0 END) suspended,
+      SUM(CASE WHEN has_deal = 0 AND has_cert = 0 AND has_terminated = 0 AND has_suspended = 0
+        THEN 1 ELSE 0 END) open,
       SUM(CASE WHEN status = '报名中' THEN 1 ELSE 0 END) signing,
       SUM(CASE WHEN area_mu > 0 AND area_mu <= 100000 THEN area_mu ELSE 0 END) area,
       SUM(CASE WHEN area_mu > 0 THEN 1 ELSE 0 END) area_projects,
@@ -121,15 +129,23 @@ function metricsPayload() {
     FROM projects`).get(since30);
   const d = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT project_id) projects,
       SUM(CASE WHEN deal_amount IS NULL OR deal_amount <= 0 THEN 1 ELSE 0 END) amount_missing,
+      SUM(CASE WHEN winner IS NOT NULL AND winner <> '' THEN 1 ELSE 0 END) winner_ok,
       SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent,
+      SUM(CASE WHEN price_unit IN (${RENT_SQL}) AND deal_amount > 0 THEN 1 ELSE 0 END) rent_deals,
       SUM(CASE WHEN price_unit = ? THEN deal_amount ELSE 0 END) equity,
       SUM(CASE WHEN price_unit = ? THEN 1 ELSE 0 END) equity_deals,
       SUM(CASE WHEN price_unit NOT IN (${RENT_SQL}) AND price_unit <> ? THEN 1 ELSE 0 END) other_count,
-      SUM(CASE WHEN premium IS NOT NULL THEN 1 ELSE 0 END) premium_base,
-      SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premium_deals,
-      SUM(CASE WHEN premium = 0 THEN 1 ELSE 0 END) base_deals,
       MIN(deal_at) min_deal, MAX(deal_at) latest_deal
     FROM deals`).get(EQUITY_UNIT, EQUITY_UNIT, EQUITY_UNIT);
+  const ann = db.prepare(`SELECT COUNT(*) total,
+      SUM(CASE WHEN category = '001' THEN 1 ELSE 0 END) listing,
+      SUM(CASE WHEN category = '002' THEN 1 ELSE 0 END) notice,
+      SUM(CASE WHEN category = '003' THEN 1 ELSE 0 END) deal,
+      SUM(CASE WHEN category = '004' THEN 1 ELSE 0 END) cert,
+      SUM(CASE WHEN category = '005' THEN 1 ELSE 0 END) suspended,
+      SUM(CASE WHEN category = '006' THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN category = '009' THEN 1 ELSE 0 END) changed
+    FROM announcements`).get();
   const dm = db.prepare(`SELECT COUNT(*) total,
       SUM(CASE WHEN status = '已发布' THEN 1 ELSE 0 END) published,
       SUM(CASE WHEN status = '已发布' AND source_type = '源站公告' THEN 1 ELSE 0 END) official,
@@ -143,14 +159,8 @@ function metricsPayload() {
   const inquiries = db.prepare('SELECT COUNT(*) c FROM inquiries').get().c || 0;
   const total = p.total || 0;
   const dealt = p.dealt || 0;
-  const legacyProjects = db.prepare("SELECT COUNT(*) c FROM projects WHERE zcfxxid NOT LIKE 'tfxq-%'").get().c || 0;
-  const legacyDeals = db.prepare("SELECT COUNT(*) c FROM deals WHERE id NOT LIKE 'tfxq-%'").get().c || 0;
-  const ml = db.prepare(`SELECT COUNT(*) groups, COALESCE(SUM(c), 0) records
-    FROM (SELECT xmname, COUNT(*) c FROM projects GROUP BY xmname HAVING c > 1)`).get();
-  const multiListingGroups = ml.groups || 0;
-  const multiListingRecords = ml.records || 0;
-  const subjectTotal = total - (multiListingRecords - multiListingGroups);
   const day = (s) => String(s || '').slice(0, 10);
+  const span = (a, b) => (a && b ? `${a} 至 ${b}` : '暂无数据');
   const range = {
     publishFrom: day(p.min_publish),
     publishTo: day(p.latest_publish),
@@ -159,9 +169,13 @@ function metricsPayload() {
   };
   const caliber = {
     ...CALIBER,
-    subjectTotal: `标的数：同一项目名称的多次挂牌归并为 1 个标的，页面列表保留最新一条主记录并标注挂牌次数；挂牌公告本身不删除。`,
-    projectTotal: `${CALIBER.projectTotal}统计范围：${range.publishFrom} 至 ${range.publishTo}（源站挂牌发布时间，非入库时间），为源站可检索到的全部历史，未发现更早未采集记录；其中旧系统历史合并 ${legacyProjects} 宗、新平台 ${total - legacyProjects} 宗。`,
-    dealTotal: `${CALIBER.dealTotal}统计范围：${range.dealFrom} 至 ${range.dealTo}（成交公告/公示时间）；其中旧系统历史 ${legacyDeals} 宗、新平台 ${(d.total || 0) - legacyDeals} 宗。`
+    projectTotal: `${CALIBER.projectTotal}统计范围：${span(range.publishFrom, range.publishTo)}（源站发布时间，MIN/MAX 实时计算）。`,
+    listed: `${CALIBER.listed}统计范围：${span(range.publishFrom, range.publishTo)}。`,
+    dealt: `${CALIBER.dealt}统计范围：${span(range.dealFrom, range.dealTo)}（成交公告/公示时间）。`,
+    terminated: `${CALIBER.terminated}统计范围：${span(range.publishFrom, range.publishTo)}。`,
+    projectOpen: `${CALIBER.projectOpen}统计范围：${span(range.publishFrom, range.publishTo)}。`,
+    investors: `${CALIBER.investors}统计范围：${span(range.dealFrom, range.dealTo)}；覆盖 ${d.winner_ok || 0}/${d.total || 0} 条成交记录。`,
+    newProjects30: `${CALIBER.newProjects30}统计范围：${span(range.publishFrom, range.publishTo)}。`
   };
   return {
     updatedAt: getMeta('last_sync_at'),
@@ -169,37 +183,45 @@ function metricsPayload() {
     dataCutoff: { publish: getMeta('data_cutoff_publish'), deal: getMeta('data_cutoff_deal') },
     range,
     kpis: {
+      /* 全量可算、口径唯一的 KPI */
       projectTotal: total,
       projectUid: p.uid || 0,
-      subjectTotal,
-      multiListingGroups,
-      multiListingRecords,
-      legacyProjects,
-      newProjects: total - legacyProjects,
-      projectDealt: dealt,
+      listed: p.listed || 0,
+      dealt,
+      certified: p.certified || 0,
+      terminated: p.terminated || 0,
+      suspended: p.suspended || 0,
       projectOpen: p.open || 0,
       signing: p.signing || 0,
-      dealRate: total ? round((dealt / total) * 100, 1) : 0,
-      areaMu: round(p.area, 1),
-      areaProjects: p.area_projects || 0,
-      areaMissing: total - (p.area_projects || 0),
+      investors,
       streetsCovered: p.streets || 0,
       villagesCovered: p.villages || 0,
       unknownStreet: p.unknown_street || 0,
       newProjects30: p.last30 || 0,
+      /* 公告口径（与项目数分开命名，避免混用） */
+      announcementTotal: ann.total || 0,
+      annListing: ann.listing || 0,
+      annDealNotice: ann.notice || 0,
+      annDeal: ann.deal || 0,
+      annCert: ann.cert || 0,
+      annTerminated: ann.terminated || 0,
+      annChanged: ann.changed || 0,
       dealTotal: d.total || 0,
       dealProjects: d.projects || 0,
-      legacyDeals,
-      newDeals: (d.total || 0) - legacyDeals,
+      /* 数据完整度（不作为 headline KPI） */
+      areaMu: round(p.area, 1),
+      areaProjects: p.area_projects || 0,
+      areaMissing: total - (p.area_projects || 0),
+      areaCoverage: `${p.area_projects || 0}/${total}`,
+      amountCovered: (d.total || 0) - (d.amount_missing || 0),
       amountMissingDeals: d.amount_missing || 0,
+      amountCoverage: `${(d.total || 0) - (d.amount_missing || 0)}/${d.total || 0}`,
       rentAmount: round(d.rent, 0),
+      rentDeals: d.rent_deals || 0,
       equityAmount: round(d.equity, 0),
       equityDeals: d.equity_deals || 0,
       otherDealCount: d.other_count || 0,
-      premiumDeals: d.premium_deals || 0,
-      baseDeals: d.base_deals || 0,
-      premiumBase: d.premium_base || 0,
-      investors,
+      winnerCoverage: `${d.winner_ok || 0}/${d.total || 0}`,
       policies,
       services,
       inquiries,
@@ -487,7 +509,7 @@ function ledger() {
     deals: m.kpis.dealTotal,
     rentAmount: m.kpis.rentAmount,
     equityAmount: m.kpis.equityAmount,
-    premiumDeals: m.kpis.premiumDeals
+    premiumDeals: db.prepare('SELECT COUNT(*) c FROM deals WHERE premium > 0').get().c || 0
   };
   const monthly = db.prepare(`SELECT substr(deal_at,1,7) m, COUNT(*) n,
       SUM(CASE WHEN price_unit IN (${RENT_SQL}) THEN deal_amount ELSE 0 END) rent
@@ -658,7 +680,12 @@ export const handlers = {
       FROM projects WHERE xmname = ? ORDER BY COALESCE(publish_at, created_at) DESC, xmbh DESC`).all(row.xmname);
     const similar = db.prepare(`SELECT zcfxxid, xmname, street, industry, area, area_unit, price, price_unit, status
       FROM projects WHERE street_code = ? AND industry = ? AND zcfxxid != ? LIMIT 4`).all(row.street_code, row.industry, params.id);
-    return { ...projectRow(row), detail, deal: deal || null, listings, listingCount: listings.length, similar };
+    const announcements = db.prepare(`SELECT id, category, category_name, title, publish_at, source_url
+      FROM announcements WHERE xmbh = ? ORDER BY publish_at DESC`).all(row.xmbh);
+    return {
+      ...projectRow(row), detail, deal: deal || null, listings, listingCount: listings.length,
+      announcements, similar
+    };
   },
   'GET /api/deals': (q) => {
     const page = Math.max(1, Number(q.page) || 1);
@@ -1019,6 +1046,7 @@ export const handlers = {
       rentAmount: k.rentAmount,
       equityAmount: k.equityAmount,
       dealProjects: k.dealProjects,
+      winnerCoverage: k.winnerCoverage,
       scales: SCALE_BANDS.map((b) => b.name),
       updatedAt: getMeta('last_sync_at'),
       caliber: {

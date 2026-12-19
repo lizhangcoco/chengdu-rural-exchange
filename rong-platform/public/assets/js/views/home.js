@@ -3,12 +3,12 @@ import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chart
 
 const kpiCards = (k, cal = {}) => {
   const cards = [
-    { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `覆盖 ${num(k.subjectTotal)} 个标的 · ${num(k.multiListingGroups)} 个标的多次挂牌 · 可对接 ${num(k.projectOpen)} 宗`, tip: cal.projectTotal },
-    { label: '累计成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}% · 溢价成交 ${num(k.premiumDeals)} 宗`, tip: cal.dealTotal },
-    { label: '挂牌面积', value: num(k.areaMu, 0), unit: '亩', foot: `亩当量合计 · ${num(k.areaMissing)} 宗未标注面积`, tip: cal.areaMu },
-    { label: '年化租金成交额', value: moneyShort(k.rentAmount), unit: '元', foot: '仅“元/年、元/亩/年”口径', tip: cal.rentAmount },
-    { label: '作价入股总额', value: moneyShort(k.equityAmount), unit: '元', foot: `${num(k.equityDeals)} 宗 · 与租金口径不可相加`, tip: cal.equityAmount },
-    { label: '近 30 天新增挂牌', value: num(k.newProjects30), unit: '宗', foot: '按源站发布时间统计', tip: cal.newProjects30 }
+    { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: `挂牌 ${num(k.listed)} · 成交 ${num(k.dealt)} · 终止 ${num(k.terminated)}`, tip: cal.projectTotal },
+    { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: `挂牌公告 ${num(k.annListing)} 条 · 按项目编号去重`, tip: cal.listed },
+    { label: '成交项目', value: num(k.dealt), unit: '宗', foot: `鉴证 ${num(k.certified)} 宗 · 报名中 ${num(k.signing)} 宗 · 可对接 ${num(k.projectOpen)} 宗`, tip: cal.dealt },
+    { label: '终止项目', value: num(k.terminated), unit: '宗', foot: `中止 ${num(k.suspended)} 宗`, tip: cal.terminated },
+    { label: '投资主体', value: num(k.investors), unit: '家', foot: `覆盖 ${esc(k.winnerCoverage)} 条成交记录`, tip: cal.investors },
+    { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: `街道 ${num(k.streetsCovered)} 个 · 村 ${num(k.villagesCovered)} 个`, tip: cal.newProjects30 }
   ];
   return `<div class="kpi-grid">${cards.map(kpiCard).join('')}</div>`;
 };
@@ -28,6 +28,7 @@ export async function render(view, { state, navigate, query }) {
   state.overview = ov;
 
   const topStreets = [...mapData.streets].sort((a, b) => b.projects - a.projects).slice(0, 9);
+  const span = (a, b) => (a && b ? `${a} 至 ${b}` : '暂无数据');
 
   view.innerHTML = `
     <section class="hero">
@@ -49,14 +50,13 @@ export async function render(view, { state, navigate, query }) {
 
     <div class="wrap">
       ${kpiCards(k, cal)}
-      <p class="range-note"><b>统计范围：</b>挂牌 ${esc(ov.range.publishFrom)} 至 ${esc(ov.range.publishTo)} · 成交 ${esc(ov.range.dealFrom)} 至 ${esc(ov.range.dealTo)}（源站发布时间，库内全部历史记录；挂牌按项目编号去重，同一标的多次挂牌合并展示）</p>
+      <p class="range-note"><b>统计范围：</b>项目 ${esc(span(ov.range.publishFrom, ov.range.publishTo))} · 成交 ${esc(span(ov.range.dealFrom, ov.range.dealTo))}（按 projects.publish_at / deals.deal_at 的 MIN/MAX 实时计算，源站发布时间）</p>
       ${caliberBox([
         { name: '覆盖范围', text: `${k.streetsCovered} 个街道 / ${k.villagesCovered} 个村（社区）；另有 ${k.unknownStreet} 宗源站未标注街道，单列统计，不计入覆盖数。` },
-        { name: '溢价成交', text: `当前 ${k.premiumDeals} 宗（底价成交 ${k.baseDeals} 宗）。${String(cal.premiumDeals || '').replace(/^溢价成交：/, '')}` },
+        { name: '公告明细', text: `共 ${k.announcementTotal} 条：挂牌 ${k.annListing}、成交公示 ${k.annDealNotice}、成交公告 ${k.annDeal}、鉴证 ${k.annCert}、终止 ${k.annTerminated}、变更 ${k.annChanged}。公告条数不与项目数混用。` },
         { name: '机会清单', text: `已发布 ${k.demandPublished} 条（平台征集 ${k.demandCollected} 条、源站公告 ${k.demandOfficial} 条、人工录入 ${k.demandManual} 条）。` },
-        { name: '投资主体', text: `${k.investors} 家，按成交公告竞得方名称去重。` },
-        { name: '其他计价口径', text: `${k.otherDealCount} 宗（投资回报率 / 源站未标注单位）只计数，不参与任何金额合计。` },
-        { name: '数据来源', text: `成都农交所天府新区交易数据，随同步实时更新；本页所有数字均由数据库实时计算，不含演示或静态数据。` }
+        { name: '数据完整度（不作 KPI）', text: `挂牌面积覆盖 ${k.areaCoverage} 宗；成交金额覆盖 ${k.amountCoverage} 宗；受让方覆盖 ${k.winnerCoverage} 条。` },
+        { name: '数据来源', text: `成都农交所天府新区交易数据，只保留成都天府新区（510110），随同步实时更新；本页所有数字均由数据库实时计算，不含演示或静态数据。` }
       ], '指标口径与数据来源')}
     </div>
 
@@ -139,7 +139,7 @@ export async function render(view, { state, navigate, query }) {
                           </div>
                         </div>
                         <div class="row-side">
-                          ${d.premium > 0 ? `<span class="badge badge-key" title="成交价高于挂牌底价的幅度，按源站公告计算">溢价 ${num(d.premium, 1)}%</span>` : '<span class="badge badge-ghost">底价成交</span>'}
+                          <span class="badge badge-ghost">已成交</span>
                         </div>
                       </a>`
                     )
