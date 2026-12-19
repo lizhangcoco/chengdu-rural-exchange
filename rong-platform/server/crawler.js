@@ -2,6 +2,7 @@ import config from './config.js';
 import db, { recordSync, setMeta, getMeta } from './db.js';
 import { requestJson } from './http.js';
 import { normalizeProject, normalizeDeal, summaryFromNotice, statusOf, stripHtml, imageUrl } from './normalize.js';
+import { STREET_BY_NAME, scaleBand } from './geo.js';
 
 const S = config.source;
 const HEADERS = {
@@ -76,6 +77,158 @@ export async function fetchProjectList() {
   });
 }
 
+/** 新平台（四川省农村产权综合交易平台·天府新区子站）挂牌公告分页拉取 */
+export async function fetchPortal2Projects() {
+  const P2 = config.portal2;
+  const condition = [{
+    fieldName: 'categorynum', equal: P2.category, notEqual: null,
+    equalList: null, notEqualList: null, isLike: true, likeType: 2
+  }];
+  const all = [];
+  let offset = 0;
+  let total = Infinity;
+  for (let page = 0; page < P2.maxPages && all.length < total; page++) {
+    const json = await requestJson(P2.search, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json;charset=UTF-8',
+        Referer: `${P2.site}${P2.base}/jyxx/018003/resource_assets.html`
+      },
+      body: JSON.stringify({
+        token: '', pn: offset, rn: P2.pageSize, sdt: '', edt: '', wd: '', inc_wd: '', exc_wd: '',
+        fields: '', cnum: P2.cnum, sort: '{"webdate":"0","id":"0"}', ssort: '', cl: 300,
+        terminal: '', condition, time: null, highlights: '', statistics: null,
+        unionCondition: null, accuracy: '', noParticiple: '1', searchRange: null, noWd: true
+      }),
+      timeout: S.timeoutMs
+    });
+    const res = json?.result || {};
+    const rows = Array.isArray(res.records) ? res.records : [];
+    total = Number(res.totalcount || 0) || rows.length;
+    all.push(...rows);
+    if (rows.length < P2.pageSize) break;
+    offset += P2.pageSize;
+  }
+  const seen = new Set();
+  return all.filter((r) => {
+    const key = String(r.xmbh || r.id || '');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const MU_TO_SQM = 666.6667;
+
+function toIso(s) {
+  if (!s) return null;
+  const d = new Date(String(s).replace(' ', 'T') + '+08:00');
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** 新平台公告行 → 入库行（无 zcfxxid，由调用方按项目编号映射） */
+export function normalizeAnnouncement(rec) {
+  const P2 = config.portal2;
+  const title = String(rec.title || rec.customtitle || '').replace(/\s+/g, ' ').trim();
+  const xmname = title.replace(/[（(]第[一二三四五六七八九十]+次[）)]/g, '').replace(/流转公告(变更)?$/, '').trim();
+  const addr = String(rec.xmdz || '');
+  const segs = addr.split('/').filter(Boolean);
+  const streetName = segs.length ? segs[segs.length - 1] : '';
+  const street = STREET_BY_NAME.get(streetName.replace('街道', '')) || {
+    code: 'unknown', name: streetName || '未归属街道', zone: ''
+  };
+  const vm = `${xmname}${addr}`.match(/([\u4e00-\u9fa5]{2,8}?(?:村|社区))/);
+
+  const bdlx = String(rec.bdlx || '');
+  const rawArea = Number(rec.tdmj || rec.syzbmj || 0) || 0;
+  const SQM_RE = /㎡|平方米|平米|房屋|商铺|铺面|门面|中心|广场|停车场|厂房|厂|库房|仓库|办公楼|市场|用房|公寓|小区|公司/;
+  const looksSqm = /㎡|平方米|平米/.test(xmname)
+    || (/^zczy002/.test(bdlx) && !/亩/.test(xmname))
+    || (!/^zczy003/.test(bdlx) && SQM_RE.test(xmname));
+  const area = rawArea;
+  const areaUnit = looksSqm ? '㎡' : '亩';
+  const MAX_REASONABLE_MU = 100000;
+  const areaMu = !rawArea ? 0
+    : looksSqm ? +(rawArea / MU_TO_SQM).toFixed(2)
+      : rawArea > MAX_REASONABLE_MU ? 0
+        : rawArea;
+
+  const price = Number(rec.gpjg || 0) || null;
+  const dw = String(rec.gpjgdw || '').trim();
+  let priceUnit = dw || '按源站口径';
+  let annual = null;
+  let amount = price;
+  if (/%/.test(dw)) {
+    priceUnit = '投资回报率（%）';
+    annual = null;
+    amount = null;
+  } else if (/亩/.test(dw) && /年/.test(dw)) {
+    annual = price && areaMu ? +(price * areaMu).toFixed(2) : null;
+    amount = annual;
+  } else if (/年/.test(dw)) {
+    annual = price;
+    amount = price;
+  }
+  const band = scaleBand(amount || 0);
+
+  const zcgltype = /^zczy003/.test(bdlx) ? '1' : /^zczy004/.test(bdlx) ? '2' : /^zczy002/.test(bdlx) ? '3' : '9';
+  const ctype = String(rec.zrtype || '');
+  const years = Number(rec.zcqx || 0) || 0;
+  const months = Number(rec.zcqxmonth || 0) || 0;
+  const termYears = years || months ? Math.max(1, Math.round(years + months / 12)) : null;
+
+  const bidEnd = Date.parse(rec.bidendtime) || NaN;
+  const applyEnd = Date.parse(rec.bmenddate) || NaN;
+  const state = String(rec.projectstate || '');
+  const now = Date.now();
+  let status = '挂牌中';
+  if (state === 'ycj') status = '已成交';
+  else if (state === 'zz' || /终止公告/.test(title)) status = '已终止';
+  else if (Number.isFinite(bidEnd) && now > bidEnd) status = '已结束';
+  else if (Number.isFinite(applyEnd) && now <= applyEnd) status = '报名中';
+
+  const summary = String(rec.content || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+  const owner = (summary.match(/(?:流出方|转让方|出租方|委托方)[：:]\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{4,40})/) || [])[1] || '';
+  const image = rec.listimg ? `${P2.site}${rec.listimg.startsWith('/') ? '' : '/'}${rec.listimg}` : null;
+
+  return {
+    zcfxxid: '',
+    xmbh: String(rec.xmbh || ''),
+    xmname,
+    street_code: street.code,
+    street: street.name,
+    zone: street.zone || '',
+    village: vm ? vm[1] : '',
+    zcgltype,
+    zctype: ctype,
+    industry: /^zczy003/.test(bdlx) ? 'facility_agri' : /^zczy002/.test(bdlx) ? 'commerce' : 'eco',
+    scale_band: band ? band.key : '',
+    area,
+    area_unit: areaUnit,
+    area_mu: areaMu,
+    term_years: termYears,
+    price,
+    price_unit: priceUnit,
+    annual_amount: annual,
+    amount,
+    owner_name: owner,
+    owner_type: /股份经济合作|经济合作社|集体经济组织/.test(owner) ? '集体经济组织' : owner ? '经营主体' : '其他',
+    address: addr.replace(/\//g, ' ').trim(),
+    status,
+    publish_at: toIso(rec.webdate),
+    apply_start: toIso(rec.bmstartdate),
+    apply_end: toIso(rec.bmenddate),
+    bid_start: toIso(rec.bidstarttime),
+    bid_end: toIso(rec.bidendtime),
+    images: JSON.stringify(image ? [image] : []),
+    image_count: image ? 1 : 0,
+    is_key: 0,
+    summary,
+    source_url: rec.linkurl ? `${P2.site}${rec.linkurl.startsWith('/') ? '' : '/'}${rec.linkurl}` : null,
+    updated_at: new Date().toISOString()
+  };
+}
+
 /** 拉取成交公示 */
 export async function fetchDeals() {
   const all = [];
@@ -140,17 +293,19 @@ function compactDetail(msg) {
 const upsertProject = db.prepare(`
 INSERT INTO projects (zcfxxid, xmbh, xmname, street_code, street, zone, village, zcgltype, zctype, industry,
   scale_band, area, area_unit, area_mu, term_years, price, price_unit, annual_amount, amount, owner_name, owner_type,
-  address, status, publish_at, apply_start, apply_end, bid_start, bid_end, images, image_count, is_key, created_at, updated_at)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  address, status, publish_at, apply_start, apply_end, bid_start, bid_end, images, image_count, is_key, source_url,
+  created_at, updated_at)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(zcfxxid) DO UPDATE SET
   xmbh=excluded.xmbh, xmname=excluded.xmname, street_code=excluded.street_code, street=excluded.street,
   zone=excluded.zone, village=excluded.village, zcgltype=excluded.zcgltype, industry=excluded.industry,
   scale_band=excluded.scale_band, area=excluded.area, area_unit=excluded.area_unit, area_mu=excluded.area_mu,
   term_years=COALESCE(excluded.term_years, projects.term_years), price=excluded.price, price_unit=excluded.price_unit,
   annual_amount=excluded.annual_amount, amount=excluded.amount, owner_name=excluded.owner_name,
-  owner_type=excluded.owner_type, address=excluded.address, publish_at=excluded.publish_at,
+  owner_type=excluded.owner_type, address=excluded.address, status=excluded.status, publish_at=excluded.publish_at,
   apply_start=excluded.apply_start, apply_end=excluded.apply_end, bid_start=excluded.bid_start, bid_end=excluded.bid_end,
-  images=excluded.images, image_count=excluded.image_count, is_key=excluded.is_key, updated_at=excluded.updated_at
+  images=excluded.images, image_count=excluded.image_count, is_key=excluded.is_key,
+  source_url=COALESCE(excluded.source_url, projects.source_url), updated_at=excluded.updated_at
 `);
 
 const upsertDeal = db.prepare(`
@@ -165,6 +320,9 @@ ON CONFLICT(id) DO UPDATE SET
 `);
 
 const existingIds = () => new Set(db.prepare('SELECT zcfxxid FROM projects').all().map((r) => r.zcfxxid));
+
+/** 新平台公告自带简介：仅在库内简介为空时写入，避免覆盖已抓取的详情摘要 */
+const fillSummaryIfEmpty = db.prepare("UPDATE projects SET summary = ? WHERE zcfxxid = ? AND (summary IS NULL OR summary = '')");
 
 /* ---------- 源站原文地址（天府新区交易平台公告详情） ----------
    源站详情页形如：
@@ -278,26 +436,51 @@ export async function runSync({ triggerBy = 'schedule', forceDetails = false, on
   const stats = { status: 'ok', message: '', projects: 0, newProjects: 0, updated: 0, deals: 0, newDeals: 0, details: { ok: 0, fail: 0 } };
 
   try {
-    onLog('拉取挂牌项目列表…');
+    onLog('拉取挂牌项目列表（成都系统）…');
     const rawProjects = await fetchProjectList();
-    stats.projects = rawProjects.length;
+
+    let p2Raw = [];
+    try {
+      onLog('拉取挂牌公告（天府新区新平台）…');
+      p2Raw = await fetchPortal2Projects();
+      onLog(`新平台挂牌公告 ${p2Raw.length} 条`);
+    } catch (err) {
+      stats.status = 'partial';
+      stats.message = `新平台公告抓取失败：${err.message}`;
+      console.warn('[抓取] 新平台公告失败', err.message);
+    }
+
+    const idByXmbh = new Map(
+      db.prepare("SELECT xmbh, zcfxxid FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
+        .map((r) => [String(r.xmbh), r.zcfxxid])
+    );
+    const normalized = [
+      ...rawProjects.map((raw) => ({ raw, row: normalizeProject(raw, config) })),
+      ...p2Raw.map((rec) => {
+        const row = normalizeAnnouncement(rec);
+        row.zcfxxid = idByXmbh.get(row.xmbh) || `tfxq-${row.xmbh || rec.id}`;
+        return { raw: rec, row };
+      })
+    ];
+    const uniqueRows = [...new Map(normalized.map((x) => [x.row.zcfxxid, x])).values()];
+    stats.projects = uniqueRows.length;
 
     const existingDeal = new Set(
       db.prepare('SELECT project_id FROM deals').all().map((r) => String(r.project_id))
     );
 
-    for (const raw of rawProjects) {
-      const row = normalizeProject(raw, config);
+    for (const { raw, row } of uniqueRows) {
       if (!before.has(row.zcfxxid)) stats.newProjects += 1;
       else stats.updated += 1;
-      const status = statusOf(raw, existingDeal.has(row.zcfxxid));
+      const status = row.status || statusOf(raw, existingDeal.has(row.zcfxxid));
       upsertProject.run(
         row.zcfxxid, row.xmbh, row.xmname, row.street_code, row.street, row.zone, row.village, row.zcgltype,
         row.zctype, row.industry, row.scale_band, row.area, row.area_unit, row.area_mu, row.term_years,
         row.price, row.price_unit, row.annual_amount, row.amount, row.owner_name, row.owner_type, row.address,
         status, row.publish_at, row.apply_start, row.apply_end, row.bid_start, row.bid_end, row.images,
-        row.image_count, row.is_key, startedAt, row.updated_at
+        row.image_count, row.is_key, row.source_url || null, startedAt, row.updated_at
       );
+      if (row.summary) fillSummaryIfEmpty.run(row.summary, row.zcfxxid);
     }
 
     onLog('拉取成交公示…');
@@ -325,7 +508,9 @@ export async function runSync({ triggerBy = 'schedule', forceDetails = false, on
     db.exec("UPDATE projects SET status = '已成交' WHERE has_deal = 1");
 
     onLog('补全项目详情…');
-    const allIds = db.prepare('SELECT zcfxxid FROM projects ORDER BY COALESCE(publish_at, created_at) DESC').all().map((r) => r.zcfxxid);
+    /* 仅成都系统（数字 ID）支持详情接口；新平台公告行已在列表字段中带齐信息 */
+    const allIds = db.prepare('SELECT zcfxxid FROM projects ORDER BY COALESCE(publish_at, created_at) DESC').all()
+      .map((r) => r.zcfxxid).filter((id) => /^\d+$/.test(String(id)));
     stats.details = await enrichDetails(allIds, { force: forceDetails });
 
     onLog('补全源站原文地址…');

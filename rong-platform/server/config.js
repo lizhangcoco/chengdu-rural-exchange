@@ -52,6 +52,16 @@ export const config = {
     detailCacheDays: num(process.env.DETAIL_CACHE_DAYS, 7),
     timeoutMs: num(process.env.SOURCE_TIMEOUT_MS, 25000),
     retries: num(process.env.SOURCE_RETRIES, 3)
+  },
+  /* 新平台（四川省农村产权综合交易平台·天府新区子站）：2025-12 起启用的挂牌公告源 */
+  portal2: {
+    site: 'https://zc.cdaee.com:18080',
+    base: '/tianfuxinqunccq',
+    search: 'https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew',
+    cnum: '006',
+    category: '018003001001',
+    pageSize: num(process.env.PORTAL2_PAGE_SIZE, 100),
+    maxPages: num(process.env.PORTAL2_MAX_PAGES, 60)
   }
 };
 
