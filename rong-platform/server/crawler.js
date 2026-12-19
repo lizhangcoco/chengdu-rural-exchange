@@ -97,6 +97,34 @@ const toIso = (s) => {
 const textOf = (s) => String(s || '')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
+/** 从地址/项目名解析街道（源站地址常见空格或斜杠分隔，且末段可能是村/社区） */
+function resolveStreet(addr, name) {
+  const a = String(addr || '');
+  const n = String(name || '');
+  const text = `${a} ${n}`;
+  for (const [k, v] of STREET_BY_NAME) if (text.includes(`${k}街道`)) return v;
+  for (const [k, v] of STREET_BY_NAME) if (a.includes(k)) return v;
+  for (const [k, v] of STREET_BY_NAME) if (n.includes(k)) return v;
+  return null;
+}
+
+/** 修复历史行街道归属（早期按“/”切分地址，导致“万安街道 双泉村”整体落入 unknown） */
+export function repairStreetCodes() {
+  const rows = db.prepare(`SELECT zcfxxid, address, xmname FROM projects
+    WHERE street_code = 'unknown' OR street_code IS NULL OR street IS NULL`).all();
+  const upd = db.prepare('UPDATE projects SET street_code = ?, street = ?, zone = ? WHERE zcfxxid = ?');
+  let fixed = 0;
+  for (const r of rows) {
+    const s = resolveStreet(r.address, r.xmname);
+    if (s) { upd.run(s.code, s.name, s.zone || '', r.zcfxxid); fixed++; }
+  }
+  /* 成交记录跟随项目归属，保证地图与台账口径一致 */
+  db.prepare(`UPDATE deals SET street_code = (SELECT p.street_code FROM projects p WHERE p.zcfxxid = deals.project_id),
+      street = (SELECT p.street FROM projects p WHERE p.zcfxxid = deals.project_id)
+    WHERE project_id IS NOT NULL AND EXISTS (SELECT 1 FROM projects p WHERE p.zcfxxid = deals.project_id)`).run();
+  return fixed;
+}
+
 /** 公告行 → 项目行 */
 export function normalizeAnnouncement(rec) {
   const title = textOf(rec.title || rec.customtitle);
@@ -105,11 +133,7 @@ export function normalizeAnnouncement(rec) {
     .replace(/(流转|招租|交易|出租)?公告(变更)?$/, '')
     .trim();
   const addr = String(rec.xmdz || '');
-  const segs = addr.split('/').filter(Boolean);
-  const streetName = segs.length ? segs[segs.length - 1] : '';
-  const street = STREET_BY_NAME.get(streetName.replace('街道', '')) || {
-    code: 'unknown', name: streetName || '未归属街道', zone: ''
-  };
+  const street = resolveStreet(addr, xmname) || { code: 'unknown', name: '未归属街道', zone: '' };
   const vm = `${xmname}${addr}`.match(/([\u4e00-\u9fa5]{2,8}?(?:村|社区))/);
 
   const bdlx = String(rec.bdlx || '');

@@ -74,6 +74,7 @@ export async function render(view) {
                 <div class="mp-stat"><b>${num(s.counts.policies)}</b><span>政策</span></div>
                 <div class="mp-stat"><b>${num(s.counts.services)}</b><span>服务事项</span></div>
                 <div class="mp-stat"><b>${num(s.counts.demands)}</b><span>需求</span></div>
+                <div class="mp-stat"><b>${num(s.counts.inquiries || 0)}</b><span>对接申请</span></div>
               </div>
             </div>
           </div>
@@ -87,6 +88,7 @@ export async function render(view) {
               </div>
               <button class="btn btn-primary w100 mt-12" id="admSync">立即同步</button>
               <p class="small muted mt-12" style="line-height:1.7">同步为增量抓取：项目列表与成交公示每次全量核对，项目详情按 7 天缓存补全，失败自动重试 3 次并保留历史数据。</p>
+              <p class="small mt-12"><a href="/admin.html" target="_blank" rel="noopener" style="color:#0b3382">对接申请与需求审核后台 →</a></p>
             </div>
           </div>
 

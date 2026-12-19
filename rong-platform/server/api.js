@@ -365,6 +365,7 @@ function statusPayload() {
     projects: db.prepare('SELECT COUNT(*) c FROM projects').get().c,
     deals: db.prepare('SELECT COUNT(*) c FROM deals').get().c,
     demands: db.prepare('SELECT COUNT(*) c FROM demands').get().c,
+    inquiries: db.prepare('SELECT COUNT(*) c FROM inquiries').get().c,
     policies: db.prepare('SELECT COUNT(*) c FROM policies').get().c,
     services: db.prepare('SELECT COUNT(*) c FROM services').get().c,
     investors: db.prepare("SELECT COUNT(DISTINCT winner) c FROM deals WHERE winner IS NOT NULL AND winner != ''").get().c
@@ -447,8 +448,13 @@ export const handlers = {
     if (q.street) { w.push('street = ?'); params.push(q.street); }
     if (q.type) { w.push('type = ?'); params.push(q.type); }
     if (q.q) { w.push('(title LIKE ? OR detail LIKE ?)'); params.push(`%${q.q}%`, `%${q.q}%`); }
-    const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
-    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY created_at DESC LIMIT 60`).all(...params);
+    /* 用户提交的需求：未审核/已驳回不公开；通过后以平台热线对外，保护提交人隐私 */
+    w.push("NOT (source = '用户提交' AND status IN ('待审核', '已驳回'))");
+    const where = ` WHERE ${w.join(' AND ')}`;
+    const items = db.prepare(`SELECT * FROM demands${where} ORDER BY created_at DESC LIMIT 60`).all(...params)
+      .map((r) => (r.source === '用户提交'
+        ? { ...r, contact: '平台核验用户', phone: '028-64572723' }
+        : r));
     return { total: items.length, items };
   },
   'POST /api/demands': (q, params, body) => {
@@ -624,33 +630,64 @@ export const handlers = {
   'GET /api/investors': (q) => {
     const rows = db.prepare(`SELECT winner, COUNT(*) deals, SUM(deal_amount) amount,
         MIN(deal_at) first_deal, MAX(deal_at) last_deal,
-        GROUP_CONCAT(DISTINCT industry) industries, GROUP_CONCAT(DISTINCT street) streets
+        GROUP_CONCAT(DISTINCT industry) industries, GROUP_CONCAT(DISTINCT street) streets,
+        GROUP_CONCAT(DISTINCT owner_name) owners
       FROM deals WHERE winner IS NOT NULL AND winner != '' GROUP BY winner ORDER BY amount DESC`).all();
+    const dealRows = db.prepare(`SELECT d.id, d.project_id, d.xmbh, d.xmname, d.deal_amount, d.deal_price, d.price_unit,
+        d.premium, d.winner, d.owner_name, d.deal_at, p.source_url
+      FROM deals d LEFT JOIN projects p ON p.zcfxxid = d.project_id
+      WHERE d.winner IS NOT NULL AND d.winner != '' ORDER BY d.deal_at DESC`).all();
+    const dealMap = new Map();
+    for (const d of dealRows) {
+      if (!dealMap.has(d.winner)) dealMap.set(d.winner, []);
+      dealMap.get(d.winner).push({
+        projectId: d.project_id,
+        xmbh: d.xmbh,
+        xmname: d.xmname,
+        amount: round(d.deal_amount, 0),
+        dealPrice: d.deal_price,
+        priceUnit: d.price_unit,
+        premium: d.premium,
+        owner: d.owner_name,
+        dealAt: (d.deal_at || '').slice(0, 10),
+        sourceUrl: d.source_url || ''
+      });
+    }
+    const typeOf = (name) => {
+      if (/合作社|股份经济|经济联合/.test(name)) return '集体经济组织';
+      if (/公司|集团|企业|农场|厂|中心|研究院|学院/.test(name)) return '企业/经营主体';
+      if (/^[\u4e00-\u9fa5·]{2,6}$/.test(name)) return '个人';
+      return '其他';
+    };
     const list = rows.map((r) => {
       const industries = String(r.industries || '').split(',');
       const scaleKey = r.amount >= 2_000_000 ? 's5' : r.amount >= 500_000 ? 's4' : r.amount >= 200_000 ? 's3' : r.amount >= 50_000 ? 's2' : 's1';
       return {
         name: r.winner,
+        type: typeOf(r.winner),
         deals: r.deals,
         amount: round(r.amount, 0),
         industries,
         streets: String(r.streets || '').split(',').filter(Boolean),
+        owners: String(r.owners || '').split(',').filter(Boolean),
         scale: SCALE_BANDS.find((b) => b.key === scaleKey)?.name || '—',
         scaleKey,
         firstDeal: (r.first_deal || '').slice(0, 10),
-        lastDeal: (r.last_deal || '').slice(0, 10)
+        lastDeal: (r.last_deal || '').slice(0, 10),
+        dealList: dealMap.get(r.winner) || []
       };
     });
     let items = list;
     if (q.industry) items = items.filter((r) => r.industries.includes(q.industry));
     if (q.scale) items = items.filter((r) => r.scaleKey === q.scale);
-    if (q.q) items = items.filter((r) => `${r.name}${r.streets.join('')}`.includes(q.q));
+    if (q.q) items = items.filter((r) => `${r.name}${r.streets.join('')}${r.owners.join('')}`.includes(q.q));
     return {
       total: items.length,
       items: items.slice(0, 100),
       all: list.length,
       totalDeals: list.reduce((a, x) => a + x.deals, 0),
-      scales: SCALE_BANDS.map((b) => b.name)
+      scales: SCALE_BANDS.map((b) => b.name),
+      updatedAt: getMeta('last_sync_at')
     };
   },
   'GET /api/ledger': () => ledger(),
@@ -665,7 +702,7 @@ export const handlers = {
         WHERE xmname LIKE ? OR address LIKE ? OR owner_name LIKE ?${indKey ? ' OR industry = ?' : ''} LIMIT 6`)
         .all(...(indKey ? [like, like, like, indKey] : [like, like, like])),
       policies: db.prepare('SELECT id, title, level FROM policies WHERE title LIKE ? OR summary LIKE ? LIMIT 5').all(like, like),
-      demands: db.prepare('SELECT id, title, type FROM demands WHERE title LIKE ? LIMIT 4').all(like)
+      demands: db.prepare("SELECT id, title, type FROM demands WHERE title LIKE ? AND NOT (source = '用户提交' AND status IN ('待审核', '已驳回')) LIMIT 4").all(like)
     };
   },
   'POST /api/admin/sync': (q, params, body, req) => {

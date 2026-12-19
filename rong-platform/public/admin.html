@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>管理后台 · 天府新区招商综合服务平台</title>
+  <style>
+    :root { --ink:#152238; --muted:#6b7a90; --line:#e3e9f2; --brand:#0b3382; --bg:#f5f7fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.6; }
+    header { background:#0b3382; color:#fff; padding:12px 16px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; }
+    header h1 { font-size:16px; margin:0; font-weight:600; }
+    header .tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    input, select, textarea, button { font:inherit; }
+    .input { height:36px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; min-width:0; }
+    header .input { height:34px; border:none; width:190px; }
+    .btn { height:36px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; }
+    .btn-primary { background:#0b3382; border-color:#0b3382; color:#fff; }
+    .btn-sm { height:32px; padding:0 10px; font-size:13px; }
+    .btn:disabled { opacity:.55; cursor:not-allowed; }
+    main { max-width:980px; margin:0 auto; padding:16px; }
+    .tabs { display:flex; gap:8px; margin-bottom:12px; }
+    .tabs button { flex:1; }
+    .tabs button.active { background:#0b3382; color:#fff; border-color:#0b3382; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .chip { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+    .chip.active { background:#e8efff; border-color:#9db6ea; color:#0b3382; }
+    .stats { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; min-width:96px; }
+    .stat b { display:block; font-size:18px; }
+    .stat span { color:var(--muted); font-size:12px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+    .card .top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#eef2f8; color:#465268; }
+    .badge.st-待处理 { background:#fff3df; color:#9a6208; }
+    .badge.st-已联系 { background:#e8efff; color:#0b3382; }
+    .badge.st-已完成 { background:#e3f5e9; color:#1f7a45; }
+    .badge.st-已关闭 { background:#f1f3f6; color:#6b7a90; }
+    .meta { color:var(--muted); font-size:12px; margin-top:6px; display:flex; flex-wrap:wrap; gap:4px 12px; }
+    .msg { margin:10px 0; padding:10px 12px; background:#f7f9fc; border-radius:8px; white-space:pre-wrap; word-break:break-word; }
+    .ops { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+    .ops .input { flex:1; min-width:160px; }
+    .empty { text-align:center; color:var(--muted); padding:40px 10px; background:#fff; border:1px dashed var(--line); border-radius:12px; }
+    #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#152238; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:.2s; pointer-events:none; max-width:90vw; }
+    #toast.show { opacity:1; }
+    #toast.err { background:#b4412c; }
+    .hint { color:var(--muted); font-size:12px; }
+    @media (max-width:560px) {
+      header .input { width:100%; }
+      header .tools { width:100%; }
+      main { padding:12px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>管理后台 · 对接与需求</h1>
+    <div class="tools">
+      <input class="input" id="token" type="password" placeholder="管理令牌（ADMIN_TOKEN）" autocomplete="current-password" />
+      <button class="btn" id="saveToken">保存令牌</button>
+      <button class="btn btn-primary" id="refresh">刷新</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="tabs">
+      <button class="btn active" data-tab="inquiries">对接申请</button>
+      <button class="btn" data-tab="demands">需求提交</button>
+    </div>
+
+    <div id="panel"></div>
+    <p class="hint" style="margin-top:18px">说明：本页仅用于平台运营处理用户提交的对接申请与需求；令牌保存在本机浏览器，不会写入页面代码。对接申请处理状态将同步展示给用户端查询。</p>
+  </main>
+
+  <div id="toast"></div>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    let token = localStorage.getItem('rong_admin_token') || '';
+    let tab = 'inquiries';
+    let status = '';
+    let q = '';
+    $('token').value = token;
+
+    function toast(msg, err = false) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = `show${err ? ' err' : ''}`;
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.className = ''; }, 3200);
+    }
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    async function api(path, opts = {}) {
+      if (!token) throw new Error('请先填写并保存管理令牌');
+      const res = await fetch(path, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': token, ...(opts.headers || {}) }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+      return data;
+    }
+
+    function timeText(s) {
+      if (!s) return '—';
+      const d = new Date(s);
+      if (Number.isNaN(d.getTime())) return s;
+      return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
+    }
+
+    async function loadInquiries() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const data = await api(`/api/admin/inquiries${status || q ? `?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}) })}` : ''}`);
+        const statOf = (s) => data.stats.find((x) => x.status === s)?.c || 0;
+        box.innerHTML = `
+          <div class="stats">
+            ${['待处理', '已联系', '已完成', '已关闭'].map((s) => `<div class="stat"><b>${statOf(s)}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', '待处理', '已联系', '已完成', '已关闭'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部'}</button>`).join('')}
+            <input class="input" id="q" placeholder="搜索编号 / 姓名 / 电话 / 项目" value="${esc(q)}" style="flex:1;min-width:180px" />
+          </div>
+          ${data.items.length
+            ? data.items.map((it) => `
+              <article class="card" data-code="${esc(it.code)}">
+                <div class="top">
+                  <div><span class="code">${esc(it.code)}</span> <span class="badge st-${esc(it.status)}">${esc(it.status)}</span></div>
+                  <span class="hint">${esc(timeText(it.created_at))}</span>
+                </div>
+                <div class="meta">
+                  <span>项目：${esc(it.project_name || '—')}</span>
+                  ${it.xmbh ? `<span>编号：${esc(it.xmbh)}</span>` : ''}
+                  <span>来源：${esc(it.source || '—')}</span>
+                  <span>联系人：${esc(it.name)} · ${esc(it.phone)}</span>
+                </div>
+                ${it.message ? `<div class="msg">${esc(it.message)}</div>` : ''}
+                <div class="ops">
+                  <select class="input" data-role="status" style="flex:0 0 120px">
+                    ${['待处理', '已联系', '已完成', '已关闭'].map((s) => `<option ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                  </select>
+                  <input class="input" data-role="note" placeholder="处理说明（用户可见）" value="${esc(it.admin_note || '')}" />
+                  <button class="btn btn-primary btn-sm" data-role="save">保存</button>
+                </div>
+              </article>`).join('')
+            : '<div class="empty">暂无对接申请</div>'}
+        `;
+        box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadInquiries(); }));
+        const qEl = box.querySelector('#q');
+        if (qEl) qEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadInquiries(); } });
+        box.querySelectorAll('[data-role="save"]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            const card = b.closest('.card');
+            const code = card.dataset.code;
+            const next = card.querySelector('[data-role="status"]').value;
+            const note = card.querySelector('[data-role="note"]').value.trim();
+            b.disabled = true;
+            try {
+              const r = await api(`/api/admin/inquiries/${encodeURIComponent(code)}`, { method: 'POST', body: JSON.stringify({ status: next, note }) });
+              toast(r.message || '已更新');
+              loadInquiries();
+            } catch (e) {
+              toast(e.message, true);
+              b.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function loadDemands() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const data = await api('/api/admin/demands');
+        const pending = data.items.filter((x) => x.status === '待审核');
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${data.total}</b><span>全部需求</span></div>
+            <div class="stat"><b>${pending.length}</b><span>待审核</span></div>
+          </div>
+          ${data.items.length
+            ? data.items.map((it) => `
+              <article class="card" data-id="${it.id}">
+                <div class="top">
+                  <div><b>${esc(it.title)}</b> <span class="badge">${esc(it.status)}</span> <span class="badge">${esc(it.source || '')}</span></div>
+                  <span class="hint">${esc(timeText(it.created_at))}</span>
+                </div>
+                <div class="meta">
+                  <span>${esc(it.type || '')} · ${esc(it.industry || '不限')} · ${esc(it.street || '全域')}</span>
+                  <span>联系人：${esc(it.contact)} · ${esc(it.phone)}</span>
+                  <span>规模：${esc(it.area_need || '—')} · 预算：${esc(it.budget || '—')}</span>
+                </div>
+                ${it.detail ? `<div class="msg">${esc(it.detail)}</div>` : ''}
+                <div class="ops">
+                  ${['待审核', '对接中', '已上架', '已驳回'].map((s) => `<button class="btn btn-sm ${it.status === s ? 'btn-primary' : ''}" data-role="set" data-status="${s}">${s}</button>`).join('')}
+                </div>
+              </article>`).join('')
+            : '<div class="empty">暂无需求提交</div>'}
+        `;
+        box.querySelectorAll('[data-role="set"]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            const card = b.closest('.card');
+            b.disabled = true;
+            try {
+              await api(`/api/admin/demands/${card.dataset.id}`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) });
+              toast(`已更新为「${b.dataset.status}」`);
+              loadDemands();
+            } catch (e) {
+              toast(e.message, true);
+              b.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function load() {
+      if (tab === 'inquiries') loadInquiries();
+      else loadDemands();
+    }
+
+    document.querySelectorAll('.tabs button').forEach((b) => {
+      b.addEventListener('click', () => {
+        tab = b.dataset.tab;
+        document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+        load();
+      });
+    });
+    $('saveToken').addEventListener('click', () => {
+      token = $('token').value.trim();
+      localStorage.setItem('rong_admin_token', token);
+      toast('令牌已保存');
+      load();
+    });
+    $('refresh').addEventListener('click', load);
+
+    if (token) load();
+    else $('panel').innerHTML = '<div class="empty">请填写管理令牌后点击“保存令牌”。</div>';
+  </script>
+</body>
+</html>

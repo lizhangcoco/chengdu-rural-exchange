@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, emptyBox, industryMeta } from '../ui.js';
+import { esc, num, money, emptyBox, industryMeta, openDrawer, dateTime } from '../ui.js';
 
 export async function render(view, { state }) {
   const industries = state.industries;
@@ -10,9 +10,13 @@ export async function render(view, { state }) {
       <div class="section-head" style="padding-top:20px">
         <div>
           <h2>投资主体</h2>
-          <p>按业态与投资规模分类，与交易项目库双向推送、定期更新。库内主体由成交公示中的竞得主体聚合生成，均为真实参与天府新区农村产权交易的投资主体。</p>
+          <p>库内主体全部由新平台成交公告的受让方（竞得方）聚合生成，随每 30 分钟同步更新，不含手工录入；点击主体可查看对应成交项目与公告原文。</p>
         </div>
         <a class="more" href="#/projects">匹配项目 →</a>
+      </div>
+
+      <div class="note" style="margin-bottom:14px;line-height:1.8">
+        <b>数据说明：</b>主体名称、成交宗数与金额均来自成交公告字段与项目库聚合，不虚构主体；数据更新 <b id="ivSync">—</b>。
       </div>
 
       <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">
@@ -46,6 +50,32 @@ export async function render(view, { state }) {
 
   const listEl = document.getElementById('ivList');
 
+  function showDeals(v) {
+    const rows = v.dealList || [];
+    openDrawer({
+      title: `${v.name} · 成交项目`,
+      body: `
+        <div class="note" style="margin-bottom:12px;line-height:1.8">主体类型：${esc(v.type)} · 成交 ${num(v.deals)} 宗 · 规模 ${money(v.amount)}。以下记录均来自新平台成交公告，可打开项目详情或公告原文核对。</div>
+        ${rows.length
+          ? `<div class="list-rows">${rows
+              .map(
+                (d) => `<div class="row-wrap">
+                  <a class="row-item" data-close href="#/project/${esc(d.projectId)}" style="padding:8px">
+                    <div class="row-main">
+                      <span class="row-title" style="font-size:var(--fs-sm)">${esc(d.xmname)}</span>
+                      <div class="row-meta"><span class="mono">${esc(d.xmbh || d.projectId || '')}</span><span>${esc(d.dealAt || '—')}</span><span>成交 ${money(d.amount)}</span></div>
+                      <div class="row-meta"><span>转让方 ${esc(d.owner || '—')}</span></div>
+                    </div>
+                  </a>
+                  ${d.sourceUrl ? `<a class="row-ext" href="${esc(d.sourceUrl)}" target="_blank" rel="noopener noreferrer">公告原文</a>` : ''}
+                </div>`
+              )
+              .join('')}</div>`
+          : '<div class="empty"><b>暂无成交明细</b><div>该主体成交记录尚未同步。</div></div>'}
+      `
+    });
+  }
+
   async function load() {
     listEl.innerHTML = '<div class="skeleton loading-block"></div>';
     const data = await get('/investors', { industry: st.industry, scale: st.scale, q: st.q });
@@ -53,6 +83,8 @@ export async function render(view, { state }) {
     document.getElementById('ivTotal').textContent = `${num(data.all)} 家`;
     document.getElementById('ivDeals').textContent = `${num(data.totalDeals)} 宗`;
     document.getElementById('ivAmount').textContent = money(data.items.reduce((a, x) => a + x.amount, 0));
+    const syncEl = document.getElementById('ivSync');
+    if (syncEl) syncEl.textContent = dateTime(data.updatedAt);
 
     const scaleBox = document.getElementById('ivScale');
     if (scaleBox.children.length <= 1) {
@@ -67,6 +99,7 @@ export async function render(view, { state }) {
       return;
     }
     const visible = data.items.slice(0, 24);
+    const byName = new Map(data.items.map((x) => [x.name, x]));
     listEl.innerHTML = `
       <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 个主体${data.items.length > 24 ? `，当前展示成交规模前 24 个` : ''}</div>
       <div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -75,7 +108,10 @@ export async function render(view, { state }) {
             (v) => `<article class="panel">
               <div class="panel-body">
                 <div class="flex between center gap-8">
-                  <span class="badge badge-key">${esc(v.scale)}</span>
+                  <div class="flex gap-8">
+                    <span class="badge badge-key">${esc(v.scale)}</span>
+                    <span class="badge badge-ghost">${esc(v.type)}</span>
+                  </div>
                   <span class="small muted">${num(v.deals)} 宗成交</span>
                 </div>
                 <h3 style="font-size:var(--fs-base);margin:9px 0 8px;line-height:1.45">${esc(v.name)}</h3>
@@ -89,10 +125,11 @@ export async function render(view, { state }) {
                 <div class="row-meta" style="margin-top:10px">
                   <span>${esc(v.streets.join('、') || '—')}</span>
                 </div>
+                <div class="small muted" style="margin-top:6px">转让方：${esc(v.owners.slice(0, 2).join('、') || '—')}${v.owners.length > 2 ? ' 等' : ''}</div>
                 <div class="hr-dashed"></div>
                 <div class="flex between center">
                   <span class="small muted">成交规模 ${money(v.amount)}</span>
-                  <span class="small muted">${esc(v.firstDeal)} 起</span>
+                  <button class="btn btn-ghost btn-sm" data-inv="${esc(v.name)}">成交项目</button>
                 </div>
               </div>
             </article>`
@@ -100,9 +137,16 @@ export async function render(view, { state }) {
           .join('')}
       </div>
       <div class="note mt-16">
-        <b>说明：</b>投资主体库从平台注册主体与历次参与竞价的主体汇集而成，当前展示的是已在天府新区农村产权交易平台成交的竞得主体。
-        如需定向对接某类投资人，可由平台按业态与投资规模匹配合适主体，联系电话 028-64572723。
+        <b>说明：</b>投资主体库由新平台成交公告的受让方（竞得方）聚合而成，随项目库同步更新；每条记录均可追溯到对应成交项目与公告原文，平台不虚构主体。
+        如需按业态与投资规模定向匹配投资人，可联系电话 028-64572723。
       </div>`;
+
+    listEl.querySelectorAll('[data-inv]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const v = byName.get(b.dataset.inv);
+        if (v) showDeals(v);
+      });
+    });
   }
 
   document.getElementById('ivInd').addEventListener('click', (e) => {

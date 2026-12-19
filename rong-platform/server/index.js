@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import config from './config.js';
 import { dispatch } from './api.js';
-import { runSync, lastSync } from './crawler.js';
+import { runSync, lastSync, repairStreetCodes } from './crawler.js';
 import { loadSeed, getMeta } from './db.js';
 import { rawRequest } from './http.js';
 
@@ -201,6 +201,8 @@ async function pollOnce() {
 }
 
 loadSeed();
+const streetFixed = repairStreetCodes();
+if (streetFixed) console.log(`[修复] 街道归属补全 ${streetFixed} 个项目`);
 
 server.listen(config.port, config.host, async () => {
   console.log(`蓉交易 · 天府新区招商综合服务平台已启动：http://${config.host}:${config.port}`);
