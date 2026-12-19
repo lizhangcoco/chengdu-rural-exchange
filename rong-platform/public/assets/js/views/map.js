@@ -98,6 +98,7 @@ export async function render(view, { state, query }) {
           <div class="panel-scroll" id="mapPanel"></div>
         </aside>
       </div>
+      <p class="range-note"><b>统计范围：</b>挂牌 ${esc(mapData.range?.publishFrom || '—')} 至 ${esc(mapData.range?.publishTo || '—')} · 成交 ${esc(mapData.range?.dealFrom || '—')} 至 ${esc(mapData.range?.dealTo || '—')}（源站发布时间，与项目库同一套数据）</p>
       ${caliberBox([
         { name: '在库交易项目', text: mapData.caliber?.projectTotal },
         { name: '挂牌面积', text: mapData.caliber?.areaMu },

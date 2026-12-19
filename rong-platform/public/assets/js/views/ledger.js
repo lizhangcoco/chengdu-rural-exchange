@@ -20,7 +20,7 @@ export async function render(view) {
 
       <div class="kpi-grid" style="margin-top:0">
         ${[
-          { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `覆盖 ${num(k.villagesCovered)} 个村（社区）`, tip: cal.projectTotal },
+          { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `${num(k.subjectTotal)} 个标的 · ${num(k.multiListingGroups)} 个标的多次挂牌`, tip: cal.projectTotal },
           { label: '成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}%`, tip: cal.dealTotal },
           { label: '挂牌面积', value: num(k.areaMu, 0), unit: '亩', foot: `${num(k.areaMissing)} 宗未标注面积，不计入`, tip: cal.areaMu },
           { label: '年化租金成交额', value: moneyShort(k.rentAmount), unit: '元', foot: '元/年、元/亩/年口径合计', tip: cal.rentAmount },
@@ -28,6 +28,7 @@ export async function render(view) {
           { label: '可继续对接', value: num(k.projectOpen), unit: '宗', foot: `报名中 ${num(k.signing)} 宗`, tip: cal.projectOpen }
         ].map(kpiCard).join('')}
       </div>
+      <p class="range-note"><b>统计范围：</b>挂牌 ${esc(data.range.publishFrom)} 至 ${esc(data.range.publishTo)} · 成交 ${esc(data.range.dealFrom)} 至 ${esc(data.range.dealTo)}（源站发布时间，库内全部历史记录）</p>
 
       <div class="panel" style="margin-top:18px">
         <div class="panel-head">

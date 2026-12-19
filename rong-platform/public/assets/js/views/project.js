@@ -43,6 +43,7 @@ export async function render(view, { params, state }) {
               <div class="flex center gap-8" style="flex-wrap:wrap">
                 ${indBadge(p.industry, state.industries)}
                 ${statusBadge(p)}
+                ${p.listingCount > 1 ? `<span class="badge badge-ghost">共 ${num(p.listingCount)} 次挂牌</span>` : ''}
                 <span class="badge badge-ghost">${esc(p.zcgltypeName)}</span>
                 ${p.is_key ? '<span class="badge badge-key">重点推荐</span>' : ''}
               </div>
@@ -71,6 +72,32 @@ export async function render(view, { params, state }) {
               </table>
             </div>
           </div>
+
+          ${
+            p.listings && p.listings.length > 1
+              ? `<div class="panel" style="margin-top:16px">
+                  <div class="panel-head"><h3>同一标的挂牌记录</h3><span class="hint">共 ${num(p.listings.length)} 次挂牌，均保留原始公告</span></div>
+                  <div class="panel-body tight">
+                    <div class="list-rows">
+                      ${p.listings
+                        .map(
+                          (l) => `<a class="row-item" href="#/project/${esc(l.zcfxxid)}">
+                            <div class="row-main">
+                              <span class="row-title">项目编号 ${esc(l.xmbh || '—')}</span>
+                              <div class="row-meta">
+                                <span>发布 ${esc(date(l.publish_at))}</span>
+                                <span>${l.has_deal ? '已成交' : esc(l.status || '—')}</span>
+                              </div>
+                            </div>
+                            <div class="row-side"><span class="row-amount">${l.price ? `${num(l.price)} <small>${esc(l.price_unit || '')}</small>` : '面议'}</span></div>
+                          </a>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
 
           ${
             parcels.length

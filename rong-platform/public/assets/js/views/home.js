@@ -1,17 +1,9 @@
 import { get } from '../api.js';
 import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, kpiCard, caliberBox } from '../ui.js';
 
-const heroMetrics = (k) => `
-  <div class="hero-metrics">
-    <div class="hero-metric"><b>${num(k.projectTotal)}<i>宗</i></b><span>在库交易项目（按项目编号去重）</span></div>
-    <div class="hero-metric"><b>${num(k.dealTotal)}<i>宗</i></b><span>成交公告（与项目一一对应）</span></div>
-    <div class="hero-metric"><b>${num(k.dealRate, 1)}<i>%</i></b><span>项目成交率</span></div>
-    <div class="hero-metric"><b>${num(k.streetsCovered)}<i>个街道</i></b><span>覆盖 ${num(k.villagesCovered)} 个村（社区）</span></div>
-  </div>`;
-
-function kpiCards(k, cal = {}) {
+const kpiCards = (k, cal = {}) => {
   const cards = [
-    { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `可继续对接 ${num(k.projectOpen)} 宗 · 报名中 ${num(k.signing)} 宗`, tip: cal.projectTotal },
+    { label: '在库交易项目', value: num(k.projectTotal), unit: '宗', foot: `覆盖 ${num(k.subjectTotal)} 个标的 · ${num(k.multiListingGroups)} 个标的多次挂牌 · 可对接 ${num(k.projectOpen)} 宗`, tip: cal.projectTotal },
     { label: '累计成交宗数', value: num(k.dealTotal), unit: '宗', foot: `成交率 ${num(k.dealRate, 1)}% · 溢价成交 ${num(k.premiumDeals)} 宗`, tip: cal.dealTotal },
     { label: '挂牌面积', value: num(k.areaMu, 0), unit: '亩', foot: `亩当量合计 · ${num(k.areaMissing)} 宗未标注面积`, tip: cal.areaMu },
     { label: '年化租金成交额', value: moneyShort(k.rentAmount), unit: '元', foot: '仅“元/年、元/亩/年”口径', tip: cal.rentAmount },
@@ -19,7 +11,7 @@ function kpiCards(k, cal = {}) {
     { label: '近 30 天新增挂牌', value: num(k.newProjects30), unit: '宗', foot: '按源站发布时间统计', tip: cal.newProjects30 }
   ];
   return `<div class="kpi-grid">${cards.map(kpiCard).join('')}</div>`;
-}
+};
 
 const steps = [
   { n: '01', t: '摸底建档', d: '逐宗核查权属、面积、现状与规划管控，形成资源、问题、措施三张清单，按可交易、可招商、暂缓盘活三类入库。' },
@@ -52,12 +44,12 @@ export async function render(view, { state, navigate, query }) {
           <a class="btn" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.28)" href="#/map">打开资源地图</a>
           <a class="btn" style="background:transparent;color:#ffd7a4;border-color:rgba(242,146,37,.55)" href="#/demands?post=1">发布需求</a>
         </div>
-        ${heroMetrics(k)}
       </div>
     </section>
 
     <div class="wrap">
       ${kpiCards(k, cal)}
+      <p class="range-note"><b>统计范围：</b>挂牌 ${esc(ov.range.publishFrom)} 至 ${esc(ov.range.publishTo)} · 成交 ${esc(ov.range.dealFrom)} 至 ${esc(ov.range.dealTo)}（源站发布时间，库内全部历史记录；挂牌按项目编号去重，同一标的多次挂牌合并展示）</p>
       ${caliberBox([
         { name: '覆盖范围', text: `${k.streetsCovered} 个街道 / ${k.villagesCovered} 个村（社区）；另有 ${k.unknownStreet} 宗源站未标注街道，单列统计，不计入覆盖数。` },
         { name: '溢价成交', text: `当前 ${k.premiumDeals} 宗（底价成交 ${k.baseDeals} 宗）。${String(cal.premiumDeals || '').replace(/^溢价成交：/, '')}` },

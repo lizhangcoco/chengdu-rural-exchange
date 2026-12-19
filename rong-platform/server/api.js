@@ -73,6 +73,7 @@ function projectRow(r) {
     ...rest,
     images: parseList(r.images),
     zcgltypeName: ZCGLTYPE_NAME[r.zcgltype] || '其他资源',
+    listingCount: r.listing_count || 1,
     publishDate: (r.publish_at || '').slice(0, 10)
   };
 }
@@ -87,7 +88,7 @@ export const CALIBER = {
   projectTotal: '在库交易项目：按源站项目编号（xmbh）去重统计，一个项目多次挂牌只计 1 宗，含已成交项目。',
   projectOpen: '可继续对接：未被任何成交公告关联的项目（has_deal = 0），含挂牌结束未成交与报名中项目。',
   signing: '报名中：源站挂牌状态为“报名中”的项目，随同步更新。',
-  dealTotal: '成交宗数：按成交公告编号去重统计；本项目库中 1 条成交公告对应 1 个项目，因此与已成交项目数一致。',
+  dealTotal: '成交宗数：按成交公告编号去重统计；本项目库中 1 条成交公告对应 1 个项目，因此与已成交项目数一致。仅统计库内已关联项目的成交公告，源站仅发布成交、无对应挂牌公告的个别记录不在此口径内。',
   dealRate: '成交率 = 已成交项目数 ÷ 在库项目总数，保留 1 位小数。',
   areaMu: '挂牌面积：按源站面积折算亩当量（㎡ ÷ 666.67）后合计；未标注面积的宗次不计入，单宗超过 10 万亩的异常值不计入。',
   streetsCovered: '街道覆盖：按项目行政区划代码识别，覆盖天府新区直管区 9 个街道。',
@@ -116,7 +117,7 @@ function metricsPayload() {
       COUNT(DISTINCT CASE WHEN village <> '' THEN village END) villages,
       SUM(CASE WHEN street_code NOT LIKE '510190%' THEN 1 ELSE 0 END) unknown_street,
       SUM(CASE WHEN publish_at >= ? THEN 1 ELSE 0 END) last30,
-      MAX(publish_at) latest_publish
+      MIN(publish_at) min_publish, MAX(publish_at) latest_publish
     FROM projects`).get(since30);
   const d = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT project_id) projects,
       SUM(CASE WHEN deal_amount IS NULL OR deal_amount <= 0 THEN 1 ELSE 0 END) amount_missing,
@@ -127,7 +128,7 @@ function metricsPayload() {
       SUM(CASE WHEN premium IS NOT NULL THEN 1 ELSE 0 END) premium_base,
       SUM(CASE WHEN premium > 0 THEN 1 ELSE 0 END) premium_deals,
       SUM(CASE WHEN premium = 0 THEN 1 ELSE 0 END) base_deals,
-      MAX(deal_at) latest_deal
+      MIN(deal_at) min_deal, MAX(deal_at) latest_deal
     FROM deals`).get(EQUITY_UNIT, EQUITY_UNIT, EQUITY_UNIT);
   const dm = db.prepare(`SELECT COUNT(*) total,
       SUM(CASE WHEN status = '已发布' THEN 1 ELSE 0 END) published,
@@ -142,13 +143,39 @@ function metricsPayload() {
   const inquiries = db.prepare('SELECT COUNT(*) c FROM inquiries').get().c || 0;
   const total = p.total || 0;
   const dealt = p.dealt || 0;
+  const legacyProjects = db.prepare("SELECT COUNT(*) c FROM projects WHERE zcfxxid NOT LIKE 'tfxq-%'").get().c || 0;
+  const legacyDeals = db.prepare("SELECT COUNT(*) c FROM deals WHERE id NOT LIKE 'tfxq-%'").get().c || 0;
+  const ml = db.prepare(`SELECT COUNT(*) groups, COALESCE(SUM(c), 0) records
+    FROM (SELECT xmname, COUNT(*) c FROM projects GROUP BY xmname HAVING c > 1)`).get();
+  const multiListingGroups = ml.groups || 0;
+  const multiListingRecords = ml.records || 0;
+  const subjectTotal = total - (multiListingRecords - multiListingGroups);
+  const day = (s) => String(s || '').slice(0, 10);
+  const range = {
+    publishFrom: day(p.min_publish),
+    publishTo: day(p.latest_publish),
+    dealFrom: day(d.min_deal),
+    dealTo: day(d.latest_deal)
+  };
+  const caliber = {
+    ...CALIBER,
+    subjectTotal: `标的数：同一项目名称的多次挂牌归并为 1 个标的，页面列表保留最新一条主记录并标注挂牌次数；挂牌公告本身不删除。`,
+    projectTotal: `${CALIBER.projectTotal}统计范围：${range.publishFrom} 至 ${range.publishTo}（源站挂牌发布时间，非入库时间），为源站可检索到的全部历史，未发现更早未采集记录；其中旧系统历史合并 ${legacyProjects} 宗、新平台 ${total - legacyProjects} 宗。`,
+    dealTotal: `${CALIBER.dealTotal}统计范围：${range.dealFrom} 至 ${range.dealTo}（成交公告/公示时间）；其中旧系统历史 ${legacyDeals} 宗、新平台 ${(d.total || 0) - legacyDeals} 宗。`
+  };
   return {
     updatedAt: getMeta('last_sync_at'),
     schedule: { intervalSeconds: config.portal2.pollSeconds, jitterSeconds: config.portal2.pollJitterSeconds },
     dataCutoff: { publish: getMeta('data_cutoff_publish'), deal: getMeta('data_cutoff_deal') },
+    range,
     kpis: {
       projectTotal: total,
       projectUid: p.uid || 0,
+      subjectTotal,
+      multiListingGroups,
+      multiListingRecords,
+      legacyProjects,
+      newProjects: total - legacyProjects,
       projectDealt: dealt,
       projectOpen: p.open || 0,
       signing: p.signing || 0,
@@ -162,6 +189,8 @@ function metricsPayload() {
       newProjects30: p.last30 || 0,
       dealTotal: d.total || 0,
       dealProjects: d.projects || 0,
+      legacyDeals,
+      newDeals: (d.total || 0) - legacyDeals,
       amountMissingDeals: d.amount_missing || 0,
       rentAmount: round(d.rent, 0),
       equityAmount: round(d.equity, 0),
@@ -181,7 +210,7 @@ function metricsPayload() {
       demandManual: dm.manual || 0,
       demandDraft: dm.draft || 0
     },
-    caliber: CALIBER
+    caliber
   };
 }
 
@@ -315,9 +344,11 @@ function mapData(query) {
     });
   }
   const list = [...byCode.values()];
+  const meta = metricsPayload();
   return {
     updatedAt: getMeta('last_sync_at'),
-    caliber: CALIBER,
+    caliber: meta.caliber,
+    range: meta.range,
     years,
     industries: INDUSTRIES,
     streets: list,
@@ -587,8 +618,17 @@ export const handlers = {
       price: 'COALESCE(p.price, 0) DESC'
     };
     const order = sortMap[q.sort] || sortMap.publish;
-    const total = db.prepare(`SELECT COUNT(*) c FROM projects p${where}`).get(...params).c;
-    const rows = db.prepare(`SELECT p.* FROM projects p${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    const orderG = order.replace(/\bp\./g, '');
+    /* 同一项目名称的多次挂牌归并为一条主记录（保留最新），挂牌公告不删除 */
+    const total = db.prepare(`SELECT COUNT(DISTINCT p.xmname) c FROM projects p${where}`).get(...params).c;
+    const announcements = db.prepare(`SELECT COUNT(*) c FROM projects p${where}`).get(...params).c;
+    const multiListingGroups = db.prepare(`SELECT COUNT(*) c FROM (
+      SELECT p.xmname FROM projects p${where} GROUP BY p.xmname HAVING COUNT(*) > 1)`).get(...params).c;
+    const rows = db.prepare(`WITH f AS (SELECT p.* FROM projects p${where}),
+      g AS (SELECT f.*, COUNT(*) OVER (PARTITION BY f.xmname) listing_count,
+        ROW_NUMBER() OVER (PARTITION BY f.xmname ORDER BY COALESCE(f.publish_at, f.created_at) DESC, f.xmbh DESC) rn
+        FROM f)
+      SELECT * FROM g WHERE rn = 1 ORDER BY ${orderG} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize).map(projectRow);
     const facets = {
       industries: db.prepare('SELECT industry key, COUNT(*) n FROM projects GROUP BY industry').all(),
@@ -598,13 +638,15 @@ export const handlers = {
     };
     return {
       total,
+      announcements,
+      multiListingGroups,
       page,
       pageSize,
       pages: Math.ceil(total / pageSize),
       items: rows,
       facets,
       updatedAt: getMeta('last_sync_at'),
-      caliber: CALIBER.projectTotal
+      caliber: metricsPayload().caliber.projectTotal
     };
   },
   'GET /api/projects/:id': (q, params) => {
@@ -612,9 +654,11 @@ export const handlers = {
     if (!row) return null;
     const detail = parseList(row.detail_json);
     const deal = db.prepare('SELECT * FROM deals WHERE project_id = ? ORDER BY deal_at DESC LIMIT 1').get(params.id);
+    const listings = db.prepare(`SELECT zcfxxid, xmbh, publish_at, status, has_deal, price, price_unit
+      FROM projects WHERE xmname = ? ORDER BY COALESCE(publish_at, created_at) DESC, xmbh DESC`).all(row.xmname);
     const similar = db.prepare(`SELECT zcfxxid, xmname, street, industry, area, area_unit, price, price_unit, status
       FROM projects WHERE street_code = ? AND industry = ? AND zcfxxid != ? LIMIT 4`).all(row.street_code, row.industry, params.id);
-    return { ...projectRow(row), detail, deal: deal || null, similar };
+    return { ...projectRow(row), detail, deal: deal || null, listings, listingCount: listings.length, similar };
   },
   'GET /api/deals': (q) => {
     const page = Math.max(1, Number(q.page) || 1);

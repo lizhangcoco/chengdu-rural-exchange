@@ -241,6 +241,12 @@ ul, ol { margin: 0; padding-left: 1.1em; }
   font-size: 10px; line-height: 1; font-style: normal; cursor: help;
 }
 .kpi-tip:hover, .kpi-tip:focus { border-color: var(--gold); color: var(--gold); }
+.range-note {
+  margin: 12px 0 0; padding: 8px 12px; border-radius: 8px;
+  background: rgba(11, 51, 130, .04); border: 1px dashed var(--line-2);
+  font-size: var(--fs-xs); color: var(--muted); line-height: 1.7;
+}
+.range-note b { color: #465268; font-weight: 500; }
 .caliber {
   margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: 10px;
   background: #fff; font-size: var(--fs-xs); color: var(--muted);
