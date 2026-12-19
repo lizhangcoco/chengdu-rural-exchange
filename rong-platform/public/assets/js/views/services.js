@@ -87,7 +87,7 @@ export async function render(view) {
       <section class="section" style="padding-bottom:30px">
         <div class="section-head">
           <div><h2>常见问题</h2><p>基层问得最多的问题整理为简明问答，减少重复咨询与往返办理。</p></div>
-          <span class="hint">服务热线 028-64572723</span>
+          <span class="hint">按事项选择服务机构，可在线提交对接需求</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           ${FAQ.map(
@@ -127,7 +127,7 @@ export async function render(view) {
               <div class="hr-dashed"></div>
               <div class="flex between center">
                 <span class="small muted">${esc(s.org)}</span>
-                <a class="btn btn-ghost btn-sm" href="tel:${esc(s.phone)}">对接咨询</a>
+                <a class="btn btn-ghost btn-sm" href="#/demands?post=1">在线咨询</a>
               </div>
             </div>
           </article>`

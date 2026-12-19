@@ -271,7 +271,7 @@ function streetDetail(code) {
     tags: isUnknown ? ['源站未标注街道', '地址待核'] : parseList(meta?.tags),
     industries: isUnknown ? [] : parseList(meta?.industries),
     contact: meta?.contact || '成都农村产权交易所天府新区分公司',
-    phone: meta?.phone || '028-64572723',
+    phone: '',
     stats: {
       projects: p.n || 0,
       area: round(p.area, 1),
@@ -391,16 +391,14 @@ function statusPayload() {
 /* ---------------- 机会清单（后台管理 + 来源标注 + 隐私） ---------------- */
 const DEMAND_STATUS = ['草稿', '已发布', '已下架'];
 const DEMAND_SOURCES = ['源站公告', '人工录入', '平台征集'];
-const HOTLINE = '028-64572723';
 
-/** 前台输出：只展示已发布；未选择公开的手机号统一用平台热线 */
+/** 前台输出：只展示已发布；联系电话作为内部信息留存，不在机会清单公开展示 */
 function demandPublic(r) {
   const area = r.area !== null && r.area !== '' && r.area !== undefined
     ? `${r.area}${r.area_unit ? ` ${r.area_unit}` : ''}` : r.area_need;
   const budget = r.price !== null && r.price !== '' && r.price !== undefined
     ? `${r.price}${r.price_unit ? ` ${r.price_unit}` : ''}` : r.budget;
-  const openPhone = Number(r.phone_public) === 1;
-  return { ...r, area_need: area, budget, phone_public: openPhone ? 1 : 0, phone: openPhone ? r.phone : HOTLINE };
+  return { ...r, area_need: area, budget, phone_public: 0, phone: '' };
 }
 
 /** 后台单条录入/编辑字段校验与归一 */
@@ -562,7 +560,7 @@ export const handlers = {
     if (message.length > 800) return { __status: 400, error: '留言过长，请控制在 800 字以内' };
 
     const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress || 'unknown').trim();
-    if (!allowInquiry(ip)) return { __status: 429, error: '提交过于频繁，请稍后再试或直接致电 028-64572723' };
+    if (!allowInquiry(ip)) return { __status: 429, error: '提交过于频繁，请稍后再试' };
 
     let projectId = null;
     let xmbh = null;

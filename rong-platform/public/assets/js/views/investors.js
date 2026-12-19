@@ -138,7 +138,7 @@ export async function render(view, { state }) {
       </div>
       <div class="note mt-16">
         <b>说明：</b>投资主体库由新平台成交公告的受让方（竞得方）聚合而成，随项目库同步更新；每条记录均可追溯到对应成交项目与公告原文，平台不虚构主体。
-        如需按业态与投资规模定向匹配投资人，可联系电话 028-64572723。
+        如需按业态与投资规模定向匹配投资人，可通过“发布对接需求”提交意向，由平台匹配。
       </div>`;
 
     listEl.querySelectorAll('[data-inv]').forEach((b) => {

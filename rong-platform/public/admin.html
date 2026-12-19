@@ -242,8 +242,7 @@
           ${['草稿', '已发布', '已下架'].map((x) => `<option>${x}</option>`).join('')}
         </select></div>
         <div class="field"><label>联系人</label><input class="input" data-f="contact" maxlength="40" /></div>
-        <div class="field"><label>联系电话</label><input class="input" data-f="phone" maxlength="30" placeholder="手机号或座机" /></div>
-        <div class="field full"><label><input type="checkbox" data-f="phonePublic" /> 公开联系电话（默认不公开，统一展示平台热线 028-64572723）</label></div>
+        <div class="field"><label>联系电话（内部）</label><input class="input" data-f="phone" maxlength="30" placeholder="仅内部留存，不在前台展示" /></div>
         <div class="field"><label>来源类型</label><select class="input" data-f="sourceType">
           ${['源站公告', '人工录入', '平台征集'].map((x) => `<option>${x}</option>`).join('')}
         </select></div>
@@ -251,7 +250,7 @@
         <div class="field full"><label>来源说明</label><input class="input" data-f="sourceNote" maxlength="300" placeholder="如：平台运营整理，非源站公告 / 成交公告原文" /></div>
         <div class="field full"><label>简介</label><textarea data-f="detail" maxlength="2000"></textarea></div>
       </div>
-      <p class="hint" style="margin:10px 0 0">非“源站公告”的条目会在前台标注“人工录入/平台征集”；填写来源链接后前台显示“查看来源”。</p>`;
+      <p class="hint" style="margin:10px 0 0">非“源站公告”的条目会在前台标注“人工录入/平台征集”；填写来源链接后前台显示“查看来源”。联系电话仅内部留存，前台不展示。</p>`;
 
     function fillForm(root, item) {
       const set = (k, v) => {
@@ -274,7 +273,6 @@
       set('status', item.status || '草稿');
       set('contact', item.contact);
       set('phone', item.phone);
-      set('phonePublic', item.phone_public);
       set('sourceType', item.source_type || '人工录入');
       set('sourceUrl', item.source_url);
       set('sourceNote', item.source_note);
@@ -291,7 +289,7 @@
         title: val('title'), type: val('type'), industry: val('industry'), street: val('street'),
         village: val('village'), address: val('address'), area: val('area'), areaUnit: val('areaUnit'),
         price: val('price'), priceUnit: val('priceUnit'), term: val('term'), status: val('status'),
-        contact: val('contact'), phone: val('phone'), phonePublic: val('phonePublic'),
+        contact: val('contact'), phone: val('phone'),
         sourceType: val('sourceType'), sourceUrl: val('sourceUrl'), sourceNote: val('sourceNote'),
         detail: val('detail')
       };
@@ -326,8 +324,8 @@
 
     function openBatch() {
       openModal('批量录入机会', `
-        <p class="hint" style="margin-top:0">粘贴 JSON 数组，每项字段与单条录入一致（title 必填；status 默认草稿；sourceType 默认人工录入）。</p>
-        <textarea id="batchText" style="width:100%;min-height:280px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder='[{"title":"某村冷链项目","type":"招商","street":"永兴街道","village":"井堰村","area":300,"areaUnit":"亩","price":1200,"priceUnit":"元/亩/年","term":"5 年","contact":"平台专员","phone":"028-64572723","detail":"项目简介","sourceType":"人工录入","sourceNote":"用户提供，平台核验","status":"草稿"}]'></textarea>
+        <p class="hint" style="margin-top:0">粘贴 JSON 数组，每项字段与单条录入一致（title 必填；status 默认草稿；sourceType 默认人工录入；phone 仅内部留存，不在前台展示）。</p>
+        <textarea id="batchText" style="width:100%;min-height:280px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px" placeholder='[{"title":"某村冷链项目","type":"招商","street":"永兴街道","village":"井堰村","area":300,"areaUnit":"亩","price":1200,"priceUnit":"元/亩/年","term":"5 年","contact":"平台专员","phone":"13800000000","detail":"项目简介","sourceType":"人工录入","sourceNote":"用户提供，平台核验","status":"草稿"}]'></textarea>
         <p class="hint" style="margin-bottom:0">单次最多 200 条；全部写入草稿后可逐条核验发布。</p>`,
         '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="bGo">导入</button>');
       const root = $('modalRoot');
@@ -378,14 +376,14 @@
             <b>${esc(it.title)}</b>
             <span class="badge ds-${esc(it.status)}">${esc(it.status)}</span>
             <span class="badge src-${esc(it.source_type)}">${esc(it.source_type)}</span>
-            ${Number(it.phone_public) === 1 ? '<span class="badge">电话公开</span>' : '<span class="badge">电话不公开</span>'}
           </div>
           <span class="hint">更新 ${esc(timeText(it.updated_at || it.created_at))}</span>
         </div>
         <div class="meta">
           <span>${esc(it.type || '—')} · ${esc(it.industry || '不限')} · ${esc(loc)}</span>
           <span>面积 ${esc(area)} · 价格 ${esc(price)} · 期限 ${esc(it.term || '—')}</span>
-          <span>联系人：${esc(it.contact || '—')} · ${esc(it.phone || '—')}</span>
+          <span>联系人：${esc(it.contact || '—')}</span>
+          <span>内部电话：${esc(it.phone || '—')}</span>
           <span>新增：${esc(it.created_by || '—')} · 修改：${esc(it.updated_by || '—')}</span>
         </div>
         ${it.address ? `<div class="hint" style="margin-top:6px">坐落：${esc(it.address)}</div>` : ''}

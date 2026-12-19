@@ -96,7 +96,7 @@ export async function render(view, { state, query }) {
                       ? `<div class="ktags mt-12">${p.industries.map((k) => `<span class="ktag" style="border-color:${industryMeta(k, industries).color};color:${industryMeta(k, industries).color}">${esc(industryMeta(k, industries).name)}</span>`).join('')}</div>`
                       : ''
                   }
-                  <div class="form-hint mt-12">本条为平台整理的要点摘要，具体申报条件、补贴标准与办理流程以发文机关正式文件为准；可致电 028-64572723 获取政策解读与申报辅导。</div>
+                  <div class="form-hint mt-12">本条为平台整理的要点摘要，具体申报条件、补贴标准与办理流程以发文机关正式文件为准；如需政策解读与申报辅导，可通过“发布对接需求”提交。</div>
                 </div>
               </div>
             </article>`

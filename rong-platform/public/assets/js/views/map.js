@@ -353,8 +353,7 @@ export async function render(view, { state, query }) {
       <div class="mp-section">
         <h4>联系与对接</h4>
         <div class="contact-name">${esc(d.contact)}</div>
-        <div class="contact-tel">${esc(d.phone)}</div>
-        <div class="contact-line">工作日 9:00—17:00 · 可预约看地、政策咨询与挂牌辅导</div>
+        <div class="contact-line">工作日 9:00—17:00 · 可通过项目详情在线对接，或发布对接需求</div>
       </div>
 
       <div class="mp-actions">

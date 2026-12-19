@@ -132,10 +132,8 @@ export async function render(view, { params, state }) {
             <div class="side-body">
               <div class="small muted">项目联系人</div>
               <div class="contact-name">${esc(d.contact || '天府新区农交所服务专员')}</div>
-              <div class="contact-tel">${esc(d.phone || '028-64572723')}</div>
               <div class="contact-line">成都农村产权交易所天府新区分公司</div>
               <div class="flex gap-8 mt-12">
-                <a class="btn btn-primary btn-sm" style="flex:1" href="tel:${esc(d.phone || '02864572723')}">电话咨询</a>
                 <button class="btn btn-ghost btn-sm" style="flex:1" id="bookVisit">在线对接</button>
                 <a class="btn btn-quiet btn-sm pd-ext" style="flex-basis:100%" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
               </div>

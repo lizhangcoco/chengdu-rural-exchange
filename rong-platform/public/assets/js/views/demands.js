@@ -88,13 +88,7 @@ export async function render(view, { state, query }) {
                 </div>
                 ${d.address ? `<div class="small muted" style="margin-top:6px">坐落：${esc(d.address)}</div>` : ''}
                 <div class="hr-dashed"></div>
-                <div class="flex between center">
-                  <span class="small muted">${esc(d.contact || '平台对接专员')} · ${esc(d.phone)}</span>
-                  <div class="flex gap-8">
-                    <a class="btn btn-quiet btn-sm" href="tel:${esc(d.phone)}">电话</a>
-                    <button class="btn btn-ghost btn-sm" data-inquiry="${d.id}" data-title="${esc(d.title)}">联系对接</button>
-                  </div>
-                </div>
+                <button class="btn btn-ghost btn-sm w100" data-inquiry="${d.id}" data-title="${esc(d.title)}">联系对接</button>
                 ${d.source_url ? `<div style="margin-top:8px"><a class="small" href="${esc(d.source_url)}" target="_blank" rel="noopener noreferrer" style="color:#0b3382">查看来源 →</a></div>` : ''}
                 ${d.source_note ? `<div class="small muted" style="margin-top:8px;line-height:1.7">${esc(d.source_note)}</div>` : ''}
               </div>
@@ -146,7 +140,8 @@ export async function render(view, { state, query }) {
           <div class="field"><label>联系人 *</label><input class="input" id="fContact" placeholder="姓名或单位" /></div>
           <div class="field"><label>联系电话 *</label><input class="input" id="fPhone" placeholder="手机号或座机" /></div>
           <div class="field full"><label>需求说明</label><textarea class="textarea" id="fDetail" placeholder="说明用途、时间要求、配套条件等，便于平台精准匹配"></textarea></div>
-        </div>`,
+        </div>
+        <div class="form-hint mt-12">联系电话仅用于平台核验与内部对接，不会在机会清单前台展示。</div>`,
       foot: '<button class="btn btn-primary" id="fSubmit">提交需求</button>',
       onMount: (root, close) => {
         root.querySelector('#fSubmit').addEventListener('click', async () => {
