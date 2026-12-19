@@ -19,11 +19,12 @@ export async function render(view) {
         <button class="btn btn-ghost btn-sm" id="exportCsv">导出 CSV</button>
       </div>
 
-      <div class="kpi-grid" style="margin-top:0">
+      <div class="kpi-grid seven" style="margin-top:0">
         ${[
           { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: `挂牌 ${num(k.listed)} · 成交 ${num(k.dealt)}`, tip: cal.projectTotal },
           { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: `挂牌公告 ${num(k.annListing)} 条`, tip: cal.listed },
-          { label: '成交项目', value: num(k.dealt), unit: '宗', foot: `鉴证 ${num(k.certified)} 宗 · 报名中 ${num(k.signing)} 宗`, tip: cal.dealt },
+          { label: '成交项目', value: num(k.dealt), unit: '宗', foot: `报名中 ${num(k.signing)} 宗`, tip: cal.dealt },
+          { label: '鉴证项目', value: num(k.certified), unit: '宗', foot: `鉴证公告 ${num(k.annCert)} 条 · 按项目编号去重`, tip: cal.certified },
           { label: '终止项目', value: num(k.terminated), unit: '宗', foot: `中止 ${num(k.suspended)} 宗`, tip: cal.terminated },
           { label: '投资主体', value: num(k.investors), unit: '家', foot: `覆盖 ${esc(k.winnerCoverage)} 条成交记录`, tip: cal.investors },
           { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: `街道 ${num(k.streetsCovered)} · 村 ${num(k.villagesCovered)}`, tip: cal.newProjects30 }

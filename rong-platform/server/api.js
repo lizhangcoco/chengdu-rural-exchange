@@ -88,7 +88,7 @@ export const CALIBER = {
   projectTotal: '项目总数：按源站项目编号（xmbh）去重统计，一个项目多次挂牌、成交、鉴证只计 1 个项目，含已终止项目；只统计成都天府新区（510110），不含眉山。',
   listed: '挂牌项目数：至少发布过 1 条挂牌公告（001）的项目数，按项目编号去重。',
   dealt: '成交项目数：至少发布过 1 条成交公告（003）或成交公示（002）的项目数，按项目编号去重；与成交记录 1:1 对应。',
-  certified: '鉴证项目数：发布过交易鉴证公告（004）的项目数，按项目编号去重。',
+  certified: '鉴证项目数：发布过交易鉴证公告（004）的项目数，按项目编号（xmbh）去重；公告条数与项目数分开统计，同一项目多条鉴证公告仍计 1 宗。',
   terminated: '终止项目数：发布过终止公告（006）的项目数，按项目编号去重；含终止后又重新挂牌的项目。',
   projectOpen: '可对接项目：未成交、未鉴证、未终止、未中止的项目（挂牌中、报名中、已结束），按项目编号去重。',
   signing: '报名中：源站报名截止时间晚于当前时间且未成交的项目数，随同步实时更新。',
@@ -142,6 +142,7 @@ function metricsPayload() {
       SUM(CASE WHEN category = '002' THEN 1 ELSE 0 END) notice,
       SUM(CASE WHEN category = '003' THEN 1 ELSE 0 END) deal,
       SUM(CASE WHEN category = '004' THEN 1 ELSE 0 END) cert,
+      COUNT(DISTINCT CASE WHEN category = '004' THEN xmbh END) cert_projects,
       SUM(CASE WHEN category = '005' THEN 1 ELSE 0 END) suspended,
       SUM(CASE WHEN category = '006' THEN 1 ELSE 0 END) terminated,
       SUM(CASE WHEN category = '009' THEN 1 ELSE 0 END) changed
@@ -173,6 +174,7 @@ function metricsPayload() {
     listed: `${CALIBER.listed}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     dealt: `${CALIBER.dealt}统计范围：${span(range.dealFrom, range.dealTo)}（成交公告/公示时间）。`,
     terminated: `${CALIBER.terminated}统计范围：${span(range.publishFrom, range.publishTo)}。`,
+    certified: `${CALIBER.certified}当前库内鉴证公告（004）${ann.cert || 0} 条，去重后 ${ann.cert_projects || 0} 宗；统计范围：${span(range.publishFrom, range.publishTo)}。`,
     projectOpen: `${CALIBER.projectOpen}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     investors: `${CALIBER.investors}统计范围：${span(range.dealFrom, range.dealTo)}；覆盖 ${d.winner_ok || 0}/${d.total || 0} 条成交记录。`,
     newProjects30: `${CALIBER.newProjects30}统计范围：${span(range.publishFrom, range.publishTo)}。`
@@ -189,6 +191,7 @@ function metricsPayload() {
       listed: p.listed || 0,
       dealt,
       certified: p.certified || 0,
+      certProjects: ann.cert_projects || 0,
       terminated: p.terminated || 0,
       suspended: p.suspended || 0,
       projectOpen: p.open || 0,
@@ -523,6 +526,7 @@ function statusPayload() {
   const counts = {
     projects: k.projectTotal,
     deals: k.dealTotal,
+    certified: k.certified,
     demands: k.demandTotal,
     demandsPublished: k.demandPublished,
     inquiries: k.inquiries,

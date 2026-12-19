@@ -70,13 +70,14 @@ export async function render(view) {
               <div class="mp-stats" style="margin-top:0">
                 <div class="mp-stat"><b>${num(s.counts.projects)}</b><span>项目（按编号去重）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.deals)}</b><span>成交公告</span></div>
+                <div class="mp-stat"><b>${num(s.counts.certified)}</b><span>鉴证项目（去重）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.investors)}</b><span>投资主体（去重）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.policies)}</b><span>政策条目（平台整理）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.services)}</b><span>服务事项（平台整理）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.demands)}</b><span>机会清单（全部状态）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.inquiries || 0)}</b><span>对接申请</span></div>
               </div>
-              <p class="small muted" style="margin-top:10px;line-height:1.8">项目按源站项目编号去重，成交按成交公告编号去重；机会清单含草稿与已下架（其中已发布 ${num(s.counts.demandsPublished || 0)} 条）；政策与服务为平台整理条目，不随源站同步。</p>
+              <p class="small muted" style="margin-top:10px;line-height:1.8">项目、成交、鉴证均按源站项目编号去重（鉴证公告条数见公告明细，不与项目数混用）；机会清单含草稿与已下架（其中已发布 ${num(s.counts.demandsPublished || 0)} 条）；政策与服务为平台整理条目，不随源站同步。</p>
             </div>
           </div>
 
