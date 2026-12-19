@@ -2,14 +2,15 @@ import { get } from '../api.js';
 import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, kpiCard, caliberBox } from '../ui.js';
 
 const kpiCards = (k, cal = {}) => {
+  const pct30 = k.projectTotal ? ((k.newProjects30 / k.projectTotal) * 100).toFixed(1) : null;
   const cards = [
-    { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: `挂牌 ${num(k.listed)} · 成交 ${num(k.dealt)} · 终止 ${num(k.terminated)}`, tip: cal.projectTotal },
-    { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: `挂牌公告 ${num(k.annListing)} 条 · 按项目编号去重`, tip: cal.listed },
-    { label: '成交项目', value: num(k.dealt), unit: '宗', foot: `报名中 ${num(k.signing)} 宗 · 可对接 ${num(k.projectOpen)} 宗`, tip: cal.dealt },
-    { label: '鉴证项目', value: num(k.certified), unit: '宗', foot: `鉴证公告 ${num(k.annCert)} 条 · 按项目编号去重`, tip: cal.certified },
-    { label: '终止项目', value: num(k.terminated), unit: '宗', foot: `中止 ${num(k.suspended)} 宗`, tip: cal.terminated },
-    { label: '投资主体', value: num(k.investors), unit: '家', foot: `覆盖 ${esc(k.winnerCoverage)} 条成交记录`, tip: cal.investors },
-    { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: `街道 ${num(k.streetsCovered)} 个 · 村 ${num(k.villagesCovered)} 个`, tip: cal.newProjects30 }
+    { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: [`挂牌 ${num(k.listed)} 宗`, `成交 ${num(k.dealt)} 宗`], tip: cal.projectTotal },
+    { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: [`挂牌公告 ${num(k.annListing)} 条`, '按项目编号去重'], tip: cal.listed },
+    { label: '成交项目', value: num(k.dealt), unit: '宗', foot: [`报名中 ${num(k.signing)} 宗`, `可对接 ${num(k.projectOpen)} 宗`], tip: cal.dealt },
+    { label: '鉴证项目', value: num(k.certified), unit: '宗', foot: [`鉴证公告 ${num(k.annCert)} 条`, `覆盖 ${num(k.certified)}/${num(k.projectTotal)} 宗`], tip: cal.certified },
+    { label: '终止项目', value: num(k.terminated), unit: '宗', foot: [`终止公告 ${num(k.annTerminated)} 条`, `覆盖 ${num(k.terminated)}/${num(k.projectTotal)} 宗`], tip: cal.terminated },
+    { label: '投资主体', value: num(k.investors), unit: '家', foot: [`覆盖 ${esc(k.winnerCoverage)} 条成交`, `按受让方去重 ${num(k.investors)} 家`], tip: cal.investors },
+    { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: ['按源站发布时间统计', pct30 ? `占项目总数 ${pct30}%` : '暂无数据'], tip: cal.newProjects30 }
   ];
   return `<div class="kpi-grid seven">${cards.map(kpiCard).join('')}</div>`;
 };

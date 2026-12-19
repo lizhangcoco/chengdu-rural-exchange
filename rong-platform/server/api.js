@@ -170,7 +170,7 @@ function metricsPayload() {
   };
   const caliber = {
     ...CALIBER,
-    projectTotal: `${CALIBER.projectTotal}统计范围：${span(range.publishFrom, range.publishTo)}（源站发布时间，MIN/MAX 实时计算）。`,
+    projectTotal: `${CALIBER.projectTotal}覆盖 ${p.streets || 0} 个街道 / ${p.villages || 0} 个村（社区），另有 ${p.unknown_street || 0} 宗源站未标注街道单列；统计范围：${span(range.publishFrom, range.publishTo)}（源站发布时间，MIN/MAX 实时计算）。`,
     listed: `${CALIBER.listed}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     dealt: `${CALIBER.dealt}统计范围：${span(range.dealFrom, range.dealTo)}（成交公告/公示时间）。`,
     terminated: `${CALIBER.terminated}统计范围：${span(range.publishFrom, range.publishTo)}。`,

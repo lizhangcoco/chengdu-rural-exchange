@@ -124,12 +124,14 @@ export function emptyBox(title, sub = '') {
   return `<div class="empty"><b>${esc(title)}</b>${sub ? `<div>${esc(sub)}</div>` : ''}</div>`;
 }
 
-/** 统一 KPI 卡片：label / value / unit / foot / tip（口径说明） */
+/** 统一 KPI 卡片：label / value / unit / foot（字符串或小指标数组）/ tip（口径说明） */
 export function kpiCard({ label, value, unit = '', foot = '', tip = '' }) {
+  const items = (Array.isArray(foot) ? foot : [foot]).filter(Boolean).map((t) => `<span>${esc(t)}</span>`);
+  const footHtml = items.join('<i class="kpi-foot-sep" aria-hidden="true">·</i>');
   return `<div class="kpi">
     <div class="kpi-label">${esc(label)}${tip ? `<i class="kpi-tip" title="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}">i</i>` : ''}</div>
     <div class="kpi-value">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</div>
-    ${foot ? `<div class="kpi-foot">${esc(foot)}</div>` : ''}
+    ${footHtml ? `<div class="kpi-foot">${footHtml}</div>` : ''}
   </div>`;
 }
 
