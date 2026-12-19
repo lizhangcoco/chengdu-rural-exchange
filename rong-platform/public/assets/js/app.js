@@ -29,6 +29,9 @@ function parseHash() {
 
 let cleanup = null;
 let currentKey = '';
+let refreshHook = null;
+let lastRefreshAt = 0;
+let refreshing = false;
 
 function disposeCharts(container) {
   if (!window.echarts) return;
@@ -69,13 +72,35 @@ async function renderRoute() {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block"></div></div>';
   const isSame = currentKey === `${hit.key}:${JSON.stringify(params)}`;
   currentKey = `${hit.key}:${JSON.stringify(params)}`;
+  refreshHook = null;
   if (!isSame) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   try {
-    cleanup = await mod.render(view, { params, query, state, navigate });
+    const out = await mod.render(view, { params, query, state, navigate });
+    if (typeof out === 'function') {
+      cleanup = out;
+    } else if (out && typeof out === 'object') {
+      cleanup = out.cleanup || null;
+      refreshHook = typeof out.refresh === 'function' ? out.refresh : null;
+    }
     markScrollableTables(view);
   } catch (err) {
     console.error(err);
     view.innerHTML = `<div class="wrap section"><div class="empty"><b>内容加载失败</b><div>${esc(err.message || '未知错误')}</div></div></div>`;
+  }
+}
+
+/* 静默刷新当前视图（不重建筛选与滚动位置） */
+export async function softRefresh(reason = 'timer') {
+  if (refreshing || !refreshHook || document.hidden) return;
+  refreshing = true;
+  try {
+    await refreshHook(reason);
+    lastRefreshAt = Date.now();
+    loadDatabar();
+  } catch (err) {
+    console.warn('数据刷新失败', err);
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -100,19 +125,12 @@ function markScrollableTables(root) {
 }
 
 /* ---------------- 数据同步条 ---------------- */
-function nextSyncText(times) {
-  if (!times || !times.length) return '—';
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false
-  }).format(now).split(':').map(Number);
-  const nowMin = parts[0] * 60 + parts[1];
-  const candidates = times.map((t) => {
-    const [h, mi] = t.split(':').map(Number);
-    return h * 60 + mi;
-  }).sort((a, b) => a - b);
-  const next = candidates.find((c) => c > nowMin);
-  return next === undefined ? `${times[0]}（次日）` : times[candidates.indexOf(next)];
+function pollText(schedule) {
+  if (!schedule) return '近实时同步';
+  if (typeof schedule === 'number') return `每 ${Math.round(schedule / 60)} 分钟`;
+  if (Array.isArray(schedule)) return `每日 ${schedule.join(' / ')}`;
+  const sec = Number(schedule.intervalSeconds) || 0;
+  return sec ? `每 ${Math.max(1, Math.round(sec / 60))} 分钟` : '近实时同步';
 }
 
 async function loadDatabar() {
@@ -123,13 +141,12 @@ async function loadDatabar() {
     const ok = s.lastStatus === 'ok' || s.lastStatus === 'partial';
     const cutoffPublish = (s.cutoffs?.publish || '').slice(0, 10);
     const cutoffDeal = (s.cutoffs?.deal || '').slice(0, 10);
-    const next = nextSyncText(s.schedule);
     box.innerHTML = `
       <span class="databar-item"><i class="pulse ${ok ? '' : 'warn'}"></i>数据同步 <b>${esc(dateTime(s.lastSync))}</b></span>
       <span class="databar-sep">|</span>
       <span class="databar-item">源站数据截止：挂牌 <b>${esc(cutoffPublish || '—')}</b> · 成交 <b>${esc(cutoffDeal || '—')}</b></span>
       <span class="databar-sep">|</span>
-      <span class="databar-item">每日自动同步 ${esc((s.schedule || []).join(' / '))}（北京时间），下次 <b>${esc(next)}</b></span>
+      <span class="databar-item">自动同步 ${esc(pollText(s.schedule))}（北京时间），页面每 60 秒自动刷新</span>
       <span class="databar-sep">|</span>
       <a class="databar-item" href="#/status">查看数据服务与同步记录 →</a>
     `;
@@ -224,6 +241,12 @@ async function boot() {
   loadDatabar();
   renderRoute();
   setInterval(loadDatabar, 5 * 60 * 1000);
+  /* 页面打开/回到前台/定时 60s 静默刷新当前列表或详情 */
+  setInterval(() => {
+    if (Date.now() - lastRefreshAt >= 55_000) softRefresh('timer');
+  }, 15_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) softRefresh('visible'); });
+  window.addEventListener('focus', () => softRefresh('focus'));
 }
 
 boot();

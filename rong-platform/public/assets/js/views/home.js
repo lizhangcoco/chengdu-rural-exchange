@@ -36,7 +36,7 @@ const steps = [
   { n: '04', t: '履约服务', d: '合同体检、欠租处置、鉴证融资与信用记录，把交易前后的服务链全部接起来。' }
 ];
 
-export async function render(view, { state, navigate }) {
+export async function render(view, { state, navigate, query }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:320px"></div></div>';
   const [ov, mapData] = await Promise.all([get('/overview'), get('/map')]);
   const k = ov.kpis;
@@ -234,8 +234,17 @@ export async function render(view, { state, navigate }) {
 
   const onResize = () => charts.forEach((c) => c.resize());
   window.addEventListener('resize', onResize);
-  return () => {
+  const cleanup = () => {
     window.removeEventListener('resize', onResize);
     charts.forEach((c) => c.dispose());
+  };
+  return {
+    cleanup,
+    refresh: async () => {
+      const y = window.scrollY;
+      cleanup();
+      await render(view, { state, navigate, query });
+      window.scrollTo(0, y);
+    }
   };
 }

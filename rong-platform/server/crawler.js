@@ -3,11 +3,28 @@ import config from './config.js';
 import db, { recordSync, setMeta, getMeta } from './db.js';
 import { requestJson } from './http.js';
 import { STREET_BY_NAME, scaleBand } from './geo.js';
+import { normalizeProject, normalizeDeal, statusOf } from './normalize.js';
 
 const P2 = config.portal2;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MU_TO_SQM = 666.6667;
-const REBUILD_FLAG = 'new-portal-v1';
+const MERGED_FLAG = 'merged-v1';
+
+/* 旧系统（成都农交所）仅用于首次历史合并，之后不再轮询 */
+const LEGACY = {
+  apiBase: 'https://cq.cdaee.com:2002',
+  listPath: '/api/CqjyCqzcgl/selectZcfxxAndZcxxExtByZcgltypeToPage',
+  dealPath: '/api/MHJjdt/gsgg/selectCjgsList',
+  imageBase: 'https://cq.cdaee.com:2002/upload',
+  xzcode: '510190',
+  companyId: 6
+};
+const LEGACY_HEADERS = {
+  'Content-Type': 'application/json;charset=UTF-8',
+  operation: 'portal',
+  company: '1',
+  Accept: 'application/json, text/plain, */*'
+};
 
 /* ---------------- 新平台检索接口 ---------------- */
 
@@ -276,6 +293,123 @@ ON CONFLICT(id) DO UPDATE SET
   owner_name=excluded.owner_name, deal_at=excluded.deal_at, sync_hash=excluded.sync_hash, updated_at=excluded.updated_at
 `);
 
+/* ---------------- 旧系统历史合并（仅一次） ---------------- */
+
+function legacyEnvelope(json) {
+  const cand = json?.msg && typeof json.msg === 'object' && (Array.isArray(json.msg.data) || json.msg.totalCount !== undefined)
+    ? json.msg
+    : json;
+  return { total: Number(cand?.totalCount ?? 0), rows: Array.isArray(cand?.data) ? cand.data : [] };
+}
+
+async function legacyPost(pathname, body) {
+  return requestJson(`${LEGACY.apiBase}${pathname}`, {
+    method: 'POST', headers: LEGACY_HEADERS, body: JSON.stringify(body), timeout: P2.timeoutMs
+  });
+}
+
+async function fetchLegacyProjects() {
+  const all = [];
+  let pageNo = 1;
+  let total = Infinity;
+  while (all.length < total && pageNo <= 20) {
+    const json = await legacyPost(LEGACY.listPath, {
+      pageSize: 200, pageNo, zcgltype: 0, xzcode: LEGACY.xzcode,
+      zt: '5', sffb: '1', mh: '1', fbsjstring: '1', mj: ''
+    });
+    const { total: t, rows } = legacyEnvelope(json);
+    total = t || rows.length;
+    all.push(...rows);
+    if (!rows.length || rows.length < 200) break;
+    pageNo += 1;
+  }
+  const seen = new Set();
+  return all.filter((r) => {
+    const id = String(r.zcfxxid);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+async function fetchLegacyDeals() {
+  const all = [];
+  let pageNo = 1;
+  let total = Infinity;
+  while (all.length < total && pageNo <= 20) {
+    const json = await legacyPost(LEGACY.dealPath, {
+      pageNo, pageSize: 100, companyId: LEGACY.companyId, xzcode: LEGACY.xzcode
+    });
+    const { total: t, rows } = legacyEnvelope(json);
+    total = t || rows.length;
+    all.push(...rows);
+    if (!rows.length || rows.length < 100) break;
+    pageNo += 1;
+  }
+  const seen = new Set();
+  return all.filter((r) => {
+    const id = `${r.cqjyZcfxxId}_${r.xmbh}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** 把旧系统历史项目/成交并入库（不删除任何已有数据） */
+export async function mergeLegacyHistory({ onLog = () => {} } = {}) {
+  const startedAt = new Date().toISOString();
+  const cfg = { source: { imageBase: LEGACY.imageBase } };
+
+  onLog('拉取旧系统历史挂牌项目…');
+  const rawProjects = await fetchLegacyProjects();
+  onLog(`旧系统历史项目 ${rawProjects.length} 条`);
+
+  let rawDeals = [];
+  try {
+    onLog('拉取旧系统历史成交…');
+    rawDeals = await fetchLegacyDeals();
+  } catch (err) {
+    console.warn('[合并] 旧系统成交抓取失败', err.message);
+  }
+
+  const dealProjectIds = new Set(
+    db.prepare('SELECT project_id FROM deals WHERE project_id IS NOT NULL').all().map((r) => String(r.project_id))
+  );
+  const dealIds = new Set(db.prepare('SELECT id FROM deals').all().map((r) => r.id));
+  const existing = new Map(
+    db.prepare('SELECT zcfxxid, sync_hash FROM projects').all().map((r) => [r.zcfxxid, r.sync_hash])
+  );
+  let newProjects = 0;
+  let newDeals = 0;
+
+  for (const raw of rawDeals) {
+    const d = normalizeDeal(raw);
+    if (dealIds.has(d.id)) continue;
+    if (d.project_id && dealProjectIds.has(String(d.project_id))) continue;
+    upsertDeal.run(d.id, d.project_id, d.xmbh, d.xmname, d.street_code, d.street, d.zcgltype, d.industry,
+      d.area_mu, d.price_unit, d.list_price, d.deal_price, d.deal_amount, d.list_amount, d.premium,
+      d.winner, d.owner_name, d.deal_at, null, startedAt, d.updated_at);
+    dealIds.add(d.id);
+    if (d.project_id) dealProjectIds.add(String(d.project_id));
+    newDeals += 1;
+  }
+
+  for (const raw of rawProjects) {
+    const row = normalizeProject(raw, cfg);
+    const hash = projectHash(row);
+    if (!existing.has(row.zcfxxid)) newProjects += 1;
+    upsertProject.run(
+      row.zcfxxid, row.xmbh, row.xmname, row.street_code, row.street, row.zone, row.village, row.zcgltype,
+      row.zctype, row.industry, row.scale_band, row.area, row.area_unit, row.area_mu, row.term_years,
+      row.price, row.price_unit, row.annual_amount, row.amount, row.owner_name, row.owner_type, row.address,
+      statusOf(raw, dealProjectIds.has(String(row.zcfxxid))), row.publish_at, row.apply_start, row.apply_end,
+      row.bid_start, row.bid_end, row.images, row.image_count, row.is_key, null, '', hash, startedAt, row.updated_at
+    );
+  }
+
+  return { projects: rawProjects.length, deals: rawDeals.length, newProjects, newDeals };
+}
+
 /* ---------------- 同步 ---------------- */
 
 async function withRetry(label, fn, onLog) {
@@ -294,9 +428,10 @@ async function withRetry(label, fn, onLog) {
 }
 
 /**
- * 全量对齐同步（仅新平台，增量写入）
- * - 新平台没有的项目/成交会被删除，保证页面每一项都能在源站找到
- * - 仅当字段发生变化时更新，便于高频轮询
+ * 近实时同步
+ * - 首次运行先把旧系统历史项目/成交合并入库（仅一次），之后不再请求旧系统
+ * - 日常仅从新平台增量更新项目、状态、价格、报名/竞价时间与 source_url
+ * - 历史行保留：新平台已下架的老项目不会被删除
  */
 export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = false } = {}) {
   const startedAt = new Date().toISOString();
@@ -311,24 +446,25 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
     const rawProjects = await withRetry('挂牌公告', () => fetchPortal2Projects(), onLog);
     const rows = rawProjects.map(normalizeAnnouncement);
 
-    if (getMeta('data_source') !== REBUILD_FLAG) {
-      const p = db.prepare('DELETE FROM projects').run();
-      const d = db.prepare('DELETE FROM deals').run();
-      setMeta('data_source', REBUILD_FLAG);
-      stats.removed += p.changes;
-      stats.removedDeals += d.changes;
-      onLog(`首次切换新源：清理旧库项目 ${p.changes} 条、成交 ${d.changes} 条`);
+    if (getMeta('data_source') !== MERGED_FLAG) {
+      const legacy = await withRetry('旧系统历史合并', () => mergeLegacyHistory({ onLog }), onLog);
+      setMeta('data_source', MERGED_FLAG);
+      setMeta('legacy_merged_at', new Date().toISOString());
+      onLog(`旧系统历史合并完成：项目 ${legacy.projects} 条、成交 ${legacy.deals} 条（此后不再轮询旧系统）`);
     }
 
+    const idByXmbh = new Map(
+      db.prepare("SELECT xmbh, zcfxxid FROM projects WHERE xmbh IS NOT NULL AND xmbh <> ''").all()
+        .map((r) => [String(r.xmbh), r.zcfxxid])
+    );
     const existing = new Map(
       db.prepare('SELECT zcfxxid, sync_hash FROM projects').all().map((r) => [r.zcfxxid, r.sync_hash])
     );
-    const aliveIds = new Set();
     for (const r of rows) {
+      r.zcfxxid = idByXmbh.get(r.xmbh) || r.zcfxxid;
       const hash = projectHash(r);
-      aliveIds.add(r.zcfxxid);
       const prev = existing.get(r.zcfxxid);
-      if (!prev) {
+      if (!existing.has(r.zcfxxid)) {
         stats.newProjects += 1;
         upsertProject.run(
           r.zcfxxid, r.xmbh, r.xmname, r.street_code, r.street, r.zone, r.village, r.zcgltype, r.zctype,
@@ -348,13 +484,8 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
         );
       }
     }
-    const stale = [...existing.keys()].filter((id) => !aliveIds.has(id));
-    if (stale.length) {
-      const del = db.prepare('DELETE FROM projects WHERE zcfxxid = ?');
-      for (const id of stale) del.run(id);
-      stats.removed += stale.length;
-    }
-    stats.projects = rows.length;
+    /* 旧系统历史项目保留在库中，不因新平台缺失而删除 */
+    stats.projects = db.prepare('SELECT COUNT(*) c FROM projects').get().c;
 
     onLog('拉取新平台成交公告…');
     const rawDeals = await withRetry('成交公告', () => fetchPortal2Deals(), onLog);
@@ -365,27 +496,27 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
     const existingDeals = new Map(
       db.prepare('SELECT id, sync_hash FROM deals').all().map((r) => [r.id, r.sync_hash])
     );
-    const dealIds = new Set();
+    const dealtProjects = new Set(
+      db.prepare('SELECT project_id FROM deals WHERE project_id IS NOT NULL').all().map((r) => String(r.project_id))
+    );
     for (const rec of rawDeals) {
       const pid = projByXmbh.get(String(rec.xmbh || ''));
       if (!pid) { stats.skippedDeals += 1; continue; }
       const d = normalizePortal2Deal(rec, pid);
       const hash = dealHash(d);
-      dealIds.add(d.id);
       const prev = existingDeals.get(d.id);
-      if (!prev) stats.newDeals += 1;
-      else if (prev === hash) continue;
+      const isNewDeal = !existingDeals.has(d.id);
+      /* 旧系统已有成交记录的项目不重复计数 */
+      if (isNewDeal && dealtProjects.has(String(pid))) { stats.skippedDeals += 1; continue; }
+      if (isNewDeal) stats.newDeals += 1;
+      else if (prev === hash) { dealtProjects.add(String(pid)); continue; }
       else stats.changed += 1;
       upsertDeal.run(d.id, d.project_id, d.xmbh, d.xmname, d.street_code, d.street, d.zcgltype, d.industry,
         d.area_mu, d.price_unit, d.list_price, d.deal_price, d.deal_amount, d.list_amount, d.premium,
         d.winner, d.owner_name, d.deal_at, hash, startedAt, d.updated_at);
+      dealtProjects.add(String(pid));
     }
-    const staleDeals = [...existingDeals.keys()].filter((id) => !dealIds.has(id));
-    if (staleDeals.length) {
-      const del = db.prepare('DELETE FROM deals WHERE id = ?');
-      for (const id of staleDeals) del.run(id);
-      stats.removedDeals += staleDeals.length;
-    }
+    /* 历史成交保留，不因新平台缺失而删除 */
     stats.deals = db.prepare('SELECT COUNT(*) c FROM deals').get().c;
 
     db.exec('UPDATE projects SET has_deal = 0');

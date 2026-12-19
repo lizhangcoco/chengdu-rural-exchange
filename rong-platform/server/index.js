@@ -78,7 +78,7 @@ async function handleImage(req, res, query) {
   }
   try {
     const upstream = await rawRequest(target.href, {
-      headers: { Referer: `${config.source.imageBase}/`, 'User-Agent': 'Mozilla/5.0 RongPlatform' },
+      headers: { Referer: `${config.portal2.site}/`, 'User-Agent': 'Mozilla/5.0 RongPlatform' },
       timeout: 30000
     });
     if (upstream.statusCode !== 200) {

@@ -238,7 +238,14 @@ export async function render(view, { params, state }) {
       }
     });
   });
-  return () => { document.title = '蓉交易 · 天府新区招商综合服务平台'; };
+  return {
+    cleanup: () => { document.title = '蓉交易 · 天府新区招商综合服务平台'; },
+    refresh: async () => {
+      const y = window.scrollY;
+      await render(view, { params, state });
+      window.scrollTo(0, y);
+    }
+  };
 }
 
 function buildTimeline(p, deal) {

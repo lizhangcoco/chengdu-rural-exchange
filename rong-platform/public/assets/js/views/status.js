@@ -24,11 +24,11 @@ export async function render(view) {
               <table class="info-table">
                 <tr><th>门户入口</th><td><a href="${esc(s.source.portal)}" target="_blank" rel="noopener" style="color:#0b3382">${esc(s.source.portal)}</a></td></tr>
                 <tr><th>数据接口</th><td class="mono">${esc(s.source.api)}</td></tr>
-                <tr><th>区域范围</th><td>${esc(s.source.region)}　行政区划代码 <b>${esc(s.source.xzcode)}</b>　分公司 ID <b>${esc(s.source.companyId)}</b></td></tr>
+                <tr><th>采集方式</th><td>${esc(s.source.mode || '新平台公告检索')}　区域 ${esc(s.source.region)}</td></tr>
                 <tr><th>挂牌数据截止</th><td><b>${esc((s.cutoffs.publish || '—').slice(0, 10))}</b>（源站最新一条挂牌发布时间）</td></tr>
                 <tr><th>成交数据截止</th><td><b>${esc((s.cutoffs.deal || '—').slice(0, 10))}</b>（源站最新一条成交公示时间）</td></tr>
                 <tr><th>最近同步</th><td><b>${esc(dateTime(s.lastSync))}</b>　状态 <b>${esc(s.lastStatus || '—')}</b></td></tr>
-                <tr><th>定时时段</th><td>${(s.schedule || []).map((t) => `<span class="badge badge-ghost" style="margin-right:6px">${esc(t)}</span>`).join('')} 时区 ${esc(s.timezone)}</td></tr>
+                <tr><th>同步频率</th><td>每 <b>${num(Math.max(1, Math.round((s.schedule?.intervalSeconds || 120) / 60)))}</b> 分钟轮询（抖动 ±${num(s.schedule?.jitterSeconds || 0)} 秒），失败指数退避重试　时区 ${esc(s.timezone)}</td></tr>
                 ${s.lastError ? `<tr><th>最近错误</th><td class="small" style="color:#b4412c">${esc(s.lastError)}</td></tr>` : ''}
               </table>
             </div>
@@ -45,7 +45,7 @@ export async function render(view) {
                       .map(
                         (r) => `<tr>
                           <td class="small">${esc(dateTime(r.started_at))}</td>
-                          <td class="small">${{ schedule: '定时', boot: '启动', manual: '手动', cli: '命令行' }[r.trigger_by] || esc(r.trigger_by)}</td>
+                          <td class="small">${{ poll: '轮询', schedule: '定时', boot: '启动', manual: '手动', cli: '命令行' }[r.trigger_by] || esc(r.trigger_by)}</td>
                           <td><span class="badge ${r.status === 'ok' ? 'badge-dealt' : r.status === 'partial' ? 'badge-open' : 'badge-danger'}">${esc(r.status)}</span></td>
                           <td class="num">${num(r.projects_seen)}</td>
                           <td class="num">${num(r.projects_new)}</td>

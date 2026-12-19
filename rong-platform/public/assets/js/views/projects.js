@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, sourceUrl } from '../ui.js';
+import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, dateTime, sourceUrl } from '../ui.js';
 
 export async function render(view, { state, query }) {
   const st = {
@@ -88,8 +88,8 @@ export async function render(view, { state, query }) {
     history.replaceState(null, '', `#/projects${q.toString() ? `?${q}` : ''}`);
   };
 
-  async function load() {
-    result.innerHTML = `<div class="cards">${skeleton(6, 'pcard')}</div>`;
+  async function load(silent = false) {
+    if (!silent) result.innerHTML = `<div class="cards">${skeleton(6, 'pcard')}</div>`;
     const data = await get('/projects', {
       q: st.q, industry: st.industry, street: st.street, scale: st.scale, status: st.status,
       sort: st.sort, page: st.page, pageSize: st.pageSize
@@ -102,7 +102,7 @@ export async function render(view, { state, query }) {
     result.innerHTML = `
       <div class="flex between center" style="margin-bottom:10px">
         <span class="small muted">共 <b>${num(data.total)}</b> 宗项目${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
-        <span class="small muted">第 ${data.page} / ${data.pages} 页</span>
+        <span class="small muted">数据更新 ${esc(dateTime(data.syncedAt))} · 第 ${data.page} / ${data.pages} 页</span>
       </div>
       <div class="cards">
         ${data.items.map(card).join('')}
@@ -190,4 +190,5 @@ export async function render(view, { state, query }) {
   });
 
   await load();
+  return { refresh: () => load(true) };
 }
