@@ -52,8 +52,9 @@
     .empty { text-align:center; color:var(--muted); padding:40px 10px; background:#fff; border:1px dashed var(--line); border-radius:12px; }
     .modal-mask { position:fixed; inset:0; background:rgba(8,22,45,.45); z-index:50; display:flex; align-items:flex-start; justify-content:center; padding:24px 12px; overflow:auto; }
     .modal { background:#fff; border-radius:14px; width:100%; max-width:720px; box-shadow:0 18px 50px rgba(10,30,70,.2); }
-    .modal-head { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+    .modal-head { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .modal-head h3 { margin:0; font-size:16px; }
+    .modal-head .btn { white-space:nowrap; flex:none; }
     .modal-body { padding:16px 18px; max-height:70vh; overflow:auto; }
     .modal-foot { padding:12px 18px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; background:#fbfcff; border-radius:0 0 14px 14px; }
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; }
@@ -67,6 +68,15 @@
     #toast.err { background:#b4412c; }
     .log-row { padding:8px 0; border-bottom:1px dashed var(--line); font-size:13px; }
     .log-row:last-child { border-bottom:0; }
+    .badge.gp-community { background:#e3f5e9; color:#1f7a45; }
+    .badge.gp-street { background:#fff3df; color:#9a6208; }
+    .badge.gp-manual { background:#e8efff; color:#0b3382; }
+    .badge.gp-none { background:#f1f3f6; color:#6b7a90; }
+    .geo-map { height:260px; border-radius:10px; border:1px solid var(--line); background:#e8eef7; position:relative; isolation:isolate; }
+    .geo-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .geo-coord { font-family:ui-monospace,Menlo,Consolas,monospace; }
+    .geo-row { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); margin-top:6px; }
+    .geo-row b { color:var(--ink); font-weight:500; }
     @media (max-width:560px) {
       header .input { width:100%; }
       header .tools { width:100%; }
@@ -77,6 +87,10 @@
       .modal { max-width:none; min-height:100vh; border-radius:0; }
       .modal-body { max-height:none; }
       .ops .input { flex:1 1 100%; }
+      .input, .field textarea, .field select { font-size:16px; }
+      .input { height:44px; }
+      .btn, .chip { min-height:42px; }
+      .geo-map { height:240px; }
     }
   </style>
 </head>
@@ -95,10 +109,11 @@
     <div class="tabs">
       <button class="btn active" data-tab="inquiries">对接申请</button>
       <button class="btn" data-tab="demands">机会清单</button>
+      <button class="btn" data-tab="geo">坐标修正</button>
     </div>
 
     <div id="panel"></div>
-    <p class="hint" style="margin-top:18px">令牌与操作人仅保存在本机浏览器；所有新增、编辑、上下架、删除都会写入操作日志。</p>
+    <p class="hint" style="margin-top:18px">令牌与操作人仅保存在本机浏览器；所有新增、编辑、上下架、删除都会写入操作日志，坐标修正另写入坐标审计日志。</p>
   </main>
 
   <div id="modalRoot"></div>
@@ -112,6 +127,11 @@
     let status = '';
     let sourceType = '';
     let q = '';
+    let geoStreet = '';
+    let geoPrecision = '';
+    let geoQ = '';
+    let geoMap = null;
+    let geoBounds = { minLng: 103.95, maxLng: 104.35, minLat: 30.2, maxLat: 30.6 };
     let lastStat = null;
     $('token').value = token;
     $('actor').value = actor;
@@ -144,7 +164,14 @@
       return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
     }
 
-    function closeModal() { $('modalRoot').innerHTML = ''; document.body.style.overflow = ''; }
+    function closeModal() {
+      if (geoMap) {
+        try { geoMap.remove(); } catch { /* ignore */ }
+        geoMap = null;
+      }
+      $('modalRoot').innerHTML = '';
+      document.body.style.overflow = '';
+    }
     function openModal(title, bodyHtml, footHtml) {
       $('modalRoot').innerHTML = `
         <div class="modal-mask">
@@ -474,9 +501,270 @@
       }
     }
 
+    /* ---------------- 坐标修正 ---------------- */
+    const GEO_STREETS = [
+      ['510190001', '华阳街道'], ['510190002', '万安街道'], ['510190003', '正兴街道'],
+      ['510190004', '兴隆街道'], ['510190005', '煎茶街道'], ['510190006', '新兴街道'],
+      ['510190007', '永兴街道'], ['510190008', '籍田街道'], ['510190009', '太平街道']
+    ];
+    const GEO_PRECISIONS = [['', '全部精度'], ['community', '社区级'], ['street', '街道级'], ['manual', '人工校准'], ['none', '待核']];
+    let leafletPromise = null;
+
+    function ensureLeaflet() {
+      if (window.L) return Promise.resolve(window.L);
+      if (leafletPromise) return leafletPromise;
+      leafletPromise = new Promise((resolve, reject) => {
+        if (!document.querySelector('link[data-leaflet]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = '/assets/vendor/leaflet/leaflet.css';
+          link.dataset.leaflet = '1';
+          document.head.appendChild(link);
+        }
+        const s = document.createElement('script');
+        s.src = '/assets/vendor/leaflet/leaflet.js';
+        s.onload = () => resolve(window.L);
+        s.onerror = () => reject(new Error('底图库加载失败，请刷新重试'));
+        document.body.appendChild(s);
+      });
+      return leafletPromise;
+    }
+
+    const fmtCoord = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(6));
+
+    function geoCard(it) {
+      const coord = it.lng != null && it.lat != null ? `${fmtCoord(it.lng)}, ${fmtCoord(it.lat)}` : '未落点';
+      return `<article class="card" data-id="${esc(it.id)}">
+        <div class="top">
+          <div>
+            <b>${esc(it.name)}</b>
+            <span class="badge gp-${esc(it.precision)}">${esc(it.precisionName)}</span>
+          </div>
+          <span class="hint">更新 ${esc(timeText(it.updatedAt))}${it.updatedBy ? ` · ${esc(it.updatedBy)}` : ''}</span>
+        </div>
+        <div class="geo-row">
+          <span>编号 <b>${esc(it.xmbh || '—')}</b></span>
+          <span>${esc(it.street || '未归属街道')}${it.village ? ` · ${esc(it.village)}` : ''}</span>
+          <span>坐标 <b class="geo-coord">${esc(coord)}</b></span>
+          ${it.level ? `<span>地理编码级别 ${esc(it.level)}</span>` : ''}
+        </div>
+        ${it.address ? `<div class="hint" style="margin-top:6px">坐落：${esc(it.address)}</div>` : ''}
+        ${it.note ? `<div class="hint" style="margin-top:6px">备注：${esc(it.note)}</div>` : ''}
+        <div class="ops">
+          <button class="btn btn-sm btn-primary" data-act="edit">修正坐标</button>
+          <button class="btn btn-sm" data-act="logs">修正记录</button>
+          <a class="btn btn-sm" href="/#/project/${esc(it.id)}" target="_blank" rel="noopener noreferrer">查看项目</a>
+        </div>
+      </article>`;
+    }
+
+    async function loadGeo() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({
+          ...(geoStreet ? { street: geoStreet } : {}),
+          ...(geoPrecision ? { precision: geoPrecision } : {}),
+          ...(geoQ ? { q: geoQ } : {})
+        });
+        const data = await api(`/api/admin/geo${qs.toString() ? `?${qs}` : ''}`);
+        geoBounds = data.bounds || geoBounds;
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${data.stats.all}</b><span>全部项目</span></div>
+            <div class="stat"><b>${data.stats.community || 0}</b><span>社区级</span></div>
+            <div class="stat"><b>${data.stats.street || 0}</b><span>街道级</span></div>
+            <div class="stat"><b>${data.stats.manual || 0}</b><span>人工校准</span></div>
+            <div class="stat"><b>${data.stats.none || 0}</b><span>待核</span></div>
+          </div>
+          <div class="bar">
+            <select class="input" id="geoStreet" style="width:132px">
+              <option value="">全部街道</option>
+              ${GEO_STREETS.map(([code, name]) => `<option value="${code}" ${geoStreet === code ? 'selected' : ''}>${name}</option>`).join('')}
+            </select>
+            ${GEO_PRECISIONS.map(([v, n]) => `<button class="chip ${geoPrecision === v ? 'active' : ''}" data-precision="${v}">${n}</button>`).join('')}
+            <input class="input" id="geoQ" placeholder="搜索项目名 / 编号 / 地址" value="${esc(geoQ)}" style="flex:1;min-width:160px" />
+          </div>
+          ${data.items.length ? data.items.map(geoCard).join('') : '<div class="empty">没有符合条件的项目</div>'}
+          <p class="hint" style="margin-top:14px">人工校准保存前会校验坐标是否落在天府新区范围（经度 ${data.bounds.minLng}–${data.bounds.maxLng}、纬度 ${data.bounds.minLat}–${data.bounds.maxLat}）；保存后地图点位、项目详情与地图接口即时生效，自动地理编码不会覆盖人工校准。</p>`;
+        box.querySelector('#geoStreet').addEventListener('change', (e) => { geoStreet = e.target.value; loadGeo(); });
+        box.querySelectorAll('.chip[data-precision]').forEach((b) => b.addEventListener('click', () => { geoPrecision = b.dataset.precision; loadGeo(); }));
+        box.querySelector('#geoQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { geoQ = e.target.value.trim(); loadGeo(); } });
+        box.querySelectorAll('.card').forEach((card) => {
+          const item = data.items.find((x) => x.id === card.dataset.id);
+          if (!item) return;
+          card.querySelector('[data-act="edit"]').addEventListener('click', () => openGeoEditor(item));
+          card.querySelector('[data-act="logs"]').addEventListener('click', () => showGeoLogs(item));
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function showGeoLogs(it) {
+      try {
+        const r = await api(`/api/admin/geo/${encodeURIComponent(it.id)}/logs`);
+        openModal(`坐标修正记录 · ${it.name}`,
+          r.items.length
+            ? r.items.map((l) => `<div class="log-row"><b>${esc(l.action)}</b> · ${esc(timeText(l.created_at))} · ${esc(l.actor || '—')}
+                <div class="hint">${l.old_lng != null ? `${fmtCoord(l.old_lng)}, ${fmtCoord(l.old_lat)}（${esc(l.old_precision || '—')}）` : '无坐标'}
+                → ${l.new_lng != null ? `${fmtCoord(l.new_lng)}, ${fmtCoord(l.new_lat)}（${esc(l.new_precision || '—')}）` : '已清除'}${l.note ? `<br/>备注：${esc(l.note)}` : ''}</div></div>`).join('')
+            : '<div class="empty">暂无修正记录</div>');
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    async function openGeoEditor(it) {
+      const has = it.lng != null && it.lat != null;
+      openModal(`坐标修正 · ${it.name}`,
+        `<div class="hint" style="margin:0 0 8px">编号 ${esc(it.xmbh || '—')} · ${esc(it.street || '未归属街道')}${it.village ? ` · ${esc(it.village)}` : ''} · 当前精度 ${esc(it.precisionName)}</div>
+        <div class="geo-map" id="geoMap"></div>
+        <div class="grid" style="margin-top:10px">
+          <div class="field"><label>经度 lng</label><input class="input geo-coord" id="geoLng" inputmode="decimal" value="${has ? it.lng : ''}" placeholder="如 104.1427" /></div>
+          <div class="field"><label>纬度 lat</label><input class="input geo-coord" id="geoLat" inputmode="decimal" value="${has ? it.lat : ''}" placeholder="如 30.3567" /></div>
+          <div class="field full"><label>地址关键词（可选，用于重新地理编码）</label><input class="input" id="geoAddr" value="${esc(it.address || '')}" /></div>
+          <div class="field full"><label>校准备注（写入审计日志）</label><input class="input" id="geoNote" maxlength="200" placeholder="如：按现场核实调整到村委会东侧" value="${esc(it.note || '')}" /></div>
+        </div>
+        <div class="geo-actions">
+          <button class="btn" id="geoGeocode">按地址重新地理编码</button>
+          <button class="btn" id="geoLocate">定位到当前坐标</button>
+          <button class="btn btn-danger" id="geoClear">清除坐标</button>
+        </div>
+        <p class="hint" id="geoHint">拖动地图标记或直接输入经纬度；保存前校验天府新区范围，保存后精度标为“人工校准”并写入审计日志。</p>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="geoSubmit">保存人工校准</button>');
+
+      const root = $('modalRoot');
+      const lngInput = root.querySelector('#geoLng');
+      const latInput = root.querySelector('#geoLat');
+      const hint = root.querySelector('#geoHint');
+      let L;
+      try {
+        L = await ensureLeaflet();
+      } catch (e) {
+        hint.textContent = e.message;
+        return;
+      }
+      if (!$('geoMap')) return;
+
+      const lat0 = has ? Number(it.lat) : 30.42;
+      const lng0 = has ? Number(it.lng) : 104.14;
+      geoMap = L.map(root.querySelector('#geoMap'), { zoomControl: true, attributionControl: true })
+        .setView([lat0, lng0], has ? 15 : 11);
+      L.tileLayer('/api/tianditu/img_w/{z}/{x}/{y}', { maxZoom: 18, attribution: '底图 © 天地图（服务端代理）' }).addTo(geoMap);
+      L.tileLayer('/api/tianditu/cia_w/{z}/{x}/{y}', { maxZoom: 18 }).addTo(geoMap);
+      L.rectangle([[geoBounds.minLat, geoBounds.minLng], [geoBounds.maxLat, geoBounds.maxLng]], {
+        color: '#0b3382', weight: 1, dashArray: '4 4', fill: false
+      }).addTo(geoMap);
+
+      let marker = null;
+      const setInputs = (lat, lng) => {
+        latInput.value = Number(lat).toFixed(6);
+        lngInput.value = Number(lng).toFixed(6);
+      };
+      const onDrag = () => {
+        const ll = marker.getLatLng();
+        setInputs(ll.lat, ll.lng);
+        hint.textContent = '已拖动标记，确认位置后保存。';
+      };
+      const place = (lat, lng, { pan = false } = {}) => {
+        if (!marker) {
+          marker = L.marker([lat, lng], { draggable: true }).addTo(geoMap);
+          marker.on('dragend', onDrag);
+        } else {
+          marker.setLatLng([lat, lng]);
+        }
+        if (pan) geoMap.setView([lat, lng], Math.max(geoMap.getZoom(), 15));
+      };
+      if (has) place(Number(it.lat), Number(it.lng));
+      geoMap.on('click', (e) => {
+        place(e.latlng.lat, e.latlng.lng);
+        setInputs(e.latlng.lat, e.latlng.lng);
+        hint.textContent = '已按点击位置取点，确认后保存。';
+      });
+
+      const syncFromInputs = () => {
+        const lng = Number(lngInput.value);
+        const lat = Number(latInput.value);
+        if (Number.isFinite(lng) && Number.isFinite(lat) && lng && lat) place(lat, lng);
+      };
+      lngInput.addEventListener('change', syncFromInputs);
+      latInput.addEventListener('change', syncFromInputs);
+
+      root.querySelector('#geoLocate').addEventListener('click', () => {
+        const lng = Number(lngInput.value);
+        const lat = Number(latInput.value);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat) || !lng || !lat) return toast('请先填写经纬度', true);
+        place(lat, lng, { pan: true });
+        geoMap.setView([lat, lng], 16);
+      });
+
+      root.querySelector('#geoGeocode').addEventListener('click', async () => {
+        const btn = root.querySelector('#geoGeocode');
+        btn.disabled = true;
+        hint.textContent = '正在按地址地理编码…';
+        try {
+          const r = await api(`/api/admin/geo/${encodeURIComponent(it.id)}/geocode`, {
+            method: 'POST',
+            body: JSON.stringify({ q: root.querySelector('#geoAddr').value.trim() })
+          });
+          place(r.lat, r.lng, { pan: true });
+          setInputs(r.lat, r.lng);
+          hint.textContent = `地理编码命中${r.precisionName}（${r.level || '—'}，score ${r.score}）：${r.query}。请确认位置后保存。`;
+        } catch (e) {
+          hint.textContent = e.message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      root.querySelector('#geoClear').addEventListener('click', async () => {
+        if (!confirm(`确认清除「${it.name}」的坐标？清除后地图不再显示该点位，后续可由自动地理编码重新补全。`)) return;
+        try {
+          await api(`/api/admin/geo/${encodeURIComponent(it.id)}`, {
+            method: 'POST',
+            body: JSON.stringify({ clear: true, note: root.querySelector('#geoNote').value.trim() })
+          });
+          toast('已清除坐标');
+          closeModal();
+          loadGeo();
+        } catch (e) {
+          toast(e.message, true);
+        }
+      });
+
+      root.querySelector('#geoSubmit').addEventListener('click', async () => {
+        const lng = Number(lngInput.value);
+        const lat = Number(latInput.value);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat) || !lng || !lat) return toast('请填写有效的经纬度', true);
+        if (lng < geoBounds.minLng || lng > geoBounds.maxLng || lat < geoBounds.minLat || lat > geoBounds.maxLat) {
+          return toast('坐标不在天府新区范围内，请检查是否填反经纬度', true);
+        }
+        const btn = root.querySelector('#geoSubmit');
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/geo/${encodeURIComponent(it.id)}`, {
+            method: 'POST',
+            body: JSON.stringify({
+              lng, lat,
+              note: root.querySelector('#geoNote').value.trim(),
+              query_text: root.querySelector('#geoAddr').value.trim()
+            })
+          });
+          toast('已保存人工校准坐标');
+          closeModal();
+          loadGeo();
+        } catch (e) {
+          toast(e.message, true);
+          btn.disabled = false;
+        }
+      });
+    }
+
     function load() {
       if (tab === 'inquiries') loadInquiries();
-      else loadDemands();
+      else if (tab === 'demands') loadDemands();
+      else loadGeo();
     }
 
     document.querySelectorAll('.tabs button').forEach((b) => {

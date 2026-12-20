@@ -137,7 +137,7 @@ async function handleApi(req, res, url) {
     }
   }
   const fn = found.handler;
-  const result = fn(Object.fromEntries(url.searchParams), found.params, body, req);
+  const result = await fn(Object.fromEntries(url.searchParams), found.params, body, req);
   if (result === null || result === undefined) {
     return send(res, 404, JSON.stringify({ error: '未找到数据' }), { 'Content-Type': MIME['.json'] });
   }

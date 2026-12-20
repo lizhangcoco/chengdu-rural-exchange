@@ -3,6 +3,7 @@
  * 无法定位的回落街道中心并标记 precision=street（前端展示“位置待核”）。
  * 用法：node scripts/geocode-projects.js [--all] [--limit=200]
  * 说明：增量执行，只处理缺坐标或街道级且超过 30 天的记录；坐标来源与精度一并入库。
+ *      人工校准（precision=manual）的记录永不覆盖，自动地理编码只补 NULL 或非 manual 记录。
  */
 import db, { setMeta } from '../server/db.js';
 import { geocode } from '../server/tianditu.js';
@@ -52,9 +53,10 @@ const rows = db
     `SELECT p.zcfxxid AS id, p.xmname AS name, p.street, p.street_code AS code, p.village
        FROM projects p
        LEFT JOIN project_geo g ON g.project_id = p.zcfxxid
-      WHERE (? = 1)
-         OR g.project_id IS NULL
-         OR (g.precision = 'street' AND (g.updated_at IS NULL OR g.updated_at < datetime('now', ?)))
+      WHERE (g.project_id IS NULL
+             OR (? = 1)
+             OR (g.precision = 'street' AND (g.updated_at IS NULL OR g.updated_at < datetime('now', ?))))
+        AND COALESCE(g.precision, '') != 'manual'
       ORDER BY p.publish_at DESC
       LIMIT ?`
   )
@@ -64,7 +66,9 @@ const upsert = db.prepare(
   `INSERT INTO project_geo(project_id, lng, lat, precision, level, score, query_text, source, updated_at)
    VALUES(?,?,?,?,?,?,?, 'tianditu', ?)
    ON CONFLICT(project_id) DO UPDATE SET lng=excluded.lng, lat=excluded.lat, precision=excluded.precision,
-     level=excluded.level, score=excluded.score, query_text=excluded.query_text, updated_at=excluded.updated_at`
+     level=excluded.level, score=excluded.score, query_text=excluded.query_text, source='tianditu',
+     updated_at=excluded.updated_at
+   WHERE project_geo.precision != 'manual'`
 );
 
 let community = 0;

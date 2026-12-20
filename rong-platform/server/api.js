@@ -1,7 +1,8 @@
 import config from './config.js';
-import db, { getMeta } from './db.js';
-import { STREETS, INDUSTRIES, SCALE_BANDS, ZCGLTYPE_NAME } from './geo.js';
+import db, { getMeta, setMeta } from './db.js';
+import { STREETS, INDUSTRIES, SCALE_BANDS, ZCGLTYPE_NAME, TFX_GEO_BOUNDS } from './geo.js';
 import { lastSync, runSync } from './crawler.js';
+import { geocode } from './tianditu.js';
 
 const round = (n, d = 2) => (Number.isFinite(+n) ? +(+n).toFixed(d) : 0);
 const parseList = (s) => {
@@ -382,7 +383,8 @@ function mapData(query) {
     geoCoverage: {
       community: geoCov.community || 0,
       street: geoCov.street || 0,
-      located: (geoCov.community || 0) + (geoCov.street || 0),
+      manual: geoCov.manual || 0,
+      located: (geoCov.community || 0) + (geoCov.street || 0) + (geoCov.manual || 0),
       updatedAt: getMeta('geo_updated_at')
     },
     maxProjects: Math.max(1, ...list.map((s) => s.projects)),
@@ -415,7 +417,7 @@ function mapProjects(query) {
     industry: r.industry,
     lng: r.lng,
     lat: r.lat,
-    precision: r.precision === 'community' ? 'community' : 'street',
+    precision: ['community', 'manual'].includes(r.precision) ? r.precision : 'street',
     area: r.area,
     areaUnit: r.areaUnit,
     price: r.price,
@@ -426,14 +428,92 @@ function mapProjects(query) {
     sourceUrl: r.sourceUrl || ''
   }));
   const community = points.filter((p) => p.precision === 'community').length;
+  const manual = points.filter((p) => p.precision === 'manual').length;
   return {
     total,
     located: points.length,
     community,
-    street: points.length - community,
+    manual,
+    street: points.length - community - manual,
     coverage: total ? Number(((points.length / total) * 100).toFixed(1)) : 0,
     updatedAt: getMeta('geo_updated_at'),
     points
+  };
+}
+
+/* 矩阵视图（片区矩阵 / 业态矩阵）：街道 × 业态项目数，按 xmbh 去重，与盘活台账同口径 */
+function matrixData(query) {
+  const year = query.year ? String(query.year) : '';
+  const params = [];
+  const where = year ? ' WHERE substr(p.publish_at, 1, 4) = ?' : '';
+  if (year) params.push(year);
+
+  /* 同一项目编号多次挂牌只计 1 宗：先按 xmbh 归并，再按街道 / 业态聚合 */
+  const rows = db.prepare(`SELECT p.street_code, p.industry,
+      COUNT(*) n,
+      SUM(p.has_deal) dealt,
+      SUM(CASE WHEN p.has_deal = 0 THEN 1 ELSE 0 END) open,
+      SUM(p.area_mu) area
+    FROM (SELECT xmbh, MAX(street_code) street_code, MAX(industry) industry,
+        MAX(has_deal) has_deal, MAX(area_mu) area_mu, MAX(publish_at) publish_at
+      FROM projects GROUP BY xmbh) p${where}
+    GROUP BY p.street_code, p.industry`).all(...params);
+
+  const known = new Set(INDUSTRIES.map((i) => i.key));
+  const extra = rows.some((r) => !known.has(r.industry));
+  const industryKeys = [...INDUSTRIES.map((i) => i.key), ...(extra ? ['other'] : [])];
+
+  const byCode = new Map();
+  for (const s of STREETS) {
+    byCode.set(s.code, {
+      code: s.code, name: s.name, zone: s.zone, synthetic: false,
+      projects: 0, dealt: 0, open: 0, area: 0, mix: {}, dealtMix: {}, openMix: {}
+    });
+  }
+  const unknown = {
+    code: 'unknown', name: '未归属街道', zone: '源站地址待核', synthetic: true,
+    projects: 0, dealt: 0, open: 0, area: 0, mix: {}, dealtMix: {}, openMix: {}
+  };
+  for (const r of rows) {
+    const key = byCode.has(r.street_code) ? r.street_code : 'unknown';
+    const s = key === 'unknown' ? unknown : byCode.get(key);
+    const ind = known.has(r.industry) ? r.industry : 'other';
+    s.projects += r.n;
+    s.dealt += r.dealt || 0;
+    s.open += r.open || 0;
+    s.area += r.area || 0;
+    s.mix[ind] = (s.mix[ind] || 0) + r.n;
+    s.dealtMix[ind] = (s.dealtMix[ind] || 0) + (r.dealt || 0);
+    s.openMix[ind] = (s.openMix[ind] || 0) + (r.open || 0);
+  }
+  const streets = [...byCode.values()];
+  if (unknown.projects) streets.push(unknown);
+
+  const totals = { projects: 0, dealt: 0, open: 0, area: 0, mix: {} };
+  for (const s of streets) {
+    totals.projects += s.projects;
+    totals.dealt += s.dealt;
+    totals.open += s.open;
+    totals.area += s.area;
+    for (const k of industryKeys) totals.mix[k] = (totals.mix[k] || 0) + (s.mix[k] || 0);
+  }
+  for (const s of streets) s.area = round(s.area, 1);
+  totals.area = round(totals.area, 1);
+
+  const years = db.prepare(`SELECT DISTINCT substr(publish_at,1,4) y FROM projects WHERE publish_at IS NOT NULL ORDER BY y`).all().map((r) => r.y);
+
+  return {
+    updatedAt: getMeta('last_sync_at'),
+    year,
+    years,
+    industries: [...INDUSTRIES, ...(extra ? [{ key: 'other', name: '其他业态', color: '#8a93a6' }] : [])],
+    streets,
+    totals,
+    caliber: {
+      matrix: '矩阵口径：与盘活台账同一套项目库，按项目编号（xmbh）去重，一个项目只计 1 宗；街道按源站坐落识别，识别不到的单列“未归属街道”；业态按项目资源类型归类；年份按源站挂牌时间（publish_at）动态取值。',
+      zone: '片区矩阵：行＝街道，单元格为该街道在所选年份的项目数，颜色按数量分级。',
+      industry: '业态矩阵：行＝街道、列＝业态，单元格为项目数；行合计＝该街道项目数，列合计＝该业态项目数，右下角合计＝全域项目数。'
+    }
   };
 }
 
@@ -678,6 +758,150 @@ const adminActor = (req, body) => {
   }
 };
 
+/* ---------------- 坐标修正（后台）：列表 / 人工校准 / 重新地理编码 / 清除 + 审计 ---------------- */
+const GEO_PRECISION_NAME = { community: '社区级', street: '街道级', manual: '人工校准', none: '待核' };
+
+const inTfx = (lng, lat) =>
+  Number.isFinite(lng) && Number.isFinite(lat) &&
+  lng >= TFX_GEO_BOUNDS.minLng && lng <= TFX_GEO_BOUNDS.maxLng &&
+  lat >= TFX_GEO_BOUNDS.minLat && lat <= TFX_GEO_BOUNDS.maxLat;
+
+function writeGeoLog(projectId, action, actor, oldRow, next, note) {
+  db.prepare(`INSERT INTO geo_logs(project_id, action, actor, old_lng, old_lat, old_precision,
+      new_lng, new_lat, new_precision, note, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
+    projectId, action, actor || '平台管理员',
+    oldRow?.lng ?? null, oldRow?.lat ?? null, oldRow?.precision ?? null,
+    next?.lng ?? null, next?.lat ?? null, next?.precision ?? null,
+    note || '', new Date().toISOString()
+  );
+}
+
+function adminGeoList(query) {
+  const w = [];
+  const params = [];
+  if (query.street) { w.push('p.street_code = ?'); params.push(String(query.street)); }
+  if (query.precision === 'none') w.push('g.precision IS NULL');
+  else if (query.precision) { w.push("COALESCE(g.precision, 'none') = ?"); params.push(String(query.precision)); }
+  if (query.q) {
+    const like = `%${String(query.q).trim()}%`;
+    w.push('(p.xmname LIKE ? OR p.xmbh LIKE ? OR p.address LIKE ? OR p.village LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
+  const rows = db.prepare(`SELECT p.zcfxxid id, p.xmbh, p.xmname name, p.street, p.street_code streetCode,
+      p.village, p.address, p.industry, p.status,
+      g.lng, g.lat, COALESCE(g.precision, 'none') precision, g.source, g.level,
+      g.note, g.updated_by updatedBy, g.updated_at updatedAt
+    FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid${where}
+    ORDER BY CASE COALESCE(g.precision, 'none') WHEN 'manual' THEN 0 WHEN 'street' THEN 1 WHEN 'community' THEN 2 ELSE 3 END,
+      p.publish_at DESC LIMIT 500`).all(...params);
+  const statRows = db.prepare(`SELECT COALESCE(g.precision, 'none') k, COUNT(*) c
+    FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid GROUP BY COALESCE(g.precision, 'none')`).all();
+  const stats = { all: 0, community: 0, street: 0, manual: 0, none: 0 };
+  for (const r of statRows) { stats[r.k] = r.c; stats.all += r.c; }
+  return {
+    total: rows.length,
+    stats,
+    items: rows.map((r) => ({
+      ...r,
+      precisionName: GEO_PRECISION_NAME[r.precision] || r.precision,
+      lng: r.lng ?? null,
+      lat: r.lat ?? null,
+      source: r.source || '',
+      note: r.note || '',
+      updatedBy: r.updatedBy || ''
+    })),
+    bounds: TFX_GEO_BOUNDS,
+    updatedAt: getMeta('geo_updated_at')
+  };
+}
+
+function adminGeoSave(projectId, body, actor) {
+  const p = db.prepare('SELECT zcfxxid, xmbh, xmname FROM projects WHERE zcfxxid = ?').get(projectId);
+  if (!p) return { __status: 404, error: '项目不存在' };
+  const note = String(body.note ?? '').trim().slice(0, 200);
+  const old = db.prepare('SELECT * FROM project_geo WHERE project_id = ?').get(projectId) || null;
+
+  if (body.clear) {
+    db.prepare('DELETE FROM project_geo WHERE project_id = ?').run(projectId);
+    writeGeoLog(projectId, '清除坐标', actor, old, null, note);
+    setMeta('geo_updated_at', new Date().toISOString());
+    return { ok: true, cleared: true, id: projectId, geo: null };
+  }
+
+  const lng = Number(body.lng);
+  const lat = Number(body.lat);
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return { __status: 400, error: '请填写有效的经纬度' };
+  if (!inTfx(lng, lat)) {
+    return {
+      __status: 400,
+      error: `坐标超出天府新区范围（经度 ${TFX_GEO_BOUNDS.minLng}–${TFX_GEO_BOUNDS.maxLng}，纬度 ${TFX_GEO_BOUNDS.minLat}–${TFX_GEO_BOUNDS.maxLat}），请检查是否填反经纬度`
+    };
+  }
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO project_geo(project_id, lng, lat, precision, level, score, query_text, source, note, updated_by, updated_at)
+      VALUES(?,?,?,'manual',?,0,?,'manual',?,?,?)
+    ON CONFLICT(project_id) DO UPDATE SET lng=excluded.lng, lat=excluded.lat, precision='manual',
+      level=excluded.level, score=0, query_text=excluded.query_text, source='manual',
+      note=excluded.note, updated_by=excluded.updated_by, updated_at=excluded.updated_at`)
+    .run(projectId, lng, lat, String(body.level || '人工校准').slice(0, 40),
+      String(body.query_text || '后台人工校准').slice(0, 160), note, actor, now);
+  writeGeoLog(projectId, '人工校准', actor, old, { lng, lat, precision: 'manual' }, note);
+  setMeta('geo_updated_at', now);
+  const geo = db.prepare('SELECT lng, lat, precision, level, source, note, updated_by, updated_at FROM project_geo WHERE project_id = ?').get(projectId);
+  return { ok: true, id: projectId, geo: { ...geo, precisionName: GEO_PRECISION_NAME[geo.precision] || geo.precision } };
+}
+
+function adminGeoLogs(projectId) {
+  const rows = db.prepare(`SELECT g.*, p.xmname name FROM geo_logs g LEFT JOIN projects p ON p.zcfxxid = g.project_id
+    WHERE g.project_id = ? ORDER BY g.id DESC LIMIT 100`).all(projectId);
+  return { items: rows, projectId };
+}
+
+async function adminGeoGeocode(projectId, body) {
+  const p = db.prepare('SELECT zcfxxid, xmname, street, street_code, village, address FROM projects WHERE zcfxxid = ?').get(projectId);
+  if (!p) return { __status: 404, error: '项目不存在' };
+  const clean = (v) => String(v || '').replace(/^四川省?/, '').replace(/^成都市?/, '').replace(/^天府新区/, '').replace(/^直管区/, '').replace(/^新区/, '').trim();
+  const village = clean(p.village).replace(new RegExp(`^${p.street || ''}`), '').trim();
+  const queries = [];
+  const custom = String(body.q || '').trim();
+  if (custom) queries.push(custom.slice(0, 120));
+  if (p.street) queries.push(`成都市天府新区${p.street}${village}`);
+  if (p.address) queries.push(/^(四川|成都|天府新区)/.test(p.address) ? p.address.slice(0, 120) : `成都市天府新区${p.address}`.slice(0, 120));
+  const center = STREETS.find((s) => s.code === p.street_code) || STREETS.find((s) => s.name === p.street) || null;
+  const distKm = (a, b) => {
+    const R = 6371;
+    const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+    const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+  for (const q of [...new Set(queries)]) {
+    if (!q) continue;
+    let hit = null;
+    try {
+      hit = await geocode(q);
+    } catch {
+      hit = null;
+    }
+    if (!hit) continue;
+    if (center && distKm(center, hit) > 20) continue;
+    if (!inTfx(hit.lng, hit.lat)) continue;
+    const precise = /社区村落|村庄|社区/.test(hit.level || '') && !!village;
+    return {
+      ok: true,
+      lng: hit.lng,
+      lat: hit.lat,
+      level: hit.level || '',
+      score: hit.score || 0,
+      query: q,
+      precision: precise ? 'community' : 'street',
+      precisionName: precise ? '社区级' : '街道级'
+    };
+  }
+  return { __status: 404, error: '按地址未找到匹配坐标，可手动输入经纬度或拖动地图标记' };
+}
+
 /* ---------------- 首页数据驾驶舱：近 12 个月趋势 + 状态构成（实时 SQL） ---------------- */
 const STATUS_BUCKET = {
   已成交: '成交', 已终止: '终止', 已鉴证: '鉴证', 报名中: '报名中'
@@ -742,6 +966,7 @@ export const handlers = {
   'GET /api/dashboard': () => dashboardPayload(),
   'GET /api/map': (q) => mapData(q),
   'GET /api/map/projects': (q) => mapProjects(q),
+  'GET /api/map/matrix': (q) => matrixData(q),
   'GET /api/streets': () => ({ streets: STREETS, updatedAt: getMeta('last_sync_at') }),
   'GET /api/streets/:code': (q, params) => streetDetail(params.code),
   'GET /api/industries': () => ({ industries: INDUSTRIES, scaleBands: SCALE_BANDS, types: ZCGLTYPE_NAME }),
@@ -799,7 +1024,7 @@ export const handlers = {
       FROM projects WHERE street_code = ? AND industry = ? AND zcfxxid != ? LIMIT 4`).all(row.street_code, row.industry, params.id);
     const announcements = db.prepare(`SELECT id, category, category_name, title, publish_at, source_url
       FROM announcements WHERE xmbh = ? ORDER BY publish_at DESC`).all(row.xmbh);
-    const geo = db.prepare('SELECT lng, lat, precision, level, updated_at FROM project_geo WHERE project_id = ?').get(params.id) || null;
+    const geo = db.prepare('SELECT lng, lat, precision, level, source, note, updated_by, updated_at FROM project_geo WHERE project_id = ?').get(params.id) || null;
     return {
       ...projectRow(row), detail, deal: deal || null, listings, listingCount: listings.length,
       announcements, similar, geo
@@ -1189,6 +1414,23 @@ export const handlers = {
       policies: db.prepare('SELECT id, title, level FROM policies WHERE title LIKE ? OR summary LIKE ? LIMIT 5').all(like, like),
       demands: db.prepare("SELECT id, title, type FROM demands WHERE title LIKE ? AND NOT (source = '用户提交' AND status IN ('待审核', '已驳回')) LIMIT 4").all(like)
     };
+  },
+  /* ---------------- 坐标修正后台（复用 admin token 鉴权） ---------------- */
+  'GET /api/admin/geo': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return adminGeoList(q);
+  },
+  'GET /api/admin/geo/:id/logs': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return adminGeoLogs(params.id);
+  },
+  'POST /api/admin/geo/:id': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return adminGeoSave(params.id, body || {}, adminActor(req, body));
+  },
+  'POST /api/admin/geo/:id/geocode': async (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return adminGeoGeocode(params.id, body || {});
   },
   'POST /api/admin/sync': (q, params, body, req) => {
     const token = req.headers['x-admin-token'];

@@ -46,10 +46,21 @@ export async function render(view, { state, query }) {
     metric: METRICS[query.metric] ? query.metric : 'projects',
     industry: query.industry || '',
     year: query.year || '',
-    street: query.street || ''
+    street: query.street || '',
+    view: query.view === 'matrix' ? 'matrix' : 'map',
+    tab: query.tab === 'industry' ? 'industry' : 'zone',
+    matrixYear: query.myear || ''
   };
 
   document.body.classList.add('route-map');
+
+  /* 矩阵视图：与地图同一路由，独立数据源 /api/map/matrix（按 xmbh 去重，与台账同口径） */
+  if (st.view === 'matrix') {
+    view.innerHTML = '<div class="map-screen"><div class="map-loading">正在加载矩阵数据…</div></div>';
+    const matrix = await get('/map/matrix', st.matrixYear ? { year: st.matrixYear } : {});
+    return renderMatrix(view, { st, industries, matrix });
+  }
+
   view.innerHTML = '<div class="map-screen"><div class="map-loading">正在加载影像底图…</div></div>';
 
   let mapData = await get('/map', { industry: st.industry, year: st.year });
@@ -68,6 +79,7 @@ export async function render(view, { state, query }) {
         <div class="map-topbar-right">
           <button class="map-chip map-only-desktop" id="btnShowFilters" style="display:none">筛选</button>
           <button class="map-chip map-only-desktop" id="btnShowPanel" style="display:none">街道详情</button>
+          <button class="map-chip" id="btnMatrix">矩阵视图</button>
           <button class="map-chip" id="btnLocate">回到天府新区</button>
           <button class="map-chip map-only-mobile" id="btnFilters">筛选</button>
           <button class="map-chip map-only-mobile" id="btnPanel">街道详情</button>
@@ -109,6 +121,7 @@ export async function render(view, { state, query }) {
             <div class="map-legend">
               ${industries.map((i) => `<span><i style="background:${i.color}"></i>${esc(i.name)}</span>`).join('')}
               <span><i class="pt"></i>社区级近似</span>
+              <span><i class="pt manual"></i>人工校准</span>
               <span><i class="pt pending"></i>位置待核</span>
             </div>
           </div>
@@ -215,7 +228,7 @@ export async function render(view, { state, query }) {
         <span>${area}</span>
         <span>${esc(p.status || '')}</span>
       </div>
-      <div class="tdt-pop-note">${p.precision === 'community' ? '社区级近似坐标（非地块级）' : '街道中心展示 · 位置待核'}</div>
+      <div class="tdt-pop-note">${p.precision === 'manual' ? '人工校准坐标（后台核对后标注）' : p.precision === 'community' ? '社区级近似坐标（非地块级）' : '街道中心展示 · 位置待核'}</div>
       <div class="tdt-pop-actions">
         <a class="btn btn-primary btn-sm" href="#/project/${esc(p.id)}">项目详情</a>
         ${p.sourceUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(sourceUrl({ source_url: p.sourceUrl, zcfxxid: p.id }))}" target="_blank" rel="noopener noreferrer">进入交易系统</a>` : ''}
@@ -249,8 +262,8 @@ export async function render(view, { state, query }) {
     }
     if (!map.hasLayer(projectLayer)) map.addLayer(projectLayer);
 
-    const community = geo.points.filter((p) => p.precision === 'community');
-    const pending = geo.points.filter((p) => p.precision !== 'community');
+    const community = geo.points.filter((p) => p.precision === 'community' || p.precision === 'manual');
+    const pending = geo.points.filter((p) => p.precision !== 'community' && p.precision !== 'manual');
 
     /* 同一社区坐标可能对应多宗项目，合并成一个点位并列出，避免完全重叠 */
     const byPoint = new Map();
@@ -264,7 +277,7 @@ export async function render(view, { state, query }) {
       const ind = industryMeta(p.industry, industries);
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: list.length > 1 ? 8 : 7,
-        color: '#fff',
+        color: p.precision === 'manual' ? '#0b3382' : '#fff',
         weight: 2,
         fillColor: ind.color,
         fillOpacity: 0.95
@@ -354,10 +367,10 @@ export async function render(view, { state, query }) {
     const total = num(mapData.streets.reduce((a, s) => a + (s[METRICS[st.metric].key] || 0), 0));
     document.getElementById('mapFoot').innerHTML = compact
       ? `<span class="foot-dot" style="background:${st.industry ? industryMeta(st.industry, industries).color : '#2f7d5f'}"></span>
-         <b>${esc(indName)}</b> · ${num(geo.total)} 宗 · 已定位 ${num(geo.located)}（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}）`
+         <b>${esc(indName)}</b> · ${num(geo.total)} 宗 · 已定位 ${num(geo.located)}（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）`
       : `
       <span class="foot-dot" style="background:${st.industry ? industryMeta(st.industry, industries).color : '#2f7d5f'}"></span>
-      <b>${esc(indName)}</b> · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗 · 已定位 <b>${num(geo.located)}</b> 宗（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}）
+      <b>${esc(indName)}</b> · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗 · 已定位 <b>${num(geo.located)}</b> 宗（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）
       <span class="foot-sep">|</span> 数据更新 ${esc(dateTime(mapData.updatedAt) || '—')}
       <span class="foot-sep">|</span> ${esc(METRICS[st.metric].name)}合计 <b>${total}</b> ${esc(METRICS[st.metric].unit)}
     `;
@@ -538,6 +551,14 @@ export async function render(view, { state, query }) {
     map.flyToBounds(TFX_BOUNDS, { duration: 0.6 });
   });
 
+  document.getElementById('btnMatrix').addEventListener('click', () => {
+    location.hash = `#/map?${new URLSearchParams({
+      view: 'matrix',
+      tab: st.tab,
+      ...(st.year ? { myear: st.year } : {})
+    })}`;
+  });
+
   document.querySelectorAll('[data-close]').forEach((b) => {
     b.addEventListener('click', () => {
       const el = document.getElementById(b.dataset.close);
@@ -631,5 +652,237 @@ export async function render(view, { state, query }) {
     document.body.classList.remove('route-map');
     delete window.__tdtMap;
     map.remove();
+  };
+}
+
+/* ---------------- 矩阵视图：片区矩阵 / 业态矩阵 ---------------- */
+
+/** 颜色分级：0 为空格，非零按占最大值比例分 4 档（与图例一致） */
+function levelOf(n, max) {
+  if (!n) return 0;
+  if (!max) return 1;
+  const r = n / max;
+  return r <= 0.25 ? 1 : r <= 0.5 ? 2 : r <= 0.75 ? 3 : 4;
+}
+
+function legendHtml(max) {
+  const t1 = Math.max(1, Math.ceil(max * 0.25));
+  const t2 = Math.max(t1 + 1, Math.ceil(max * 0.5));
+  const t3 = Math.max(t2 + 1, Math.ceil(max * 0.75));
+  return `
+    <span class="mx-lg"><i class="lv0"></i>0</span>
+    <span class="mx-lg"><i class="lv1"></i>1–${t1}</span>
+    <span class="mx-lg"><i class="lv2"></i>${t1 + 1}–${t2}</span>
+    <span class="mx-lg"><i class="lv3"></i>${t2 + 1}–${t3}</span>
+    <span class="mx-lg"><i class="lv4"></i>≥${t3 + 1}</span>`;
+}
+
+function zoneMatrixHtml(m, max, industries) {
+  return `<div class="mx-zone">${m.streets
+    .map((s) => {
+      const lv = levelOf(s.projects, max);
+      const pct = max ? Math.round((s.projects / max) * 100) : 0;
+      const ind = Object.entries(s.mix || {})
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1])[0];
+      const indName = ind ? industryMeta(ind[0], industries).name : '暂无归类';
+      const tip = `${s.name}${s.zone ? ` · ${s.zone}` : ''}：项目 ${s.projects} 宗，成交 ${s.dealt} 宗，可对接 ${s.open} 宗，挂牌面积 ${num(s.area, 0)} 亩；主导业态 ${indName}`;
+      return `<button class="mx-zone-cell lv${lv}" data-street="${esc(s.code)}" data-tip="${esc(tip)}">
+        <span class="mz-top">
+          <span class="mz-name">${esc(s.name)}</span>
+          <span class="mz-zone">${esc(s.zone || '—')}</span>
+        </span>
+        <b class="mz-n">${num(s.projects)}<small> 宗</small></b>
+        <span class="mz-meta">成交 ${num(s.dealt)} · 可对接 ${num(s.open)}</span>
+        <span class="mz-bar"><i style="width:${pct}%"></i></span>
+      </button>`;
+    })
+    .join('')}</div>`;
+}
+
+function industryMatrixHtml(m, max) {
+  const inds = m.industries || [];
+  const t = m.totals || {};
+  const indTotal = (k) => (t.mix ? t.mix[k] || 0 : 0);
+  return `<div class="mx-table-wrap">
+    <table class="mx-table">
+      <thead>
+        <tr>
+          <th class="mx-corner">街道 \\ 业态</th>
+          ${inds.map((i) => `<th><button class="mx-ind" data-ind="${esc(i.key)}" data-tip="查看「${esc(i.name)}」全部项目">${esc(i.name)}</button></th>`).join('')}
+          <th class="mx-total-head">合计</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${m.streets
+          .map((s) => {
+            const cells = inds
+              .map((i) => {
+                const n = (s.mix || {})[i.key] || 0;
+                const dealt = (s.dealtMix || {})[i.key] || 0;
+                const open = (s.openMix || {})[i.key] || 0;
+                const tip = `${s.name} · ${i.name}：${n} 宗（成交 ${dealt} 宗，可对接 ${open} 宗）`;
+                return `<td><button class="mx-cell lv${levelOf(n, max)}${n ? '' : ' zero'}" data-street="${esc(s.code)}" data-ind="${esc(i.key)}" data-tip="${esc(tip)}">${n}</button></td>`;
+              })
+              .join('');
+            return `<tr>
+              <th class="mx-rowhead"><button class="mx-street" data-street="${esc(s.code)}" data-tip="查看「${esc(s.name)}」全部项目">${esc(s.name)}</button></th>
+              ${cells}
+              <td class="mx-total">${num(s.projects)}</td>
+            </tr>`;
+          })
+          .join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th class="mx-rowhead">合计</th>
+          ${inds.map((i) => `<td class="mx-total">${num(indTotal(i.key))}</td>`).join('')}
+          <td class="mx-total mx-grand">${num(t.projects || 0)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="mx-scroll-hint">← 左右滑动查看全部业态 →</div>
+  </div>`;
+}
+
+function renderMatrix(view, { st, industries, matrix }) {
+  const qs = () => {
+    const p = new URLSearchParams({ view: 'matrix', tab: st.tab });
+    if (st.matrixYear) p.set('myear', st.matrixYear);
+    return p.toString();
+  };
+  const goProjects = (street, ind) => {
+    const p = new URLSearchParams();
+    if (street && street !== 'unknown') p.set('street', street);
+    if (ind) p.set('industry', ind);
+    location.hash = `#/projects${p.toString() ? `?${p}` : ''}`;
+  };
+
+  view.innerHTML = `
+    <div class="map-screen mx-screen" id="matrixScreen">
+      <div class="mx-top">
+        <div class="map-seg" id="mxTabs">
+          <button data-tab="zone" class="${st.tab === 'zone' ? 'active' : ''}">片区矩阵</button>
+          <button data-tab="industry" class="${st.tab === 'industry' ? 'active' : ''}">业态矩阵</button>
+        </div>
+        <div class="mx-top-right">
+          <span class="mx-updated map-only-desktop">数据更新 ${esc(dateTime(matrix.updatedAt) || '—')}</span>
+          <button class="map-chip" id="btnBackMap">返回地图</button>
+        </div>
+      </div>
+
+      <div class="mx-body">
+        <div class="mx-filter">
+          <span class="mx-filter-label">挂牌年份</span>
+          <div class="chip-row" id="mxYears">
+            <button class="chip sm ${!st.matrixYear ? 'active' : ''}" data-year="">全部</button>
+            ${(matrix.years || [])
+              .slice()
+              .sort()
+              .reverse()
+              .map((y) => `<button class="chip sm ${st.matrixYear === y ? 'active' : ''}" data-year="${esc(y)}">${esc(y)}</button>`)
+              .join('')}
+          </div>
+          <span class="mx-filter-note">口径：与盘活台账同一套项目库，按项目编号（xmbh）去重，随同步与年份动态更新。</span>
+        </div>
+        <div id="mxView"></div>
+        <p class="mx-note" id="mxNote"></p>
+      </div>
+
+      <div class="mx-foot" id="mxFoot"></div>
+      <div class="mx-tip" id="mxTip" hidden></div>
+    </div>`;
+
+  const tip = document.getElementById('mxTip');
+  const hideTip = () => { tip.hidden = true; };
+  const moveTip = (e) => {
+    const pad = 14;
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + pad;
+    let y = e.clientY + pad;
+    if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - pad;
+    if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - pad;
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
+  };
+  const bindTips = (root) => {
+    root.querySelectorAll('[data-tip]').forEach((el) => {
+      el.addEventListener('mouseenter', (e) => {
+        tip.textContent = el.dataset.tip;
+        tip.hidden = false;
+        moveTip(e);
+      });
+      el.addEventListener('mousemove', moveTip);
+      el.addEventListener('mouseleave', hideTip);
+      el.addEventListener('blur', hideTip);
+    });
+  };
+
+  function paint() {
+    const maxStreet = Math.max(1, ...matrix.streets.map((s) => s.projects));
+    let maxCell = 1;
+    for (const s of matrix.streets) {
+      for (const v of Object.values(s.mix || {})) if (v > maxCell) maxCell = v;
+    }
+    const max = st.tab === 'zone' ? maxStreet : maxCell;
+    const box = document.getElementById('mxView');
+    box.innerHTML = st.tab === 'zone' ? zoneMatrixHtml(matrix, max, industries) : industryMatrixHtml(matrix, max);
+
+    document.getElementById('mxNote').textContent = (matrix.caliber || {})[st.tab === 'zone' ? 'zone' : 'industry'] || '';
+    document.getElementById('mxFoot').innerHTML = `
+      <span class="mx-foot-label">颜色分级</span>
+      ${legendHtml(max)}
+      <span class="mx-foot-sep">|</span>
+      <span>合计 <b>${num(matrix.totals.projects)}</b> 宗 · 成交 <b>${num(matrix.totals.dealt)}</b> 宗 · 可对接 <b>${num(matrix.totals.open)}</b> 宗</span>
+      <span class="mx-foot-sep">|</span>
+      <span>${esc(st.matrixYear ? `${st.matrixYear} 年挂牌` : '全部年份')} · ${esc(dateTime(matrix.updatedAt) || '')}</span>`;
+
+    /* 点击：跳到筛选后的项目列表；悬停：显示明细 */
+    box.querySelectorAll('.mx-zone-cell').forEach((el) => {
+      el.addEventListener('click', () => goProjects(el.dataset.street));
+    });
+    box.querySelectorAll('.mx-street').forEach((el) => {
+      el.addEventListener('click', () => goProjects(el.dataset.street));
+    });
+    box.querySelectorAll('.mx-ind').forEach((el) => {
+      el.addEventListener('click', () => goProjects('', el.dataset.ind));
+    });
+    box.querySelectorAll('.mx-cell').forEach((el) => {
+      el.addEventListener('click', () => goProjects(el.dataset.street, el.dataset.ind));
+    });
+    bindTips(box);
+    hideTip();
+  }
+
+  document.getElementById('mxTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    st.tab = b.dataset.tab;
+    document.querySelectorAll('#mxTabs button').forEach((x) => x.classList.toggle('active', x === b));
+    history.replaceState(null, '', `#/map?${qs()}`);
+    paint();
+  });
+
+  document.getElementById('mxYears').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-year]');
+    if (!b) return;
+    st.matrixYear = b.dataset.year || '';
+    document.querySelectorAll('#mxYears .chip').forEach((x) => x.classList.toggle('active', x === b));
+    history.replaceState(null, '', `#/map?${qs()}`);
+    try {
+      matrix = await get('/map/matrix', st.matrixYear ? { year: st.matrixYear } : {});
+      paint();
+    } catch (err) {
+      document.getElementById('mxView').innerHTML = `<div class="empty-note">${esc(err.message || '矩阵数据加载失败')}</div>`;
+    }
+  });
+
+  document.getElementById('btnBackMap').addEventListener('click', () => {
+    location.hash = `#/map${st.matrixYear ? `?year=${encodeURIComponent(st.matrixYear)}` : ''}`;
+  });
+
+  paint();
+  return () => {
+    document.body.classList.remove('route-map');
   };
 }

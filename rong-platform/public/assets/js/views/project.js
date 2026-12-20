@@ -64,7 +64,7 @@ export async function render(view, { params, state }) {
                 <tr><th>流转期限</th><td>${p.term_years ? `${num(p.term_years)} 年` : '—'}${d.payMode ? `<span class="muted small">（${esc(d.payMode)}）</span>` : ''}</td></tr>
                 <tr><th>标的面积</th><td>${p.area ? `${num(p.area, 2)} ${esc(p.area_unit)}` : '—'}${p.area_unit === '㎡' && p.area_mu ? `<span class="muted small">（约 ${num(p.area_mu, 2)} 亩）</span>` : ''}</td></tr>
                 <tr><th>转出方</th><td>${esc(p.owner_name || '—')}<span class="muted small"> · ${esc(p.owner_type || '')}</span></td></tr>
-                <tr><th>坐落</th><td>${esc(p.address || '—')}</td></tr>
+                <tr><th>坐落</th><td>${esc(p.address || '—')}${p.geo ? `<span class="muted small">（${p.geo.precision === 'manual' ? '坐标已人工校准' : p.geo.precision === 'community' ? '坐标为社区级近似' : '坐标为街道中心，位置待核'}）</span>` : ''}</td></tr>
                 <tr><th>报名时间</th><td>${dateTime(p.apply_start)} 至 ${dateTime(p.apply_end)}</td></tr>
                 <tr><th>竞价时间</th><td>${dateTime(p.bid_start)} 至 ${dateTime(p.bid_end)}</td></tr>
                 ${d.bidStep ? `<tr><th>加价幅度</th><td>${num(d.bidStep)}</td></tr>` : ''}

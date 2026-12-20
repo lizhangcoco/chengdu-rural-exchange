@@ -108,6 +108,12 @@ export const STREETS = [
 export const STREET_BY_CODE = new Map(STREETS.map((s) => [s.code, s]));
 export const STREET_BY_NAME = new Map(STREETS.map((s) => [s.name.replace('街道', ''), s]));
 
+/**
+ * 坐标合法性范围（天府新区直管区外包框，略宽于 9 个街道驻地）
+ * 用途：后台人工校准保存前的范围校验，避免把点位误标到区外。
+ */
+export const TFX_GEO_BOUNDS = { minLng: 103.95, maxLng: 104.35, minLat: 30.2, maxLat: 30.6 };
+
 export const INDUSTRIES = [
   { key: 'facility_agri', name: '设施农业', color: '#2f8f5b', desc: '设施种养、规模化农用地经营、育种育苗、高标准农田' },
   { key: 'cold_chain', name: '冷链加工', color: '#2b6cb0', desc: '冷库冷链、初深加工、烘干分拣、仓储物流' },

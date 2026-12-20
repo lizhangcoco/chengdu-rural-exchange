@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS streets (
 
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 
-/* 项目坐标：天地图地理编码落点，precision = community（村/社区近似）/ street（街道中心，位置待核） */
+/* 项目坐标：天地图地理编码落点，precision = community（村/社区近似）/ street（街道中心，位置待核）/ manual（人工校准） */
 CREATE TABLE IF NOT EXISTS project_geo (
   project_id TEXT PRIMARY KEY,
   lng REAL, lat REAL,
@@ -133,6 +133,16 @@ CREATE TABLE IF NOT EXISTS project_geo (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_project_geo_precision ON project_geo(precision);
+
+/* 坐标修正审计：谁在何时把哪宗项目的坐标从哪改到哪（含清除） */
+CREATE TABLE IF NOT EXISTS geo_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT, action TEXT, actor TEXT,
+  old_lng REAL, old_lat REAL, old_precision TEXT,
+  new_lng REAL, new_lat REAL, new_precision TEXT,
+  note TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_geo_logs_project ON geo_logs(project_id);
 `);
 
 /* 迁移：源站原文地址（早期库无此列） */
@@ -158,6 +168,11 @@ for (const col of [
   'created_by TEXT', 'updated_by TEXT'
 ]) {
   try { db.exec(`ALTER TABLE demands ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+}
+
+/* 坐标修正：备注与操作人（人工校准留痕，已有记录为空） */
+for (const col of ['note TEXT', 'updated_by TEXT']) {
+  try { db.exec(`ALTER TABLE project_geo ADD COLUMN ${col}`); } catch { /* 已存在 */ }
 }
 
 /* 状态统一为 草稿 / 已发布 / 已下架；来源统一为 源站公告 / 人工录入 / 平台征集 */
