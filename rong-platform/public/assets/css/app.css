@@ -808,6 +808,12 @@ ul, ol { margin: 0; padding-left: 1.1em; }
   .section-head { flex-direction: column; align-items: flex-start; gap: 6px; }
   .footer-grid { grid-template-columns: 1fr; }
 }
+/* ≤430：品牌名 9 字，窄屏折两行并收紧页头间距，避免顶出屏幕（字号不变） */
+@media (max-width: 430px) {
+  .header-inner { gap: 8px; }
+  .brand { gap: 8px; }
+  .brand-text strong { max-width: 5.4em; line-height: 1.2; }
+}
 
 /* ---------- 移动端触控与安全区（360 / 390 / 414） ---------- */
 @media (max-width: 900px) {
@@ -1669,7 +1675,9 @@ body.route-map #view { padding: 0; }
 @media (max-width: 900px) {
   .hide-md { display: none !important; }
 }
-/* 901–1180：品牌名 7 字，允许折两行，给导航让出宽度 */
+/* 901–1180：品牌名 7 字，折成两行（5+2）并收紧页头间距，给导航让出宽度 */
 @media (min-width: 901px) and (max-width: 1180px) {
-  .brand-text strong { max-width: 4.4em; line-height: 1.25; }
+  .header-inner { gap: 12px; }
+  .brand-text strong { max-width: 5.4em; line-height: 1.25; }
+  .nav a { padding: 8px 8px; }
 }
