@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, industryMeta, dateTime, sourceUrl } from '../ui.js';
+import { esc, num, money, industryMeta, dateTime, sourceUrl, toast } from '../ui.js';
 
 /* 底图：天地图瓦片经服务端代理（/api/tianditu/:layer/:z/:x/:y），前端不接触密钥 */
 const BASE_MODES = {
@@ -70,8 +70,33 @@ export async function render(view, { state, query }) {
     view: query.view === 'matrix' ? 'matrix' : 'map',
     tab: query.tab === 'industry' ? 'industry' : 'zone',
     matrixYear: query.myear || '',
-    state: ['all', ...CAT_KEYS].includes(query.state) ? query.state : 'all'
+    state: ['all', ...CAT_KEYS].includes(query.state) ? query.state : 'all',
+    /* 深链：#/map?project=<id|xmbh>，从项目详情“在地图上查看”进入 */
+    project: query.project ? String(query.project).trim() : ''
   };
+  /* 深链定位优先：忽略可能挡住目标项目的业态/年份/状态筛选，确保一定找到该点位 */
+  if (st.project) {
+    st.industry = '';
+    st.year = '';
+    st.state = 'all';
+  }
+
+  /* 统一维护地图 URL：保留筛选与当前项目，供详情页返回/前进后退恢复 */
+  const mapUrl = (extra = {}) => {
+    const q = new URLSearchParams({ base: st.base, metric: st.metric });
+    if (st.industry) q.set('industry', st.industry);
+    if (st.year) q.set('year', st.year);
+    if (st.street) q.set('street', st.street);
+    if (st.state !== 'all') q.set('state', st.state);
+    if (st.project) q.set('project', st.project);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v === null || v === '') q.delete(k);
+      else q.set(k, v);
+    }
+    return `#/map?${q}`;
+  };
+  const writeUrl = (extra = {}) => history.replaceState(null, '', mapUrl(extra));
+  const clearProject = () => { st.project = ''; };
 
   document.body.classList.add('route-map');
 
@@ -224,6 +249,32 @@ export async function render(view, { state, query }) {
   const streetLayer = L.layerGroup().addTo(map);
   const projectLayer = L.layerGroup().addTo(map);
   const pendingLayer = L.layerGroup();
+  const highlightLayer = L.layerGroup().addTo(map);
+  const pendingMarkers = new Map(); /* 待核图层标记：streetKey → marker，供深链打开指定街道聚合卡 */
+
+  /* 深链目标高亮：外圈脉冲 + 内圈描边；待核项目用虚线，明确不是精确点位 */
+  function highlightAt(latlng, pending = false) {
+    highlightLayer.clearLayers();
+    L.circleMarker(latlng, {
+      radius: pending ? 19 : 17,
+      color: pending ? '#d99a1f' : '#0b3382',
+      weight: 2,
+      opacity: 0.95,
+      fill: false,
+      dashArray: pending ? '4 5' : null,
+      className: 'pc-highlight'
+    }).addTo(highlightLayer);
+    L.circleMarker(latlng, {
+      radius: pending ? 14 : 12,
+      color: '#ffffff',
+      weight: 3,
+      opacity: 0.95,
+      fill: false
+    }).addTo(highlightLayer);
+  }
+  function clearHighlight() {
+    highlightLayer.clearLayers();
+  }
 
   const shortName = (n) => String(n || '').replace('街道', '');
   const dominant = (s) => {
@@ -305,6 +356,9 @@ export async function render(view, { state, query }) {
       : p.precision === 'manual' ? '人工校准'
         : p.precision === 'community' ? '社区级近似' : '街道中心·待核';
     const precisionClass = p.precision === 'manual' ? 'manual' : p.precision === 'community' ? 'approx' : 'pending';
+    const pendingNote = p.precision === 'street'
+      ? '<div class="pc-pending-note">位置待核：该项目仅有街道级位置，地图按街道中心展示，不代表地块精确坐标。</div>'
+      : '';
     return `
       ${close ? '<button class="pc-close" data-pc-close type="button" aria-label="关闭详情">×</button>' : ''}
       <div class="pc-title">${esc(p.name)}</div>
@@ -314,6 +368,7 @@ export async function render(view, { state, query }) {
         <span class="pc-badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>
         <span class="pc-badge ${precisionClass}">${precisionName}</span>
       </div>
+      ${pendingNote}
       <div class="pc-rows">
         <div><span>项目编号</span><b>${esc(p.xmbh || p.id)}</b></div>
         <div><span>街道 / 村</span><b>${esc(loc)}</b></div>
@@ -377,6 +432,17 @@ export async function render(view, { state, query }) {
     pinned = false;
     cardEl.classList.remove('pinned');
     hideCard(0);
+    clearHighlight();
+    if (st.project) {
+      st.project = '';
+      writeUrl({ project: null });
+    }
+  }
+
+  /* 聚合卡内滚动到当前深链目标行，避免只落在聚合中心 */
+  function markTargetIn(el) {
+    const hit = el?.querySelector?.('.is-target');
+    if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
   cardEl.addEventListener('mouseenter', () => clearTimeout(hideTimer));
@@ -409,8 +475,9 @@ export async function render(view, { state, query }) {
     });
   }
 
-  function openSheet(list) {
+  function openSheet(list, { targetId = '' } = {}) {
     const many = list.length > 1;
+    const ordered = targetId ? [...list].sort((a, b) => (b.id === targetId) - (a.id === targetId)) : list;
     sheetEl.innerHTML = `
       <div class="ps-head">
         <b>${many ? `${esc(list[0].street || '')} · ${list.length} 宗项目` : '项目点位'}</b>
@@ -418,10 +485,10 @@ export async function render(view, { state, query }) {
       </div>
       <div class="ps-body">
         ${many
-          ? `${list.slice(0, 12).map((p) => {
+          ? `${ordered.slice(0, 12).map((p) => {
               const url = noticeUrl(p);
-              return `<div class="ps-row">
-              <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
+              return `<div class="ps-row ${p.id === targetId ? 'is-target' : ''}">
+              <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>${p.id === targetId ? '<span class="pc-target-tag">当前定位</span>' : ''}
               <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')} · ${esc(priceText(p).value)}${
                 url
                   ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
@@ -433,14 +500,18 @@ export async function render(view, { state, query }) {
       </div>`;
     sheetEl.hidden = false;
     document.getElementById('psClose').addEventListener('click', () => { sheetEl.hidden = true; });
+    const hit = sheetEl.querySelector('.ps-row.is-target');
+    if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  function popupFor(list, { close = false } = {}) {
+  function popupFor(list, { close = false, targetId = '' } = {}) {
     if (list.length === 1) return detailHtml(list[0], { close });
-    const rows = list.slice(0, 8).map((p) => {
+    /* 深链目标置顶：同坐标聚合多宗时，目标项目必须出现在卡片首屏并高亮 */
+    const ordered = targetId ? [...list].sort((a, b) => (b.id === targetId) - (a.id === targetId)) : list;
+    const rows = ordered.slice(0, 8).map((p) => {
       const url = noticeUrl(p);
-      return `<div class="tdt-pending-row">
-        <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
+      return `<div class="tdt-pending-row ${p.id === targetId ? 'is-target' : ''}">
+        <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>${p.id === targetId ? '<span class="pc-target-tag">当前定位</span>' : ''}
         <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}${
           url
             ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
@@ -449,7 +520,7 @@ export async function render(view, { state, query }) {
       </div>`;
     }).join('');
     return `${close ? '<button class="pc-close" data-pc-close type="button" aria-label="关闭详情">×</button>' : ''}
-      <div class="pc-title">${esc(list[0].street || '')} · ${list.length} 宗项目</div>
+      <div class="pc-title">${esc(list[0].street || '')} · ${list.length} 宗项目${targetId ? '<span class="pc-target-tag">已定位目标</span>' : ''}</div>
       <div class="pc-rows"><div><span>点位</span><b>同一村/社区近似坐标，非地块级</b></div></div>
       <div class="tdt-pending-list">${rows}${list.length > 8 ? '<div class="small muted">仅显示前 8 宗。</div>' : ''}</div>`;
   }
@@ -491,7 +562,12 @@ export async function render(view, { state, query }) {
             radius: 7, color: p.precision === 'manual' ? '#0b3382' : '#fff', weight: 2,
             fillColor: catColorOf(p), fillOpacity: 0.95, bubblingMouseEvents: false
           }).addTo(projectLayer)
-            .on('click', () => (isMobile() ? openSheet(c.points) : map.setView(c.latlng, POINT_ZOOM + 1)));
+            .on('click', () => {
+              st.project = p.id;
+              writeUrl({ project: p.id });
+              if (isMobile()) openSheet([p]);
+              else map.setView(c.latlng, POINT_ZOOM + 1);
+            });
           return;
         }
         const r = Math.min(30, 13 + 7 * Math.sqrt(c.points.length));
@@ -530,18 +606,24 @@ export async function render(view, { state, query }) {
         const hoverHtml = detailHtml(p) + (group.length > 1
           ? `<div class="pc-more">同一村/社区近似坐标下共 ${group.length} 宗，点击标记查看全部</div>`
           : '');
-        const pinHtml = group.length > 1 ? popupFor(group, { close: true }) : detailHtml(p, { close: true });
+        const pinHtml = group.length > 1 ? popupFor(group, { close: true, targetId: p.id }) : detailHtml(p, { close: true });
         bindHover(marker, hoverHtml);
         marker.on('click', (e) => {
           /* 阻止继续冒泡到地图，避免“点标记→固定卡片”后又被地图空白点击取消 */
           if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          st.project = p.id;
+          writeUrl({ project: p.id });
+          highlightAt([p.lat, p.lng]);
           pinCard(pinHtml, [p.lat, p.lng]);
+          markTargetIn(cardEl);
         });
       } else {
         marker.on('click', (e) => {
           if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          st.project = p.id;
+          writeUrl({ project: p.id });
           hideCard();
-          openSheet(group);
+          openSheet(group, { targetId: p.id });
         });
       }
     });
@@ -550,6 +632,7 @@ export async function render(view, { state, query }) {
   /* 待核图层：街道中心聚合，默认不展开 */
   function renderPending() {
     pendingLayer.clearLayers();
+    pendingMarkers.clear();
     if (!showPending) {
       if (map.hasLayer(pendingLayer)) map.removeLayer(pendingLayer);
       return;
@@ -557,6 +640,8 @@ export async function render(view, { state, query }) {
     if (!map.hasLayer(pendingLayer)) map.addLayer(pendingLayer);
     const pending = geo.points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && matchState(p));
     const list = pending;
+    const target = st.project ? geo.points.find((p) => p.id === st.project || (p.xmbh && p.xmbh === st.project)) : null;
+    const targetId = target ? target.id : '';
     const byStreet = new Map();
     list.forEach((p) => {
       const key = p.streetCode || p.street || 'unknown';
@@ -574,11 +659,11 @@ export async function render(view, { state, query }) {
         iconAnchor: [29, 20]
       });
       const catCount = (k) => group.filter((p) => catKeyOf(p) === k).length;
-      const rows = group.slice(0, 8).map((p) => `<div class="tdt-pending-row">
-          <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
+      const rows = group.slice(0, 8).map((p) => `<div class="tdt-pending-row ${p.id === targetId ? 'is-target' : ''}">
+          <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>${p.id === targetId ? '<span class="pc-target-tag">当前定位 · 位置待核</span>' : ''}
           <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}</div>
         </div>`).join('');
-      L.marker(coords, { icon })
+      const marker = L.marker(coords, { icon })
         .addTo(pendingLayer)
         .bindPopup(
           `<div class="tdt-pop">
@@ -587,8 +672,9 @@ export async function render(view, { state, query }) {
             <div class="tdt-pending-list">${rows}${group.length > 8 ? '<div class="small muted">仅显示前 8 宗，更多请到项目库筛选该街道。</div>' : ''}</div>
             <div class="tdt-pop-actions"><a class="btn btn-ghost btn-sm" href="#/projects?street=${esc(first.streetCode || '')}">查看该街道项目</a></div>
           </div>`,
-          { maxWidth: 340 }
+          { maxWidth: 340, autoPan: false }
         );
+      pendingMarkers.set(key, marker);
     });
   }
 
@@ -596,6 +682,57 @@ export async function render(view, { state, query }) {
     const s = mapData.streets.find((x) => x.code === code);
     return s ? [s.lat, s.lng] : null;
   };
+
+  /* 待核项目归属：优先街道编码，其次按街道名称反查，最后归入 unknown */
+  const streetCodeOf = (p) => p.streetCode || (mapData.streets.find((s) => s.name === p.street)?.code) || 'unknown';
+  const streetKeyOf = (p) => p.streetCode || p.street || 'unknown';
+
+  /* 深链定位：可定位项目居中放大并固定卡片；待核项目回落街道中心并打开待核聚合卡 */
+  async function focusProject(p) {
+    if (!p) return false;
+    st.project = p.id;
+    if (p.precision === 'street') {
+      showPending = true;
+      document.querySelectorAll('#layerChips .chip').forEach((x) => x.classList.toggle('active', x.dataset.layer === 'pending'));
+      const code = streetCodeOf(p);
+      if (code !== 'unknown') await selectStreet(code, { fly: false });
+      map.setView(streetCenter(code) || [p.lat, p.lng], 14, { animate: false });
+      renderBubbles();
+      renderProjects();
+      renderPending();
+      const marker = pendingMarkers.get(streetKeyOf(p));
+      const ll = marker ? marker.getLatLng() : (streetCenter(code) || [p.lat, p.lng]);
+      /* 以实际聚合点为中心，保证弹窗落在两侧面板之间的可视区 */
+      map.setView(ll, 14, { animate: false });
+      highlightAt(ll, true);
+      if (marker) {
+        marker.openPopup();
+        markTargetIn(marker.getPopup()?.getElement());
+        /* 移动端顶部工具条会遮住弹窗顶端：把聚合点下移到弹窗完整可见的位置 */
+        if (isMobile()) map.panInside(ll, { paddingTopLeft: [8, 400], paddingBottomRight: [8, 24], animate: false });
+      }
+      writeUrl({ project: p.id, street: code === 'unknown' ? null : code });
+      return true;
+    }
+    map.setView([p.lat, p.lng], 16, { animate: false });
+    renderBubbles();
+    renderProjects();
+    renderPending();
+    highlightAt([p.lat, p.lng]);
+    /* 同一村/社区坐标可能聚合多宗：卡片列出全部并高亮当前项目，不是只落到聚合中心 */
+    const group = geo.points.filter((x) => (x.precision === 'community' || x.precision === 'manual')
+      && x.lat.toFixed(5) === p.lat.toFixed(5) && x.lng.toFixed(5) === p.lng.toFixed(5) && matchState(x));
+    const list = group.length ? group : [p];
+    if (isMobile()) {
+      openSheet(list, { targetId: p.id });
+    } else {
+      pinCard(list.length > 1 ? popupFor(list, { close: true, targetId: p.id }) : detailHtml(p, { close: true }), [p.lat, p.lng]);
+      markTargetIn(cardEl);
+    }
+    if (p.streetCode) selectStreet(p.streetCode, { fly: false });
+    writeUrl({ project: p.id });
+    return true;
+  }
 
   function syncBubbleVisibility() {
     const lowZoom = map.getZoom() < POINT_ZOOM;
@@ -667,14 +804,7 @@ export async function render(view, { state, query }) {
     } catch (e) {
       panel.innerHTML = `<div class="empty-note">${esc(e.message || '街道详情加载失败')}</div>`;
     }
-    const url = `#/map?${new URLSearchParams({
-      base: st.base,
-      metric: st.metric,
-      ...(st.industry ? { industry: st.industry } : {}),
-      ...(st.year ? { year: st.year } : {}),
-      ...(code ? { street: code } : {}),
-      ...(st.state !== 'all' ? { state: st.state } : {})
-    })}`;
+    const url = mapUrl({ project: st.project || null });
     history.replaceState(null, '', url);
   }
 
@@ -814,6 +944,7 @@ export async function render(view, { state, query }) {
     const b = e.target.closest('[data-ind]');
     if (!b) return;
     st.industry = b.dataset.ind || '';
+    clearProject();
     document.querySelectorAll('#industryChips .chip').forEach((x) => x.classList.toggle('active', x === b));
     reload();
   });
@@ -822,32 +953,26 @@ export async function render(view, { state, query }) {
     const b = e.target.closest('[data-state]');
     if (!b) return;
     st.state = b.dataset.state;
+    clearProject();
     document.querySelectorAll('#stateChips .chip').forEach((x) => x.classList.toggle('active', x === b));
     renderProjects();
     renderPending();
     renderFoot();
-    const url = `#/map?${new URLSearchParams({
-      base: st.base,
-      metric: st.metric,
-      ...(st.industry ? { industry: st.industry } : {}),
-      ...(st.year ? { year: st.year } : {}),
-      ...(st.street ? { street: st.street } : {}),
-      ...(st.state !== 'all' ? { state: st.state } : {})
-    })}`;
-    history.replaceState(null, '', url);
+    writeUrl({ project: null });
   });
 
   document.getElementById('yearChips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-year]');
     if (!b) return;
     st.year = b.dataset.year || '';
+    clearProject();
     document.querySelectorAll('#yearChips .chip').forEach((x) => x.classList.toggle('active', x === b));
     reload();
   });
 
   document.getElementById('streetList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-street]');
-    if (b) selectStreet(b.dataset.street, { fly: true, open: true });
+    if (b) { clearProject(); selectStreet(b.dataset.street, { fly: true, open: true }); }
   });
 
   document.getElementById('layerChips').addEventListener('click', (e) => {
@@ -859,6 +984,10 @@ export async function render(view, { state, query }) {
   });
 
   document.getElementById('btnLocate').addEventListener('click', () => {
+    clearProject();
+    unpinCard();
+    clearHighlight();
+    writeUrl({ project: null });
     map.flyToBounds(TFX_BOUNDS, { duration: 0.6 });
   });
 
@@ -916,15 +1045,7 @@ export async function render(view, { state, query }) {
     renderProjects();
     renderPending();
     renderFoot();
-    const url = `#/map?${new URLSearchParams({
-      base: st.base,
-      metric: st.metric,
-      ...(st.industry ? { industry: st.industry } : {}),
-      ...(st.year ? { year: st.year } : {}),
-      ...(st.street ? { street: st.street } : {}),
-      ...(st.state !== 'all' ? { state: st.state } : {})
-    })}`;
-    history.replaceState(null, '', url);
+    writeUrl();
   }
 
   function fitHeight() {
@@ -949,9 +1070,21 @@ export async function render(view, { state, query }) {
 
   if (st.street) {
     selectStreet(st.street, { fly: false });
-  } else {
+  } else if (!st.project) {
     /* 默认展示示范街道详情，地图保持全域视野 */
     selectStreet('510190007', { fly: false });
+  }
+
+  /* 深链定位（#/map?project=<id|xmbh>）：在地图与图层初始化完成后执行，确保卡片/聚合卡/高亮可打开 */
+  if (st.project) {
+    const target = geo.points.find((p) => p.id === st.project || (p.xmbh && p.xmbh === st.project));
+    if (target) {
+      await focusProject(target);
+    } else {
+      st.project = '';
+      writeUrl({ project: null });
+      toast('未找到该项目点位，已返回地图默认视图', 'err');
+    }
   }
 
   const onResize = () => {
