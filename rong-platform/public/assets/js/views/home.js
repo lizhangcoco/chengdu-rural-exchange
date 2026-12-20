@@ -21,7 +21,7 @@ export async function render(view, { state, navigate, query }) {
   view.innerHTML = `
     <section class="hero">
       <div class="wrap hero-inner">
-        <span class="hero-tag">成都农交所天府新区数智招商综合服务平台</span>
+        <span class="hero-tag">成都农村产权交易所·天府新区专区</span>
         <h1>应进必进　<span>阳光交易</span><br>让农村资源变资产、资产变资本</h1>
         <p class="hero-lead">
           平台由成都农交所建设运营，面向四川天府新区提供数智化招商与农村产权交易服务。
