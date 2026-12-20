@@ -8,6 +8,7 @@ fs.mkdirSync(path.dirname(config.dbFile), { recursive: true });
 export const db = new DatabaseSync(config.dbFile);
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA synchronous = NORMAL;');
+db.exec('PRAGMA busy_timeout = 5000;');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS projects (
@@ -121,6 +122,17 @@ CREATE TABLE IF NOT EXISTS streets (
 );
 
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+
+/* 项目坐标：天地图地理编码落点，precision = community（村/社区近似）/ street（街道中心，位置待核） */
+CREATE TABLE IF NOT EXISTS project_geo (
+  project_id TEXT PRIMARY KEY,
+  lng REAL, lat REAL,
+  precision TEXT DEFAULT 'street',
+  level TEXT, score REAL,
+  query_text TEXT, source TEXT DEFAULT 'tianditu',
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_project_geo_precision ON project_geo(precision);
 `);
 
 /* 迁移：源站原文地址（早期库无此列） */

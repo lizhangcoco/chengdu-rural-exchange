@@ -370,6 +370,8 @@ function mapData(query) {
   }
   const list = [...byCode.values()];
   const meta = metricsPayload();
+  const geoCov = db.prepare('SELECT precision, COUNT(*) c FROM project_geo GROUP BY precision').all()
+    .reduce((a, r) => ({ ...a, [r.precision]: r.c }), {});
   return {
     updatedAt: getMeta('last_sync_at'),
     caliber: meta.caliber,
@@ -377,10 +379,61 @@ function mapData(query) {
     years,
     industries: INDUSTRIES,
     streets: list,
+    geoCoverage: {
+      community: geoCov.community || 0,
+      street: geoCov.street || 0,
+      located: (geoCov.community || 0) + (geoCov.street || 0),
+      updatedAt: getMeta('geo_updated_at')
+    },
     maxProjects: Math.max(1, ...list.map((s) => s.projects)),
     maxAmount: Math.max(1, ...list.map((s) => s.amount)),
     maxDealAmount: Math.max(1, ...list.map((s) => s.dealAmount)),
     zones: STREETS.map((s) => ({ code: s.code, name: s.zone, lng: s.lng, lat: s.lat, street: s.name }))
+  };
+}
+
+/* 地图项目点位：坐标来自 project_geo；precision=community（村/社区近似）| street（街道中心，位置待核） */
+function mapProjects(query) {
+  const w = [];
+  const params = [];
+  if (query.industry) { w.push('p.industry = ?'); params.push(query.industry); }
+  if (query.year) { w.push('substr(p.publish_at,1,4) = ?'); params.push(String(query.year)); }
+  if (query.street) { w.push('p.street_code = ?'); params.push(query.street); }
+  const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) c FROM projects p${where}`).get(...params).c;
+  const rows = db.prepare(`SELECT p.zcfxxid id, p.xmname name, p.street, p.street_code streetCode,
+      p.industry, p.area, p.area_unit areaUnit, p.price, p.price_unit priceUnit,
+      p.status, p.has_deal hasDeal, p.publish_at publishAt, p.source_url sourceUrl,
+      g.lng, g.lat, g.precision
+    FROM projects p JOIN project_geo g ON g.project_id = p.zcfxxid${where}
+    ORDER BY p.publish_at DESC`).all(...params);
+  const points = rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    street: r.street,
+    streetCode: r.streetCode,
+    industry: r.industry,
+    lng: r.lng,
+    lat: r.lat,
+    precision: r.precision === 'community' ? 'community' : 'street',
+    area: r.area,
+    areaUnit: r.areaUnit,
+    price: r.price,
+    priceUnit: r.priceUnit,
+    status: r.status,
+    hasDeal: !!r.hasDeal,
+    publishAt: r.publishAt,
+    sourceUrl: r.sourceUrl || ''
+  }));
+  const community = points.filter((p) => p.precision === 'community').length;
+  return {
+    total,
+    located: points.length,
+    community,
+    street: points.length - community,
+    coverage: total ? Number(((points.length / total) * 100).toFixed(1)) : 0,
+    updatedAt: getMeta('geo_updated_at'),
+    points
   };
 }
 
@@ -688,6 +741,7 @@ export const handlers = {
   'GET /api/metrics': () => metricsPayload(),
   'GET /api/dashboard': () => dashboardPayload(),
   'GET /api/map': (q) => mapData(q),
+  'GET /api/map/projects': (q) => mapProjects(q),
   'GET /api/streets': () => ({ streets: STREETS, updatedAt: getMeta('last_sync_at') }),
   'GET /api/streets/:code': (q, params) => streetDetail(params.code),
   'GET /api/industries': () => ({ industries: INDUSTRIES, scaleBands: SCALE_BANDS, types: ZCGLTYPE_NAME }),
@@ -745,9 +799,10 @@ export const handlers = {
       FROM projects WHERE street_code = ? AND industry = ? AND zcfxxid != ? LIMIT 4`).all(row.street_code, row.industry, params.id);
     const announcements = db.prepare(`SELECT id, category, category_name, title, publish_at, source_url
       FROM announcements WHERE xmbh = ? ORDER BY publish_at DESC`).all(row.xmbh);
+    const geo = db.prepare('SELECT lng, lat, precision, level, updated_at FROM project_geo WHERE project_id = ?').get(params.id) || null;
     return {
       ...projectRow(row), detail, deal: deal || null, listings, listingCount: listings.length,
-      announcements, similar
+      announcements, similar, geo
     };
   },
   'GET /api/deals': (q) => {

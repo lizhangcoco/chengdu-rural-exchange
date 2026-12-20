@@ -32,6 +32,12 @@ export const config = {
   publicDir: path.join(ROOT, 'public'),
   seedDir: path.join(ROOT, 'data', 'seed'),
   adminToken: process.env.ADMIN_TOKEN || 'rong-tfx-2027',
+  /* 天地图密钥：只允许从服务器 .env 读取，不下发前端、不写日志 */
+  tianditu: {
+    tk: process.env.TIANDITU_TK || '',
+    /* 仅调试环境需要：经出口代理访问天地图，生产留空即直连 */
+    proxy: process.env.TIANDITU_PROXY || ''
+  },
   brand: '蓉交易 · 天府新区招商综合服务平台',
   areaName: '四川天府新区',
   timezone: 'Asia/Shanghai',

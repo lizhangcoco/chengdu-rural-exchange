@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server/index.js",
     "sync": "node scripts/sync-once.js",
+    "geocode": "node scripts/geocode-projects.js",
     "stamp": "node scripts/stamp-build.mjs",
     "build": "node scripts/build-static-site.mjs"
   }

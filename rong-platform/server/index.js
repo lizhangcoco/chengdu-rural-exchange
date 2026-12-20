@@ -8,6 +8,8 @@ import { dispatch } from './api.js';
 import { runSync, lastSync, repairStreetCodes } from './crawler.js';
 import { loadSeed, getMeta } from './db.js';
 import { rawRequest } from './http.js';
+import { handleTileRequest } from './tianditu.js';
+import { execFile } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = path.join(config.dbFile, '..', 'cache', 'img');
@@ -153,6 +155,9 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
     if (url.pathname === '/api/img') return handleImage(req, res, url.searchParams);
+    if (url.pathname.startsWith('/api/tianditu/')) {
+      return await handleTileRequest(res, url.pathname.split('/').slice(3));
+    }
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (url.pathname === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     return serveStatic(req, res, url.pathname);
@@ -166,6 +171,28 @@ const server = http.createServer(async (req, res) => {
 let pollTimer = null;
 let syncing = false;
 let pollFailures = 0;
+let geocoding = false;
+
+/* 同步完成后增量补项目坐标（只处理缺坐标/街道级过期的记录，失败不影响主流程） */
+function geocodeIncremental() {
+  if (geocoding || !config.tianditu?.tk) return;
+  geocoding = true;
+  const script = fileURLToPath(new URL('../scripts/geocode-projects.js', import.meta.url));
+  execFile(
+    process.execPath,
+    [script, '--limit=30'],
+    { env: process.env, timeout: 10 * 60_000 },
+    (err, stdout) => {
+      geocoding = false;
+      if (err) {
+        console.warn('[地理编码] 增量补坐标失败', err.message);
+        return;
+      }
+      const last = String(stdout || '').trim().split('\n').filter(Boolean).pop();
+      if (last) console.log(last);
+    }
+  );
+}
 
 function schedulePoll(delayMs) {
   if (pollTimer) clearTimeout(pollTimer);
@@ -191,6 +218,7 @@ async function pollOnce() {
   }
   if (ok) {
     pollFailures = 0;
+    geocodeIncremental();
     schedulePoll();
   } else {
     pollFailures += 1;
