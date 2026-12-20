@@ -42,20 +42,24 @@ export async function render(view, { state, navigate, query }) {
           <div class="dash-title">
             <span class="dash-tag">数据驾驶舱 · DATA COCKPIT</span>
             <h2>交易态势</h2>
-            <p>近 12 个月新增挂牌与成交走势、在库项目状态构成，数据随同步实时刷新</p>
+            <p>近 12 个月四类项目走势、项目状态四类互斥构成，数据随同步实时刷新；四项互斥，合计 ${num(dash.mixTotal)} 宗</p>
           </div>
           <div class="dash-stats">
-            <div><b>${num(dash.total)}</b><span>在库项目（宗）</span></div>
+            <div><b>${num(dash.mixTotal)}</b><span>项目总数</span></div>
             <i></i>
-            <div><b>${num(dash.dealt)}</b><span>成交项目（宗）</span></div>
+            <div><b>${num(dash.categories.listed)}</b><span>挂牌</span></div>
             <i></i>
-            <div><b>${num(dash.investors)}</b><span>投资主体（家）</span></div>
+            <div><b>${num(dash.categories.dealt)}</b><span>成交</span></div>
+            <i></i>
+            <div><b>${num(dash.categories.terminated)}</b><span>终止</span></div>
+            <i></i>
+            <div><b>${num(dash.categories.other)}</b><span>其它</span></div>
           </div>
         </div>
         <div class="dash-grid">
           <div class="dash-panel">
             <div class="dash-panel-head">
-              <h3>新增挂牌与成交趋势</h3>
+              <h3>四类项目走势</h3>
               <span>近 12 个月 · 单位：宗</span>
             </div>
             <div id="dashTrend" class="dash-chart"></div>
@@ -63,17 +67,18 @@ export async function render(view, { state, navigate, query }) {
           <div class="dash-panel">
             <div class="dash-panel-head">
               <h3>项目状态构成</h3>
-              <span>按项目编号去重 · 合计 ${num(dash.mixTotal)} 宗</span>
+              <span>四类互斥 · 合计 ${num(dash.mixTotal)} 宗</span>
             </div>
             <div id="dashMix" class="dash-chart"></div>
           </div>
         </div>
         <div class="dash-foot">
-          <span>统计范围：项目 ${esc(span(dash.range.publishFrom, dash.range.publishTo))} · 成交 ${esc(span(dash.range.dealFrom, dash.range.dealTo))}；近 12 个月新增挂牌 ${num(dash.trend.listedTotal)} 宗、成交 ${num(dash.trend.dealTotal)} 宗（按 projects.publish_at / deals.deal_at 实时计算）</span>
+          <span>统计范围：项目 ${esc(span(dash.range.publishFrom, dash.range.publishTo))} · 成交 ${esc(span(dash.range.dealFrom, dash.range.dealTo))}；四类互斥，合计 ${num(dash.mixTotal)} 宗（挂牌 ${num(dash.categories.listed)} / 成交 ${num(dash.categories.dealt)} / 终止 ${num(dash.categories.terminated)} / 其它 ${num(dash.categories.other)}），每个项目只归一类</span>
           <a href="#/ledger">查看盘活台账 →</a>
         </div>
       </section>
       ${caliberBox([
+        { name: '项目四类口径', text: cal.category },
         { name: '覆盖范围', text: `${k.streetsCovered} 个街道 / ${k.villagesCovered} 个村（社区）；另有 ${k.unknownStreet} 宗源站未标注街道，单列统计，不计入覆盖数。` },
         { name: '公告明细', text: `共 ${k.announcementTotal} 条：挂牌 ${k.annListing}、成交公示 ${k.annDealNotice}、成交公告 ${k.annDeal}、鉴证 ${k.annCert}、终止 ${k.annTerminated}、变更 ${k.annChanged}。公告条数不与项目数混用。` },
         { name: '机会清单', text: `已发布 ${k.demandPublished} 条（平台征集 ${k.demandCollected} 条、源站公告 ${k.demandOfficial} 条、人工录入 ${k.demandManual} 条）。` },
@@ -223,12 +228,13 @@ export async function render(view, { state, navigate, query }) {
     });
   }
 
-  /* 数据驾驶舱：近 12 个月趋势（柱+线） */
+  /* 数据驾驶舱：近 12 个月四类项目走势（堆叠柱，四类互斥） */
   const trendEl = document.getElementById('dashTrend');
   if (trendEl) {
     const months = dash.trend.months || [];
     const label = (m) => String(m || '').slice(2).replace('-', '/');
     const axisText = { color: 'rgba(232,240,255,.55)', fontSize: 11 };
+    const colors = { 挂牌: '#35d0a5', 成交: '#f2a73b', 终止: '#8f9bb3', 其它: '#7b5ea7' };
     const note = (t) => `<div style="margin-top:6px;color:rgba(232,240,255,.5);font-size:11px;line-height:1.6">${t}</div>`;
     mk(trendEl, {
       backgroundColor: 'transparent',
@@ -242,16 +248,20 @@ export async function render(view, { state, navigate, query }) {
         textStyle: { color: '#e8f0ff', fontSize: 12 },
         formatter: (ps) => {
           const i = ps?.[0]?.dataIndex ?? 0;
-          return `<div style="font-weight:600;margin-bottom:4px">${esc(months[i] || '')}</div>
-            新增挂牌 <b style="color:#f6b45a">${num(dash.trend.listed[i] || 0)}</b> 宗<br/>
-            成交 <b style="color:#5ab0ff">${num(dash.trend.deals[i] || 0)}</b> 宗
-            ${note('挂牌按源站发布时间、成交按成交时间归属月份；项目按编号去重、成交按 002/003 去重')}`;
+          const list = dash.trend.series || [];
+          const rows = list
+            .map((s) => `${s.name} <b style="color:${colors[s.name] || '#fff'}">${num(s.data[i] || 0)}</b> 宗`)
+            .join('<br/>');
+          const total = list.reduce((a, s) => a + (s.data[i] || 0), 0);
+          return `<div style="font-weight:600;margin-bottom:4px">${esc(months[i] || '')}</div>${rows}
+            <div style="margin-top:4px">合计 <b>${num(total)}</b> 宗</div>
+            ${note('每个项目按判定月份归入一类：成交按成交时间、终止按终止公告时间、挂牌 / 其它按挂牌时间；四项互斥')}`;
         }
       },
       legend: {
         top: 0, right: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10,
         textStyle: { color: 'rgba(232,240,255,.72)', fontSize: 12 },
-        data: ['新增挂牌', '成交']
+        data: (dash.trend.series || []).map((s) => s.name)
       },
       xAxis: {
         type: 'category',
@@ -266,42 +276,22 @@ export async function render(view, { state, navigate, query }) {
         splitLine: { lineStyle: { color: 'rgba(255,255,255,.07)' } },
         axisLabel: axisText
       },
-      series: [
-        {
-          name: '新增挂牌',
-          type: 'bar',
-          barMaxWidth: 22,
-          data: dash.trend.listed,
-          itemStyle: {
-            borderRadius: [4, 4, 0, 0],
-            color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#f8c069' }, { offset: 1, color: '#dd7c15' }
-            ])
-          }
-        },
-        {
-          name: '成交',
-          type: 'line',
-          smooth: true,
-          symbol: 'circle',
-          symbolSize: 6,
-          data: dash.trend.deals,
-          lineStyle: { width: 2.4, color: '#5ab0ff' },
-          itemStyle: { color: '#5ab0ff', borderColor: '#0a2444', borderWidth: 1 },
-          areaStyle: {
-            color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(90,176,255,.28)' }, { offset: 1, color: 'rgba(90,176,255,0)' }
-            ])
-          }
-        }
-      ]
+      series: (dash.trend.series || []).map((s) => ({
+        name: s.name,
+        type: 'bar',
+        stack: 'cat',
+        barMaxWidth: 22,
+        data: s.data,
+        itemStyle: { color: colors[s.name] || '#42557a' },
+        emphasis: { focus: 'series' }
+      }))
     });
   }
 
   /* 数据驾驶舱：项目状态构成环图 */
   const mixEl = document.getElementById('dashMix');
   if (mixEl) {
-    const palette = { 成交: '#35d0a5', 终止: '#8f9bb3', 鉴证: '#f2a73b', 报名中: '#5ab0ff', 其他: '#42557a' };
+    const palette = { 挂牌: '#35d0a5', 成交: '#f2a73b', 终止: '#8f9bb3', 其它: '#7b5ea7' };
     const data = (dash.statusMix || []).filter((x) => x.value > 0)
       .map((x) => ({ ...x, itemStyle: { color: palette[x.name] || '#42557a' } }));
     mk(mixEl, {
@@ -312,7 +302,7 @@ export async function render(view, { state, navigate, query }) {
         borderColor: 'rgba(140,180,255,.28)',
         borderWidth: 1,
         textStyle: { color: '#e8f0ff', fontSize: 12 },
-        formatter: (p) => `${p.name}：<b>${num(p.value)}</b> 宗（${p.percent}%）<div style="margin-top:6px;color:rgba(232,240,255,.5);font-size:11px;line-height:1.6">按项目编号去重，状态互斥，合计 ${num(dash.mixTotal)} 宗</div>`
+        formatter: (p) => `${p.name}：<b>${num(p.value)}</b> 宗（${p.percent}%）<div style="margin-top:6px;color:rgba(232,240,255,.5);font-size:11px;line-height:1.6">四类互斥（成交 &gt; 终止 &gt; 挂牌 &gt; 其它），合计 ${num(dash.mixTotal)} 宗</div>`
       },
       legend: {
         bottom: 2, icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 10,
@@ -320,7 +310,7 @@ export async function render(view, { state, navigate, query }) {
       },
       graphic: [
         { type: 'text', left: 'center', top: '32%', style: { text: String(dash.mixTotal), fill: '#ffffff', fontSize: 26, fontWeight: 600, textAlign: 'center' } },
-        { type: 'text', left: 'center', top: '45%', style: { text: '在库项目（宗）', fill: 'rgba(232,240,255,.55)', fontSize: 11, textAlign: 'center' } }
+        { type: 'text', left: 'center', top: '45%', style: { text: '项目总数（宗）', fill: 'rgba(232,240,255,.55)', fontSize: 11, textAlign: 'center' } }
       ],
       series: [{
         type: 'pie',

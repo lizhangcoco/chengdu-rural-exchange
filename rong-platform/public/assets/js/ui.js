@@ -70,7 +70,21 @@ export function indBadge(key, list) {
   return `<span class="badge badge-ind" style="background:${m.color}1f;color:${m.color}">${esc(m.name)}</span>`;
 }
 
+const CATEGORY_META = {
+  listed: { name: '挂牌', cls: 'badge-listing' },
+  dealt: { name: '成交', cls: 'badge-deal' },
+  terminated: { name: '终止', cls: 'badge-terminated' },
+  other: { name: '其它', cls: 'badge-other' }
+};
+
+/** 项目四类互斥状态徽标：优先使用接口返回的 category */
+export function categoryBadge(p) {
+  const m = CATEGORY_META[p?.category] || CATEGORY_META.other;
+  return `<span class="badge ${m.cls}">${m.name}</span>`;
+}
+
 export function statusBadge(p) {
+  if (p?.category) return categoryBadge(p);
   if (p.has_deal === 1 || p.status === '已成交') return '<span class="badge badge-dealt">已成交</span>';
   if (p.status === '竞价中') return '<span class="badge badge-open">竞价中</span>';
   if (p.status === '报名中') return '<span class="badge badge-open">报名中</span>';

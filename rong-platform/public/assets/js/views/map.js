@@ -10,27 +10,29 @@ const BASE_MODES = {
 
 const METRICS = {
   projects: { key: 'projects', name: '项目总数', unit: '宗' },
-  deals: { key: 'deals', name: '成交宗数', unit: '宗' },
-  open: { key: 'open', name: '可对接项目', unit: '宗' }
+  listed: { key: 'listed', name: '挂牌项目', unit: '宗' },
+  dealt: { key: 'dealt', name: '成交项目', unit: '宗' },
+  terminated: { key: 'terminated', name: '终止项目', unit: '宗' },
+  other: { key: 'other', name: '其它项目', unit: '宗' }
 };
 
-/* 状态口径：挂网 = has_listing=1（有 001 挂牌公告）；成交 = has_deal=1（有 002/003 成交公告）
-   两者都有归为“成交”，点位用成交色，卡片标注“挂网 + 成交” */
-const STATES = {
-  listing: { key: 'listing', name: '挂网', color: '#1f7a45' },
-  deal: { key: 'deal', name: '成交', color: '#c2611a' },
-  none: { key: 'none', name: '无公告', color: '#8a94a6' }
+/* 四类互斥口径：成交 > 终止 > 挂牌 > 其它；点位与图例只按 category 着色 */
+const CATS = {
+  listed: { key: 'listed', name: '挂牌', color: '#1f7a45' },
+  dealt: { key: 'dealt', name: '成交', color: '#c2611a' },
+  terminated: { key: 'terminated', name: '终止', color: '#8a94a6' },
+  other: { key: 'other', name: '其它', color: '#7b5ea7' }
 };
-
-const stateKeyOf = (p) => (p.hasDeal ? 'deal' : p.hasListing ? 'listing' : 'none');
-const stateNameOf = (p) => (p.hasListing && p.hasDeal ? '挂网 + 成交' : STATES[stateKeyOf(p)].name);
-const stateColorOf = (p) => STATES[stateKeyOf(p)].color;
-/* 列表/卡片用的一行状态文案：挂网日期 / 成交日期 */
+const CAT_KEYS = ['listed', 'dealt', 'terminated', 'other'];
+const catKeyOf = (p) => (CATS[p.category] ? p.category : 'other');
+const catColorOf = (p) => CATS[catKeyOf(p)].color;
+const catNameOf = (p) => CATS[catKeyOf(p)].name;
+/* 列表/卡片用的一行状态文案：挂牌日期 / 成交日期 */
 const stateLineOf = (p) => {
   const parts = [];
-  if (p.hasListing) parts.push(`挂网 ${(p.publishAt || '').slice(0, 10) || '—'}`);
+  if (p.hasListing) parts.push(`挂牌 ${(p.publishAt || '').slice(0, 10) || '—'}`);
   if (p.hasDeal) parts.push(`成交 ${(p.dealAt || '').slice(0, 10) || '—'}`);
-  return parts.join(' · ') || '无挂网/成交公告';
+  return parts.join(' · ') || `${catNameOf(p)}公告`;
 };
 
 const TFX_CENTER = [30.42, 104.14];
@@ -68,7 +70,7 @@ export async function render(view, { state, query }) {
     view: query.view === 'matrix' ? 'matrix' : 'map',
     tab: query.tab === 'industry' ? 'industry' : 'zone',
     matrixYear: query.myear || '',
-    state: ['all', 'listing', 'deal'].includes(query.state) ? query.state : 'all'
+    state: ['all', ...CAT_KEYS].includes(query.state) ? query.state : 'all'
   };
 
   document.body.classList.add('route-map');
@@ -112,13 +114,12 @@ export async function render(view, { state, query }) {
         </div>
         <div class="sheet-body">
           <div class="fld">
-            <div class="fld-label">项目状态（挂网 / 成交）</div>
+            <div class="fld-label">项目四类（互斥）</div>
             <div class="chip-row" id="stateChips">
               <button class="chip sm ${st.state === 'all' ? 'active' : ''}" data-state="all">全部 <b>${num(geo.stats.total)}</b></button>
-              <button class="chip sm ${st.state === 'listing' ? 'active' : ''}" data-state="listing">挂网 <b>${num(geo.stats.listing)}</b></button>
-              <button class="chip sm ${st.state === 'deal' ? 'active' : ''}" data-state="deal">成交 <b>${num(geo.stats.deal)}</b></button>
+              ${CAT_KEYS.map((k) => `<button class="chip sm ${st.state === k ? 'active' : ''}" data-state="${k}">${esc(CATS[k].name)} <b>${num(geo.stats[k])}</b></button>`).join('')}
             </div>
-            <div class="map-state-note">挂网 ${num(geo.stats.listing)}（仅挂网 ${num(geo.stats.listingOnly)} · 挂网+成交 ${num(geo.stats.both)}）· 成交 ${num(geo.stats.deal)}（仅成交 ${num(geo.stats.dealOnly)}）· 无公告 ${num(geo.stats.neither)}</div>
+            <div class="map-state-note">挂牌 ${num(geo.stats.listed)} · 成交 ${num(geo.stats.dealt)} · 终止 ${num(geo.stats.terminated)} · 其它 ${num(geo.stats.other)}，四项互斥，合计 ${num(geo.stats.total)} 宗</div>
           </div>
           <div class="fld">
             <div class="fld-label">业态</div>
@@ -145,16 +146,14 @@ export async function render(view, { state, query }) {
             <div class="street-list" id="streetList"></div>
           </div>
           <div class="fld">
-            <div class="fld-label">图例（状态为主色）</div>
+            <div class="fld-label">图例（四类互斥）</div>
             <div class="map-legend">
-              <span><i class="st-listing"></i>挂网 ${num(geo.stats.listing)}</span>
-              <span><i class="st-deal"></i>成交 ${num(geo.stats.deal)}（含挂网+成交 ${num(geo.stats.both)}）</span>
-              <span><i class="st-none"></i>无公告 ${num(geo.stats.neither)}</span>
+              ${CAT_KEYS.map((k) => `<span><i class="st-${k}"></i>${esc(CATS[k].name)} ${num(geo.stats[k])}</span>`).join('')}
               <span><i class="pt"></i>社区级近似</span>
               <span><i class="pt manual"></i>人工校准</span>
               <span><i class="pt pending"></i>位置待核</span>
             </div>
-            <div class="map-legend-sub">业态颜色仅在悬停卡片与街道面板中显示</div>
+            <div class="map-legend-sub">四项互斥，合计 ${num(geo.stats.total)} 宗；业态颜色仅在悬停卡片与街道面板中显示</div>
           </div>
           <div class="fld">
             <div class="fld-label">点位图层</div>
@@ -164,7 +163,7 @@ export async function render(view, { state, query }) {
             </div>
           </div>
           <div class="map-note">
-            <b>点位口径：</b>挂网 = 有 001 挂牌公告，成交 = 有 002/003 成交公告，两者都有归为成交并在卡片标注“挂网 + 成交”。
+            <b>四类口径（互斥）：</b>成交 = 有 002/003 成交公告；终止 = 有 006 终止公告且未成交；挂牌 = 有 001 挂牌公告且未成交、未终止（当前在挂）；其它 = 无挂牌、无成交、无终止，仅有鉴证/中止/变更等公告。判定优先级 成交 &gt; 终止 &gt; 挂牌 &gt; 其它，每个项目只归一类，四项合计 ${num(geo.stats.total)} 宗、不重叠。
             社区级 / 人工校准项目在镇级缩放（z≥11）显示独立标记，密集处自动聚合；街道级与无坐标项目（共 ${num(geo.stats.pending)} 宗）进入“位置待核”图层，按街道中心聚合，不丢点。
             <br /><b>数据：</b>与盘活台账同一套项目库，按项目编号去重，随同步与人工校正更新。
           </div>
@@ -242,8 +241,9 @@ export async function render(view, { state, query }) {
       if (!v && s.code === 'unknown') return;
       const ind = dominant(s);
       const r = 9 + 18 * Math.sqrt(v / max);
-      /* 气泡主色跟随状态：成交占比高用成交色，否则挂网色；业态在 tooltip 次显示 */
-      const fill = st.metric === 'deals' || (s.dealt || 0) >= (s.open || 0) ? STATES.deal.color : STATES.listing.color;
+      /* 气泡主色：选择某类指标时用该类颜色，否则用数量最多的类别颜色；业态在 tooltip 次显示 */
+      const topCat = CAT_KEYS.reduce((a, k) => ((s[k] || 0) > (s[a] || 0) ? k : a), 'listed');
+      const fill = CATS[st.metric === 'projects' ? topCat : st.metric].color;
       const marker = L.circleMarker([s.lat, s.lng], {
         radius: r,
         color: '#ffffff',
@@ -252,7 +252,7 @@ export async function render(view, { state, query }) {
         fillOpacity: 0.82
       }).addTo(streetLayer);
       marker.bindTooltip(
-        `<b>${esc(s.name)}</b><br/>挂网 ${num(s.listing || 0)} 宗 · 成交 ${num(s.dealt || 0)} 宗<br/>主要业态 ${esc(ind.name)}<br/>${esc(METRICS[st.metric].name)} ${num(v)} ${esc(METRICS[st.metric].unit)}`,
+        `<b>${esc(s.name)}</b><br/>挂牌 ${num(s.listed || 0)} · 成交 ${num(s.dealt || 0)} · 终止 ${num(s.terminated || 0)} · 其它 ${num(s.other || 0)}<br/>四项互斥，合计 ${num(s.projects || 0)} 宗 · 主要业态 ${esc(ind.name)}<br/>${esc(METRICS[st.metric].name)} ${num(v)} ${esc(METRICS[st.metric].unit)}`,
         { direction: 'top', offset: [0, -r], className: 'tdt-tip' }
       );
       marker.bindTooltip(`${esc(shortName(s.name))} ${num(v)}`, {
@@ -300,13 +300,7 @@ export async function render(view, { state, query }) {
     const dealAt = (p.dealAt || '').slice(0, 10) || '—';
     const loc = [p.street, p.village].filter(Boolean).join(' · ') || '—';
     const url = noticeUrl(p);
-    const stateBadge = p.hasListing && p.hasDeal
-      ? '<span class="pc-badge st-deal">挂网 + 成交</span>'
-      : p.hasDeal
-        ? '<span class="pc-badge st-deal">成交</span>'
-        : p.hasListing
-          ? '<span class="pc-badge st-listing">挂网</span>'
-          : '<span class="pc-badge st-none">无挂网/成交公告</span>';
+    const stateBadge = `<span class="pc-badge st-${catKeyOf(p)}">${esc(catNameOf(p))}</span>`;
     const precisionName = p.hasCoord === false ? '无坐标·待核'
       : p.precision === 'manual' ? '人工校准'
         : p.precision === 'community' ? '社区级近似' : '街道中心·待核';
@@ -325,7 +319,7 @@ export async function render(view, { state, query }) {
         <div><span>街道 / 村</span><b>${esc(loc)}</b></div>
         <div><span>面积</span><b>${area}</b></div>
         <div><span>${price.label}</span><b>${price.value}</b></div>
-        ${p.hasListing ? `<div><span>挂网日期</span><b>${esc(pub)}</b></div>` : ''}
+        ${p.hasListing ? `<div><span>挂牌日期</span><b>${esc(pub)}</b></div>` : ''}
         ${p.hasDeal ? `<div><span>成交日期</span><b>${esc(dealAt)}</b></div>` : ''}
       </div>
       <div class="pc-actions">
@@ -477,8 +471,8 @@ export async function render(view, { state, query }) {
     }));
   }
 
-  /* 状态筛选：全部 = 挂网 + 成交 + 无公告（都展示，便于核对不丢点）；挂网 / 成交按 has_listing / has_deal */
-  const matchState = (p) => (st.state === 'all' ? true : st.state === 'listing' ? !!p.hasListing : !!p.hasDeal);
+  /* 四类筛选：全部 = 挂牌 + 成交 + 终止 + 其它（都展示，便于核对不丢点）；其余按 category 精确匹配 */
+  const matchState = (p) => st.state === 'all' || catKeyOf(p) === st.state;
 
   /* 可定位项目：community / manual；按当前缩放聚合或打独立点 */
   function renderProjects() {
@@ -495,7 +489,7 @@ export async function render(view, { state, query }) {
           const p = c.points[0];
           L.circleMarker(c.latlng, {
             radius: 7, color: p.precision === 'manual' ? '#0b3382' : '#fff', weight: 2,
-            fillColor: stateColorOf(p), fillOpacity: 0.95, bubblingMouseEvents: false
+            fillColor: catColorOf(p), fillOpacity: 0.95, bubblingMouseEvents: false
           }).addTo(projectLayer)
             .on('click', () => (isMobile() ? openSheet(c.points) : map.setView(c.latlng, POINT_ZOOM + 1)));
           return;
@@ -526,7 +520,7 @@ export async function render(view, { state, query }) {
         radius: group.length > 1 ? 9 : 7.5,
         color: p.precision === 'manual' ? '#0b3382' : '#fff',
         weight: 2,
-        fillColor: stateColorOf(p),
+        fillColor: catColorOf(p),
         fillOpacity: 0.95,
         bubblingMouseEvents: false
       }).addTo(projectLayer);
@@ -579,8 +573,7 @@ export async function render(view, { state, query }) {
         iconSize: [58, 40],
         iconAnchor: [29, 20]
       });
-      const nListing = group.filter((p) => p.hasListing).length;
-      const nDeal = group.filter((p) => p.hasDeal).length;
+      const catCount = (k) => group.filter((p) => catKeyOf(p) === k).length;
       const rows = group.slice(0, 8).map((p) => `<div class="tdt-pending-row">
           <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
           <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}</div>
@@ -590,7 +583,7 @@ export async function render(view, { state, query }) {
         .bindPopup(
           `<div class="tdt-pop">
             <div class="tdt-pop-title">${esc(first.street || '未归属街道')} · ${group.length} 宗</div>
-            <div class="tdt-pop-note">挂网 ${nListing} 宗 · 成交 ${nDeal} 宗；未定位到村/社区，按街道中心聚合展示，位置待核。</div>
+            <div class="tdt-pop-note">挂牌 ${catCount('listed')} · 成交 ${catCount('dealt')} · 终止 ${catCount('terminated')} · 其它 ${catCount('other')} 宗（四项互斥，合计 ${group.length} 宗）；未定位到村/社区，按街道中心聚合展示，位置待核。</div>
             <div class="tdt-pending-list">${rows}${group.length > 8 ? '<div class="small muted">仅显示前 8 宗，更多请到项目库筛选该街道。</div>' : ''}</div>
             <div class="tdt-pop-actions"><a class="btn btn-ghost btn-sm" href="#/projects?street=${esc(first.streetCode || '')}">查看该街道项目</a></div>
           </div>`,
@@ -639,15 +632,16 @@ export async function render(view, { state, query }) {
     const y = st.year ? `${st.year} 年挂牌` : '全部年份';
     const compact = window.innerWidth <= 900;
     const total = num(mapData.streets.reduce((a, s) => a + (s[METRICS[st.metric].key] || 0), 0));
-    const stTxt = `挂网 <b>${num(geo.stats.listing)}</b> · 成交 <b>${num(geo.stats.deal)}</b> · 待核 <b>${num(geo.stats.pending)}</b>`;
+    const stTxt = `挂牌 <b>${num(geo.stats.listed)}</b> · 成交 <b>${num(geo.stats.dealt)}</b> · 终止 <b>${num(geo.stats.terminated)}</b> · 其它 <b>${num(geo.stats.other)}</b> · 待核 <b>${num(geo.stats.pending)}</b>`;
     const loc = geo.community + geo.manual;
-    const stateName = st.state === 'all' ? '全部' : st.state === 'listing' ? '挂网' : '成交';
+    const stateName = st.state === 'all' ? '全部' : CATS[st.state].name;
+    const dotColor = st.state === 'all' ? '#0b3382' : CATS[st.state].color;
     document.getElementById('mapFoot').innerHTML = compact
-      ? `<span class="foot-dot" style="background:${st.state === 'deal' ? STATES.deal.color : st.state === 'listing' ? STATES.listing.color : '#0b3382'}"></span>
-         <b>${esc(stateName)}</b> · ${stTxt} · 已定位 ${num(loc)}（社区级 ${num(geo.community)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）`
+      ? `<span class="foot-dot" style="background:${dotColor}"></span>
+         <b>${esc(stateName)}</b> · ${stTxt} · 合计 ${num(geo.stats.total)} 宗 · 已定位 ${num(loc)}（社区级 ${num(geo.community)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）`
       : `
-      <span class="foot-dot" style="background:${st.state === 'deal' ? STATES.deal.color : st.state === 'listing' ? STATES.listing.color : '#0b3382'}"></span>
-      <b>${esc(stateName)}</b> · ${esc(indName)} · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗 · ${stTxt}
+      <span class="foot-dot" style="background:${dotColor}"></span>
+      <b>${esc(stateName)}</b> · ${esc(indName)} · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗（四类互斥合计）· ${stTxt}
       · 已定位 <b>${num(loc)}</b> 宗（社区级 ${num(geo.community)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）
       <span class="foot-sep">|</span> 数据更新 ${esc(dateTime(mapData.updatedAt) || '—')}
       <span class="foot-sep">|</span> ${esc(METRICS[st.metric].name)}合计 <b>${total}</b> ${esc(METRICS[st.metric].unit)}
@@ -692,21 +686,24 @@ export async function render(view, { state, query }) {
       <div class="mp-head">
         <div class="mp-title">
           <span class="badge badge-ghost">${num(s.villages)} 个村（社区）</span>
-          <span class="badge badge-listing">挂网 ${num(s.listing)}</span>
+          <span class="badge badge-listing">挂牌 ${num(s.listed)}</span>
           <span class="badge badge-deal">成交 ${num(s.dealt)}</span>
+          <span class="badge badge-terminated">终止 ${num(s.terminated)}</span>
+          <span class="badge badge-other">其它 ${num(s.other)}</span>
           <span class="badge badge-pending">待核 ${num(d.geo?.pending)}</span>
         </div>
         <span class="mp-zone">${esc(d.zone || '—')}</span>
         <p class="mp-intro">${esc(d.intro || '')}</p>
         ${d.geo && d.geo.locatable
-          ? `<p class="mp-geo-tip">该街道可定位 ${num(d.geo.locatable)} 宗（社区级近似 / 人工校准）已在村/社区坐标打点；待核 ${num(d.geo.pending)} 宗（挂网 ${num(d.geo.pendingListing)} / 成交 ${num(d.geo.pendingDeal)}）在“位置待核”图层按街道中心聚合。</p>`
+          ? `<p class="mp-geo-tip">该街道可定位 ${num(d.geo.locatable)} 宗（社区级近似 / 人工校准）已在村/社区坐标打点；待核 ${num(d.geo.pending)} 宗（挂牌 ${num(d.geo.pendingListed)} / 成交 ${num(d.geo.pendingDealt)} / 终止 ${num(d.geo.pendingTerminated)} / 其它 ${num(d.geo.pendingOther)}）在“位置待核”图层按街道中心聚合。</p>`
           : '<p class="mp-geo-tip warn">该街道暂无可定位到村/社区的项目，地图仅按街道中心聚合展示，位置待核；可在后台“坐标修正”中人工校准。</p>'}
         <div class="mp-stats">
-          <div class="mp-stat"><b>${num(s.projects)}</b><span>在库项目（宗）</span></div>
-          <div class="mp-stat"><b>${num(s.area, 0)}</b><span>挂牌面积（亩）</span></div>
-          <div class="mp-stat"><b>${num(s.deals)}</b><span>成交宗数</span></div>
-          <div class="mp-stat"><b>${num(s.open)}</b><span>可继续对接</span></div>
-          <div class="mp-stat"><b>${money(s.rentAmount)}</b><span>年化租金成交额</span></div>
+          <div class="mp-stat"><b>${num(s.projects)}</b><span>项目总数（宗）</span></div>
+          <div class="mp-stat"><b>${num(s.listed)}</b><span>挂牌（宗）</span></div>
+          <div class="mp-stat"><b>${num(s.dealt)}</b><span>成交（宗）</span></div>
+          <div class="mp-stat"><b>${num(s.terminated)}</b><span>终止（宗）</span></div>
+          <div class="mp-stat"><b>${num(s.other)}</b><span>其它（宗）</span></div>
+          <div class="mp-stat"><b>${num(s.villages)}</b><span>覆盖村（社区）</span></div>
         </div>
       </div>
 
@@ -769,7 +766,7 @@ export async function render(view, { state, query }) {
                         <div class="row-meta">
                           <span>${p.area ? `${num(p.area, 1)} ${esc(p.area_unit)}` : '—'}</span>
                           <span>${esc(p.price_unit || '')}</span>
-                          <span>${p.has_deal ? '已成交' : '可对接'}</span>
+                          <span>${({ listed: '挂牌', dealt: '成交', terminated: '终止', other: '其它' })[p.category] || '—'}</span>
                         </div>
                       </div>
                     </a>
@@ -1010,14 +1007,14 @@ function zoneMatrixHtml(m, max, industries) {
         .filter(([, n]) => n > 0)
         .sort((a, b) => b[1] - a[1])[0];
       const indName = ind ? industryMeta(ind[0], industries).name : '暂无归类';
-      const tip = `${s.name}${s.zone ? ` · ${s.zone}` : ''}：项目 ${s.projects} 宗，成交 ${s.dealt} 宗，可对接 ${s.open} 宗，挂牌面积 ${num(s.area, 0)} 亩；主导业态 ${indName}`;
+      const tip = `${s.name}${s.zone ? ` · ${s.zone}` : ''}：项目总数 ${s.projects} 宗（挂牌 ${s.listed} / 成交 ${s.dealt} / 终止 ${s.terminated} / 其它 ${s.other}，四项互斥）；主导业态 ${indName}`;
       return `<button class="mx-zone-cell lv${lv}" data-street="${esc(s.code)}" data-tip="${esc(tip)}">
         <span class="mz-top">
           <span class="mz-name">${esc(s.name)}</span>
           <span class="mz-zone">${esc(s.zone || '—')}</span>
         </span>
         <b class="mz-n">${num(s.projects)}<small> 宗</small></b>
-        <span class="mz-meta">成交 ${num(s.dealt)} · 可对接 ${num(s.open)}</span>
+        <span class="mz-meta">挂牌 ${num(s.listed)} · 成交 ${num(s.dealt)} · 终止 ${num(s.terminated)}</span>
         <span class="mz-bar"><i style="width:${pct}%"></i></span>
       </button>`;
     })
@@ -1043,9 +1040,8 @@ function industryMatrixHtml(m, max) {
             const cells = inds
               .map((i) => {
                 const n = (s.mix || {})[i.key] || 0;
-                const dealt = (s.dealtMix || {})[i.key] || 0;
-                const open = (s.openMix || {})[i.key] || 0;
-                const tip = `${s.name} · ${i.name}：${n} 宗（成交 ${dealt} 宗，可对接 ${open} 宗）`;
+                const cm = (s.catMix || {})[i.key] || {};
+                const tip = `${s.name} · ${i.name}：${n} 宗（挂牌 ${cm.listed || 0} / 成交 ${cm.dealt || 0} / 终止 ${cm.terminated || 0} / 其它 ${cm.other || 0}，四项互斥）`;
                 return `<td><button class="mx-cell lv${levelOf(n, max)}${n ? '' : ' zero'}" data-street="${esc(s.code)}" data-ind="${esc(i.key)}" data-tip="${esc(tip)}">${n}</button></td>`;
               })
               .join('');
@@ -1157,7 +1153,7 @@ function renderMatrix(view, { st, industries, matrix }) {
       <span class="mx-foot-label">颜色分级</span>
       ${legendHtml(max)}
       <span class="mx-foot-sep">|</span>
-      <span>合计 <b>${num(matrix.totals.projects)}</b> 宗 · 成交 <b>${num(matrix.totals.dealt)}</b> 宗 · 可对接 <b>${num(matrix.totals.open)}</b> 宗</span>
+      <span>合计 <b>${num(matrix.totals.projects)}</b> 宗 · 挂牌 <b>${num(matrix.totals.listed)}</b> · 成交 <b>${num(matrix.totals.dealt)}</b> · 终止 <b>${num(matrix.totals.terminated)}</b> · 其它 <b>${num(matrix.totals.other)}</b>（四项互斥）</span>
       <span class="mx-foot-sep">|</span>
       <span>${esc(st.matrixYear ? `${st.matrixYear} 年挂牌` : '全部年份')} · ${esc(dateTime(matrix.updatedAt) || '')}</span>`;
 

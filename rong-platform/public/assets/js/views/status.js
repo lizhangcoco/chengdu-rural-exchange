@@ -65,6 +65,7 @@ export async function render(view) {
           <div class="panel" style="margin-top:16px">
             <div class="panel-head"><h3>数据处理说明</h3></div>
             <div class="panel-body small" style="line-height:1.9;color:#465268">
+              <p><b>项目状态：</b>四类互斥（成交 &gt; 终止 &gt; 挂牌 &gt; 其它），每个项目只归一类，四项合计等于项目总数；挂牌仅统计当前在挂（未成交、未终止）。</p>
               <p><b>面积：</b>源站面积字段未标注单位，按品种与名称识别亩 / ㎡ 并统一折算亩当量；单宗超过 10 万亩视为录入异常，不参与汇总。</p>
               <p><b>价格：</b>源站计价单位编码不统一，按编码、品种与名称语义推断“元/亩/年、元/年、一次性、作价入股总额”等口径，详情页展示原始口径。</p>
               <p><b>街道：</b>依据行政区划代码（第 4 段）识别，缺失时按项目名称与坐落匹配；无法识别的计入“未归属街道”，不参与地图展示。</p>
@@ -79,16 +80,19 @@ export async function render(view) {
             <div class="panel-head"><h3>库内数据量</h3><span class="hint">实时统计</span></div>
             <div class="panel-body">
               <div class="mp-stats" style="margin-top:0">
-                <div class="mp-stat"><b>${num(s.counts.projects)}</b><span>项目（按编号去重）</span></div>
-                <div class="mp-stat"><b>${num(s.counts.deals)}</b><span>成交公告</span></div>
-                <div class="mp-stat"><b>${num(s.counts.certified)}</b><span>鉴证项目（去重）</span></div>
+                <div class="mp-stat"><b>${num(s.counts.projects)}</b><span>项目总数（四类合计）</span></div>
+                <div class="mp-stat"><b>${num(s.counts.listed)}</b><span>挂牌项目</span></div>
+                <div class="mp-stat"><b>${num(s.counts.dealt)}</b><span>成交项目</span></div>
+                <div class="mp-stat"><b>${num(s.counts.terminated)}</b><span>终止项目</span></div>
+                <div class="mp-stat"><b>${num(s.counts.other)}</b><span>其它项目</span></div>
+                <div class="mp-stat"><b>${num(s.counts.deals)}</b><span>成交公告（条）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.investors)}</b><span>投资主体（去重）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.policies)}</b><span>政策条目（平台整理）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.services)}</b><span>服务事项（平台整理）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.demands)}</b><span>机会清单（全部状态）</span></div>
                 <div class="mp-stat"><b>${num(s.counts.inquiries || 0)}</b><span>对接申请</span></div>
               </div>
-              <p class="small muted" style="margin-top:10px;line-height:1.8">项目、成交、鉴证均按源站项目编号去重（鉴证公告条数见公告明细，不与项目数混用）；机会清单含草稿与已下架（其中已发布 ${num(s.counts.demandsPublished || 0)} 条）；政策与服务为平台整理条目，不随源站同步。</p>
+              <p class="small muted" style="margin-top:10px;line-height:1.8">项目按源站项目编号去重，并按四类互斥归类（成交 &gt; 终止 &gt; 挂牌 &gt; 其它），四类合计 = 项目总数；挂牌仅统计当前在挂（未成交、未终止）。成交公告、鉴证公告为公告条数，不与项目数混用；机会清单含草稿与已下架（其中已发布 ${num(s.counts.demandsPublished || 0)} 条）；政策与服务为平台整理条目，不随源站同步。</p>
             </div>
           </div>
 

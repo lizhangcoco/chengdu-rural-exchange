@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, moneyShort, chartBase, axisStyle, date, toast, kpiCard, caliberBox } from '../ui.js';
+import { esc, num, chartBase, axisStyle, date, toast, kpiCard, caliberBox } from '../ui.js';
 
 export async function render(view) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:200px"></div></div>';
@@ -14,23 +14,21 @@ export async function render(view) {
       <div class="section-head" style="padding-top:20px">
         <div>
           <h2>盘活台账</h2>
-          <p>按街道统计在库项目、成交宗数与成交金额，金额按计价口径拆分（年化租金 / 作价入股），服务月跟踪、季调度、年评估。</p>
+          <p>按街道统计项目总数与挂牌、成交、终止、其它四类（四项互斥，合计等于项目总数），服务月跟踪、季调度、年评估。</p>
         </div>
         <button class="btn btn-ghost btn-sm" id="exportCsv">导出 CSV</button>
       </div>
 
       <div class="kpi-grid seven" style="margin-top:0">
         ${[
-          { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: [`挂牌 ${num(k.listed)} 宗`, `成交 ${num(k.dealt)} 宗`], tip: cal.projectTotal },
-          { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: [`挂牌公告 ${num(k.annListing)} 条`, '按项目编号去重'], tip: cal.listed },
-          { label: '成交项目', value: num(k.dealt), unit: '宗', foot: [`报名中 ${num(k.signing)} 宗`, `可对接 ${num(k.projectOpen)} 宗`], tip: cal.dealt },
-          { label: '鉴证项目', value: num(k.certified), unit: '宗', foot: [`鉴证公告 ${num(k.annCert)} 条`, `覆盖 ${num(k.certified)}/${num(k.projectTotal)} 宗`], tip: cal.certified },
-          { label: '终止项目', value: num(k.terminated), unit: '宗', foot: [`终止公告 ${num(k.annTerminated)} 条`, `覆盖 ${num(k.terminated)}/${num(k.projectTotal)} 宗`], tip: cal.terminated },
-          { label: '投资主体', value: num(k.investors), unit: '家', foot: [`覆盖 ${esc(k.winnerCoverage)} 条成交`, `按受让方去重 ${num(k.investors)} 家`], tip: cal.investors },
-          { label: '近 30 天新增', value: num(k.newProjects30), unit: '宗', foot: ['按源站发布时间统计', k.projectTotal ? `占项目总数 ${((k.newProjects30 / k.projectTotal) * 100).toFixed(1)}%` : '暂无数据'], tip: cal.newProjects30 }
+          { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: [`挂牌 ${num(k.listed)} / 成交 ${num(k.dealt)}`, `终止 ${num(k.terminated)} / 其它 ${num(k.other)}`], tip: cal.projectTotal },
+          { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: ['当前在挂（未成交未终止）', '有 001 挂牌公告'], tip: cal.listed },
+          { label: '成交项目', value: num(k.dealt), unit: '宗', foot: ['有 002/003 成交公告', '成交即计入，不重复计挂牌'], tip: cal.dealt },
+          { label: '终止项目', value: num(k.terminated), unit: '宗', foot: ['有 006 终止公告且未成交', '成交后终止仍计成交'], tip: cal.terminated },
+          { label: '其它项目', value: num(k.other), unit: '宗', foot: ['无挂牌、无成交、无终止', '仅鉴证/中止/变更等公告'], tip: cal.other }
         ].map(kpiCard).join('')}
       </div>
-      <p class="range-note"><b>统计范围：</b>项目 ${esc(span(data.range.publishFrom, data.range.publishTo))} · 成交 ${esc(span(data.range.dealFrom, data.range.dealTo))}（按 projects.publish_at / deals.deal_at 的 MIN/MAX 实时计算）</p>
+      <p class="range-note"><b>统计范围：</b>项目 ${esc(span(data.range.publishFrom, data.range.publishTo))} · 成交 ${esc(span(data.range.dealFrom, data.range.dealTo))}（按 projects.publish_at / deals.deal_at 的 MIN/MAX 实时计算）；四项互斥，合计 ${num(k.projectTotal)} 宗。</p>
 
       <div class="panel" style="margin-top:18px">
         <div class="panel-head">
@@ -42,9 +40,9 @@ export async function render(view) {
             <table class="table">
               <thead>
                 <tr>
-                  <th>街道</th><th>重点片区</th><th class="num">在库项目</th><th class="num">覆盖村（社区）</th>
-                  <th class="num">挂牌面积（亩）</th><th class="num">成交宗数</th><th class="num">年化租金成交额</th>
-                  <th class="num">作价入股总额</th><th class="num">可继续对接</th>
+                  <th>街道</th><th>重点片区</th><th class="num">项目总数</th>
+                  <th class="num">挂牌</th><th class="num">成交</th><th class="num">终止</th><th class="num">其它</th>
+                  <th class="num">覆盖村（社区）</th>
                 </tr>
               </thead>
               <tbody>
@@ -54,12 +52,11 @@ export async function render(view) {
                       <td><a href="#/projects?street=${esc(x.code)}" style="font-weight:500">${esc(x.name)}</a></td>
                       <td class="muted small">${esc((x.zone || '').split(' / ')[0])}</td>
                       <td class="num">${num(x.projects)}</td>
+                      <td class="num"><a href="#/projects?street=${esc(x.code)}&status=listed">${num(x.listed)}</a></td>
+                      <td class="num"><a href="#/projects?street=${esc(x.code)}&status=dealt">${num(x.dealt)}</a></td>
+                      <td class="num"><a href="#/projects?street=${esc(x.code)}&status=terminated">${num(x.terminated)}</a></td>
+                      <td class="num"><a href="#/projects?street=${esc(x.code)}&status=other">${num(x.other)}</a></td>
                       <td class="num">${num(x.villages)}</td>
-                      <td class="num">${num(x.area, 0)}</td>
-                      <td class="num">${num(x.deals)}</td>
-                      <td class="num">${moneyShort(x.rentAmount)}</td>
-                      <td class="num">${moneyShort(x.equityAmount)}</td>
-                      <td class="num">${num(x.open)}</td>
                     </tr>`
                   )
                   .join('')}
@@ -68,12 +65,11 @@ export async function render(view) {
                 <tr>
                   <td>合计</td><td></td>
                   <td class="num">${num(t.projects)}</td>
+                  <td class="num">${num(t.listed)}</td>
+                  <td class="num">${num(t.dealt)}</td>
+                  <td class="num">${num(t.terminated)}</td>
+                  <td class="num">${num(t.other)}</td>
                   <td class="num">${num(t.villages)}</td>
-                  <td class="num">${num(t.area, 0)}</td>
-                  <td class="num">${num(t.deals)}</td>
-                  <td class="num">${moneyShort(t.rentAmount)}</td>
-                  <td class="num">${moneyShort(t.equityAmount)}</td>
-                  <td class="num">${num(t.open)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -90,11 +86,12 @@ export async function render(view) {
           <div class="panel-head"><h3>统计口径说明</h3></div>
           <div class="panel-body small" style="line-height:1.9;color:#465268">
             ${caliberBox([
+              { name: '项目四类口径', text: cal.category },
               { name: '项目总数', text: cal.projectTotal },
               { name: '挂牌项目', text: cal.listed },
               { name: '成交项目', text: cal.dealt },
               { name: '终止项目', text: cal.terminated },
-              { name: '投资主体', text: cal.investors },
+              { name: '其它项目', text: cal.other },
               { name: '公告明细', text: `${cal.announcements}当前挂牌 ${num(k.annListing)} 条、成交公示 ${num(k.annDealNotice)} 条、成交公告 ${num(k.annDeal)} 条、鉴证 ${num(k.annCert)} 条、终止 ${num(k.annTerminated)} 条、变更 ${num(k.annChanged)} 条。` },
               { name: '数据完整度（不作 KPI）', text: `面积覆盖 ${k.areaCoverage} 宗；成交金额覆盖 ${k.amountCoverage} 宗；受让方覆盖 ${k.winnerCoverage} 条。${cal.areaMu}` }
             ], '展开查看逐项口径')}
@@ -142,9 +139,9 @@ export async function render(view) {
   });
 
   document.getElementById('exportCsv').addEventListener('click', () => {
-    const head = ['街道', '重点片区', '在库项目', '覆盖村社区', '挂牌面积(亩)', '成交宗数', '年化租金成交额(元)', '作价入股总额(元)', '可继续对接'];
-    const rows = data.list.map((x) => [x.name, x.zone, x.projects, x.villages, x.area, x.deals, x.rentAmount, x.equityAmount, x.open]);
-    rows.push(['合计', '', t.projects, t.villages, t.area, t.deals, t.rentAmount, t.equityAmount, t.open]);
+    const head = ['街道', '重点片区', '项目总数', '挂牌', '成交', '终止', '其它', '覆盖村社区'];
+    const rows = data.list.map((x) => [x.name, x.zone, x.projects, x.listed, x.dealt, x.terminated, x.other, x.villages]);
+    rows.push(['合计', '', t.projects, t.listed, t.dealt, t.terminated, t.other, t.villages]);
     const csv = `\uFEFF${[head, ...rows].map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')}`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

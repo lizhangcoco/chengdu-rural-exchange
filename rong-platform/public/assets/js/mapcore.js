@@ -12,8 +12,10 @@ export async function ensureChengdu() {
 
 export const METRICS = {
   projects: { key: 'projects', name: '项目总数', unit: '宗', fmt: (v) => `${num(v)} 宗` },
-  deals: { key: 'deals', name: '成交宗数', unit: '宗', fmt: (v) => `${num(v)} 宗` },
-  open: { key: 'open', name: '可对接项目', unit: '宗', fmt: (v) => `${num(v)} 宗` }
+  listed: { key: 'listed', name: '挂牌项目', unit: '宗', fmt: (v) => `${num(v)} 宗` },
+  dealt: { key: 'dealt', name: '成交项目', unit: '宗', fmt: (v) => `${num(v)} 宗` },
+  terminated: { key: 'terminated', name: '终止项目', unit: '宗', fmt: (v) => `${num(v)} 宗` },
+  other: { key: 'other', name: '其它项目', unit: '宗', fmt: (v) => `${num(v)} 宗` }
 };
 
 function dominantIndustry(street, industries) {
@@ -81,10 +83,11 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
         zone: s.zone,
         value: [s.lng, s.lat, Number(s[key]) || 0],
         projects: s.projects,
+        listed: s.listed,
+        dealt: s.dealt,
+        terminated: s.terminated,
+        other: s.other,
         area: s.area,
-        deals: s.deals,
-        open: s.open,
-        dealAmount: s.dealAmount,
         mix: s.mix,
         z: selected === s.code ? 9 : 5,
         label: { position: labelPos(s) },
@@ -132,9 +135,8 @@ export function bubbleOption({ streets, industries = [], metric = 'projects', se
         const ind = dominantIndustry(d, industries);
         return `<b>${esc(d.name)}</b><br/><span style="opacity:.7">${esc(d.zone || '')}</span>
           <div style="margin-top:6px;line-height:1.8">
-            项目总数：<b>${num(d.projects)}</b> 宗<br/>
-            成交宗数：<b>${num(d.deals)}</b> 宗<br/>
-            可对接：<b>${num(d.open)}</b> 宗<br/>
+            项目总数：<b>${num(d.projects)}</b> 宗（四类互斥）<br/>
+            挂牌 <b>${num(d.listed)}</b> · 成交 <b>${num(d.dealt)}</b> · 终止 <b>${num(d.terminated)}</b> · 其它 <b>${num(d.other)}</b><br/>
             主导业态：<b style="color:${ind.color}">${esc(ind.name)}</b>
           </div>`;
       }

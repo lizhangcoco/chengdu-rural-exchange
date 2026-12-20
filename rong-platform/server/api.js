@@ -52,6 +52,9 @@ function whereFrom(query, params = [], { alias = 'p' } = {}) {
   }
   if (status === 'open') w.push(`${alias}.has_deal = 0`);
   if (status === 'dealt') w.push(`${alias}.has_deal = 1`);
+  if (status === 'listed') w.push(`${alias}.has_deal = 0 AND ${alias}.has_terminated = 0 AND ${alias}.has_listing = 1`);
+  if (status === 'terminated') w.push(`${alias}.has_deal = 0 AND ${alias}.has_terminated = 1`);
+  if (status === 'other') w.push(`${alias}.has_deal = 0 AND ${alias}.has_terminated = 0 AND ${alias}.has_listing = 0`);
   if (status === 'key') w.push(`${alias}.is_key = 1`);
   if (key === '1') w.push(`${alias}.is_key = 1`);
   if (year) {
@@ -68,6 +71,14 @@ function whereFrom(query, params = [], { alias = 'p' } = {}) {
   return w.length ? ` WHERE ${w.join(' AND ')}` : '';
 }
 
+/* 项目状态四类口径（互斥）：成交 > 终止 > 挂牌 > 其它，每个项目只落一类 */
+const CATEGORY_SQL = (a = 'p') => `CASE
+    WHEN ${a}.has_deal = 1 THEN 'dealt'
+    WHEN ${a}.has_terminated = 1 THEN 'terminated'
+    WHEN ${a}.has_listing = 1 THEN 'listed'
+    ELSE 'other' END`;
+const categoryOf = (r) => (r.has_deal ? 'dealt' : r.has_terminated ? 'terminated' : r.has_listing ? 'listed' : 'other');
+
 function projectRow(r) {
   const { detail_json, ...rest } = r;
   return {
@@ -75,7 +86,8 @@ function projectRow(r) {
     images: parseList(r.images),
     zcgltypeName: ZCGLTYPE_NAME[r.zcgltype] || '其他资源',
     listingCount: r.listing_count || 1,
-    publishDate: (r.publish_at || '').slice(0, 10)
+    publishDate: (r.publish_at || '').slice(0, 10),
+    category: categoryOf(r)
   };
 }
 
@@ -87,10 +99,12 @@ const RENT_SQL = RENT_UNITS.map((u) => `'${u}'`).join(',');
 /** 口径说明：前端 tooltip / 脚注统一引用，避免各页面各说各话 */
 export const CALIBER = {
   projectTotal: '项目总数：按源站项目编号（xmbh）去重统计，一个项目多次挂牌、成交、鉴证只计 1 个项目，含已终止项目；只统计成都天府新区（510110），不含眉山。',
-  listed: '挂牌项目数：至少发布过 1 条挂牌公告（001）的项目数，按项目编号去重。',
-  dealt: '成交项目数：至少发布过 1 条成交公告（003）或成交公示（002）的项目数，按项目编号去重；与成交记录 1:1 对应。',
-  certified: '鉴证项目数：发布过交易鉴证公告（004）的项目数，按项目编号（xmbh）去重；公告条数与项目数分开统计，同一项目多条鉴证公告仍计 1 宗。',
-  terminated: '终止项目数：发布过终止公告（006）的项目数，按项目编号去重；含终止后又重新挂牌的项目。',
+  category: '项目状态四类口径（四项互斥，合计等于项目总数）：成交 = 有成交公告（002/003）；终止 = 有终止公告（006）且未成交；挂牌 = 有挂牌公告（001）且未成交、未终止，即当前在挂；其它 = 无挂牌、无成交、无终止，仅有鉴证/中止/变更等公告。判定优先级：成交 > 终止 > 挂牌 > 其它，每个项目只归一类。',
+  listed: '挂牌项目数（当前在挂）：有挂牌公告（001），且未成交、未终止的项目数，按项目编号去重。',
+  dealt: '成交项目数：有成交公告（003）或成交公示（002）的项目数，按项目编号去重；有成交即计入成交，不再重复计入挂牌或终止。',
+  certified: '鉴证项目数（明细口径）：发布过交易鉴证公告（004）的项目数，按项目编号（xmbh）去重；仅作明细，不参与四类互斥统计。',
+  terminated: '终止项目数：有终止公告（006）且未成交的项目数，按项目编号去重；成交后终止的项目仍计成交。',
+  other: '其它项目数：无挂牌、无成交、无终止公告，仅有鉴证、中止、变更等公告的项目数，按项目编号去重。',
   projectOpen: '可对接项目：未成交、未鉴证、未终止、未中止的项目（挂牌中、报名中、已结束），按项目编号去重。',
   signing: '报名中：源站报名截止时间晚于当前时间且未成交的项目数，随同步实时更新。',
   dealTotal: '成交记录数：按项目编号去重后的成交公告（优先 003，其次 002）条数，1 条成交记录对应 1 个项目。',
@@ -112,10 +126,13 @@ export const CALIBER = {
 function metricsPayload() {
   const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
   const p = db.prepare(`SELECT COUNT(*) total, COUNT(DISTINCT NULLIF(xmbh, '')) uid,
-      SUM(CASE WHEN has_listing = 1 THEN 1 ELSE 0 END) listed,
       SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other,
+      SUM(CASE WHEN has_listing = 1 THEN 1 ELSE 0 END) listing_any,
+      SUM(CASE WHEN has_terminated = 1 THEN 1 ELSE 0 END) terminated_any,
       SUM(CASE WHEN has_cert = 1 THEN 1 ELSE 0 END) certified,
-      SUM(CASE WHEN has_terminated = 1 THEN 1 ELSE 0 END) terminated,
       SUM(CASE WHEN has_suspended = 1 THEN 1 ELSE 0 END) suspended,
       SUM(CASE WHEN has_deal = 0 AND has_cert = 0 AND has_terminated = 0 AND has_suspended = 0
         THEN 1 ELSE 0 END) open,
@@ -161,6 +178,14 @@ function metricsPayload() {
   const inquiries = db.prepare('SELECT COUNT(*) c FROM inquiries').get().c || 0;
   const total = p.total || 0;
   const dealt = p.dealt || 0;
+  /* 全站唯一四类口径：四项互斥，合计 = 项目总数 */
+  const categories = {
+    total,
+    listed: p.listed || 0,
+    dealt,
+    terminated: p.terminated || 0,
+    other: p.other || 0
+  };
   const day = (s) => String(s || '').slice(0, 10);
   const span = (a, b) => (a && b ? `${a} 至 ${b}` : '暂无数据');
   const range = {
@@ -171,10 +196,12 @@ function metricsPayload() {
   };
   const caliber = {
     ...CALIBER,
+    category: `${CALIBER.category}当前挂牌 ${categories.listed} 宗、成交 ${categories.dealt} 宗、终止 ${categories.terminated} 宗、其它 ${categories.other} 宗，四项互斥，合计 ${categories.total} 宗。`,
     projectTotal: `${CALIBER.projectTotal}覆盖 ${p.streets || 0} 个街道 / ${p.villages || 0} 个村（社区），另有 ${p.unknown_street || 0} 宗源站未标注街道单列；统计范围：${span(range.publishFrom, range.publishTo)}（源站发布时间，MIN/MAX 实时计算）。`,
     listed: `${CALIBER.listed}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     dealt: `${CALIBER.dealt}统计范围：${span(range.dealFrom, range.dealTo)}（成交公告/公示时间）。`,
     terminated: `${CALIBER.terminated}统计范围：${span(range.publishFrom, range.publishTo)}。`,
+    other: `${CALIBER.other}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     certified: `${CALIBER.certified}当前库内鉴证公告（004）${ann.cert || 0} 条，去重后 ${ann.cert_projects || 0} 宗；统计范围：${span(range.publishFrom, range.publishTo)}。`,
     projectOpen: `${CALIBER.projectOpen}统计范围：${span(range.publishFrom, range.publishTo)}。`,
     investors: `${CALIBER.investors}统计范围：${span(range.dealFrom, range.dealTo)}；覆盖 ${d.winner_ok || 0}/${d.total || 0} 条成交记录。`,
@@ -185,15 +212,20 @@ function metricsPayload() {
     schedule: { intervalSeconds: config.portal2.pollSeconds, jitterSeconds: config.portal2.pollJitterSeconds },
     dataCutoff: { publish: getMeta('data_cutoff_publish'), deal: getMeta('data_cutoff_deal') },
     range,
+    categories,
     kpis: {
       /* 全量可算、口径唯一的 KPI */
       projectTotal: total,
       projectUid: p.uid || 0,
-      listed: p.listed || 0,
-      dealt,
+      listed: categories.listed,
+      dealt: categories.dealt,
+      terminated: categories.terminated,
+      other: categories.other,
+      categorySum: categories.listed + categories.dealt + categories.terminated + categories.other,
+      hasListingTotal: p.listing_any || 0,
+      hasTerminatedTotal: p.terminated_any || 0,
       certified: p.certified || 0,
       certProjects: ann.cert_projects || 0,
-      terminated: p.terminated || 0,
       suspended: p.suspended || 0,
       projectOpen: p.open || 0,
       signing: p.signing || 0,
@@ -246,7 +278,8 @@ function overview() {
       FROM projects GROUP BY industry ORDER BY n DESC`).all();
   const byStreet = db.prepare(`SELECT street_code, street, COUNT(*) n FROM projects GROUP BY street_code ORDER BY n DESC`).all();
   const recentProjects = db.prepare(`SELECT zcfxxid, xmname, street, industry, area, area_unit, price, price_unit,
-      publish_at, status, has_deal, image_count, source_url FROM projects ORDER BY publish_at DESC LIMIT 6`).all();
+      publish_at, status, has_listing, has_deal, has_terminated, image_count, source_url FROM projects ORDER BY publish_at DESC LIMIT 6`).all()
+    .map((r) => ({ ...r, category: categoryOf(r) }));
   const recentDeals = db.prepare(`SELECT id, project_id, xmname, street, industry, deal_amount, deal_price, price_unit,
       premium, winner, deal_at FROM deals ORDER BY deal_at DESC LIMIT 6`).all();
   const monthly = db.prepare(`SELECT substr(deal_at, 1, 7) m, COUNT(*) n,
@@ -266,7 +299,10 @@ function mapData(query) {
   const params = [];
   const where = whereFrom(query, params);
   const rows = db.prepare(`SELECT street_code, COUNT(*) n, SUM(area_mu) area, SUM(amount) amount,
-      SUM(has_deal) dealt, SUM(has_listing) listing, SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other
     FROM projects p${where} GROUP BY street_code`).all(...params);
   const dealParams = [];
   const dealWhere = [];
@@ -294,13 +330,12 @@ function mapData(query) {
 
   const years = db.prepare(`SELECT DISTINCT substr(publish_at,1,4) y FROM projects WHERE publish_at IS NOT NULL ORDER BY y`).all().map((r) => r.y);
 
-  /* 挂网 / 成交口径合计（与项目点位接口同口径，按项目计数） */
-  const stateTotals = db.prepare(`SELECT COUNT(*) total,
-      SUM(has_listing) listing, SUM(has_deal) deal,
-      SUM(CASE WHEN has_listing = 1 AND has_deal = 1 THEN 1 ELSE 0 END) both,
-      SUM(CASE WHEN has_listing = 1 AND has_deal = 0 THEN 1 ELSE 0 END) listing_only,
-      SUM(CASE WHEN has_listing = 0 AND has_deal = 1 THEN 1 ELSE 0 END) deal_only,
-      SUM(CASE WHEN has_listing = 0 AND has_deal = 0 THEN 1 ELSE 0 END) neither
+  /* 四类互斥合计（与项目点位、台账同口径，按项目计数） */
+  const catTotals = db.prepare(`SELECT COUNT(*) total,
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other
     FROM projects p${where}`).get(...params);
 
   const byCode = new Map();
@@ -314,11 +349,12 @@ function mapData(query) {
       industries: s.industries,
       tags: s.tags,
       projects: 0,
+      listed: 0,
+      dealt: 0,
+      terminated: 0,
+      other: 0,
       area: 0,
       amount: 0,
-      dealt: 0,
-      listing: 0,
-      open: 0,
       deals: 0,
       dealAmount: 0,
       rentAmount: 0,
@@ -329,7 +365,15 @@ function mapData(query) {
   }
   for (const r of rows) {
     const x = byCode.get(r.street_code);
-    if (x) Object.assign(x, { projects: r.n, area: round(r.area, 1), amount: round(r.amount, 0), dealt: r.dealt || 0, listing: r.listing || 0, open: r.open || 0 });
+    if (x) Object.assign(x, {
+      projects: r.n,
+      area: round(r.area, 1),
+      amount: round(r.amount, 0),
+      listed: r.listed || 0,
+      dealt: r.dealt || 0,
+      terminated: r.terminated || 0,
+      other: r.other || 0
+    });
   }
   for (const r of dealRows) {
     const x = byCode.get(r.street_code);
@@ -347,8 +391,12 @@ function mapData(query) {
   }
   /* 未归属街道的项目也纳入地图聚合，保证地图合计与项目库一致（不做丢弃） */
   const unknownWhere = `${where ? `${where} AND` : ' WHERE'} p.street_code NOT LIKE '510190%'`;
-  const uP = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt, SUM(has_listing) listing,
-      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
+  const uP = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount,
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other,
+      COUNT(DISTINCT village) villages
     FROM projects p${unknownWhere}`).get(...params);
   if (uP && uP.n) {
     const uD = db.prepare(`SELECT ${DEAL_METRICS}
@@ -368,9 +416,10 @@ function mapData(query) {
       projects: uP.n,
       area: round(uP.area, 1),
       amount: round(uP.amount, 0),
+      listed: uP.listed || 0,
       dealt: uP.dealt || 0,
-      listing: uP.listing || 0,
-      open: uP.open || 0,
+      terminated: uP.terminated || 0,
+      other: uP.other || 0,
       deals: (uD && uD.n) || 0,
       dealAmount: round((uD?.rent_amount || 0) + (uD?.equity_amount || 0), 0),
       rentAmount: round(uD?.rent_amount, 0),
@@ -401,21 +450,19 @@ function mapData(query) {
     maxProjects: Math.max(1, ...list.map((s) => s.projects)),
     maxAmount: Math.max(1, ...list.map((s) => s.amount)),
     maxDealAmount: Math.max(1, ...list.map((s) => s.dealAmount)),
-    stateTotals: {
-      total: stateTotals?.total || 0,
-      listing: stateTotals?.listing || 0,
-      deal: stateTotals?.deal || 0,
-      both: stateTotals?.both || 0,
-      listingOnly: stateTotals?.listing_only || 0,
-      dealOnly: stateTotals?.deal_only || 0,
-      neither: stateTotals?.neither || 0
+    categories: {
+      total: catTotals?.total || 0,
+      listed: catTotals?.listed || 0,
+      dealt: catTotals?.dealt || 0,
+      terminated: catTotals?.terminated || 0,
+      other: catTotals?.other || 0
     },
     zones: STREETS.map((s) => ({ code: s.code, name: s.zone, lng: s.lng, lat: s.lat, street: s.name }))
   };
 }
 
 /* 地图项目点位：坐标来自 project_geo；precision=community/manual（可定位）| street（街道中心，位置待核）| none（无坐标，落街道中心）
-   状态口径：挂网 = has_listing=1（有 001 挂牌公告），成交 = has_deal=1（有 002/003 成交公告）；两者都有归为成交 */
+   状态口径：四类互斥（成交 > 终止 > 挂牌 > 其它），每个点位只带一个 category */
 function mapProjects(query) {
   const w = [];
   const params = [];
@@ -427,7 +474,8 @@ function mapProjects(query) {
   /* LEFT JOIN：没有坐标记录的项目也必须返回，落街道中心进入“位置待核”图层，避免漏点 */
   const rows = db.prepare(`SELECT p.zcfxxid id, p.xmbh, p.xmname name, p.street, p.street_code streetCode,
       p.village, p.address, p.industry, p.area, p.area_unit areaUnit, p.price, p.price_unit priceUnit,
-      p.status, p.has_listing hasListing, p.has_deal hasDeal, p.publish_at publishAt, p.source_url sourceUrl,
+      p.status, p.has_listing hasListing, p.has_deal hasDeal, p.has_terminated hasTerminated,
+      p.publish_at publishAt, p.source_url sourceUrl,
       g.lng, g.lat, g.precision,
       (SELECT d.deal_price FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealPrice,
       (SELECT d.deal_amount FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealAmount,
@@ -463,7 +511,8 @@ function mapProjects(query) {
       status: r.status,
       hasListing: !!r.hasListing,
       hasDeal: !!r.hasDeal,
-      state: r.hasDeal ? 'deal' : r.hasListing ? 'listing' : 'none',
+      hasTerminated: !!r.hasTerminated,
+      category: r.hasDeal ? 'dealt' : r.hasTerminated ? 'terminated' : r.hasListing ? 'listed' : 'other',
       dealPrice: r.dealPrice ?? null,
       dealAmount: r.dealAmount ?? null,
       dealAt: r.dealAt || '',
@@ -475,17 +524,19 @@ function mapProjects(query) {
   const manual = points.filter((p) => p.precision === 'manual').length;
   const street = points.filter((p) => p.precision === 'street').length;
   const noCoord = points.filter((p) => !p.hasCoord).length;
+  const byCat = (list, cat) => list.filter((p) => p.category === cat).length;
+  const pendingPoints = points.filter((p) => p.precision !== 'community' && p.precision !== 'manual');
   const stats = {
     total: points.length,
-    listing: points.filter((p) => p.hasListing).length,
-    deal: points.filter((p) => p.hasDeal).length,
-    both: points.filter((p) => p.hasListing && p.hasDeal).length,
-    listingOnly: points.filter((p) => p.hasListing && !p.hasDeal).length,
-    dealOnly: points.filter((p) => !p.hasListing && p.hasDeal).length,
-    neither: points.filter((p) => !p.hasListing && !p.hasDeal).length,
+    listed: byCat(points, 'listed'),
+    dealt: byCat(points, 'dealt'),
+    terminated: byCat(points, 'terminated'),
+    other: byCat(points, 'other'),
     pending: street,
-    pendingListing: points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && p.hasListing).length,
-    pendingDeal: points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && p.hasDeal).length
+    pendingListed: byCat(pendingPoints, 'listed'),
+    pendingDealt: byCat(pendingPoints, 'dealt'),
+    pendingTerminated: byCat(pendingPoints, 'terminated'),
+    pendingOther: byCat(pendingPoints, 'other')
   };
   return {
     total,
@@ -502,59 +553,56 @@ function mapProjects(query) {
   };
 }
 
-/* 矩阵视图（片区矩阵 / 业态矩阵）：街道 × 业态项目数，按 xmbh 去重，与盘活台账同口径 */
+/* 矩阵视图（片区矩阵 / 业态矩阵）：街道 × 业态项目数，按 xmbh 去重，四类口径与盘活台账一致 */
 function matrixData(query) {
   const year = query.year ? String(query.year) : '';
   const params = [];
   const where = year ? ' WHERE substr(p.publish_at, 1, 4) = ?' : '';
   if (year) params.push(year);
 
-  /* 同一项目编号多次挂牌只计 1 宗：先按 xmbh 归并，再按街道 / 业态聚合 */
-  const rows = db.prepare(`SELECT p.street_code, p.industry,
-      COUNT(*) n,
-      SUM(p.has_deal) dealt,
-      SUM(CASE WHEN p.has_deal = 0 THEN 1 ELSE 0 END) open,
-      SUM(p.area_mu) area
+  /* 同一项目编号多次挂牌只计 1 宗：先按 xmbh 归并，再按街道 / 业态 / 四类状态聚合 */
+  const rows = db.prepare(`SELECT p.street_code, p.industry, ${CATEGORY_SQL('p')} category,
+      COUNT(*) n, SUM(p.area_mu) area
     FROM (SELECT xmbh, MAX(street_code) street_code, MAX(industry) industry,
-        MAX(has_deal) has_deal, MAX(area_mu) area_mu, MAX(publish_at) publish_at
+        MAX(has_deal) has_deal, MAX(has_terminated) has_terminated, MAX(has_listing) has_listing,
+        MAX(area_mu) area_mu, MAX(publish_at) publish_at
       FROM projects GROUP BY xmbh) p${where}
-    GROUP BY p.street_code, p.industry`).all(...params);
+    GROUP BY p.street_code, p.industry, category`).all(...params);
 
   const known = new Set(INDUSTRIES.map((i) => i.key));
   const extra = rows.some((r) => !known.has(r.industry));
   const industryKeys = [...INDUSTRIES.map((i) => i.key), ...(extra ? ['other'] : [])];
+  const emptyCats = () => ({ listed: 0, dealt: 0, terminated: 0, other: 0 });
 
   const byCode = new Map();
   for (const s of STREETS) {
     byCode.set(s.code, {
       code: s.code, name: s.name, zone: s.zone, synthetic: false,
-      projects: 0, dealt: 0, open: 0, area: 0, mix: {}, dealtMix: {}, openMix: {}
+      projects: 0, ...emptyCats(), area: 0, mix: {}, catMix: {}
     });
   }
   const unknown = {
     code: 'unknown', name: '未归属街道', zone: '源站地址待核', synthetic: true,
-    projects: 0, dealt: 0, open: 0, area: 0, mix: {}, dealtMix: {}, openMix: {}
+    projects: 0, ...emptyCats(), area: 0, mix: {}, catMix: {}
   };
   for (const r of rows) {
     const key = byCode.has(r.street_code) ? r.street_code : 'unknown';
     const s = key === 'unknown' ? unknown : byCode.get(key);
     const ind = known.has(r.industry) ? r.industry : 'other';
     s.projects += r.n;
-    s.dealt += r.dealt || 0;
-    s.open += r.open || 0;
+    s[r.category] += r.n;
     s.area += r.area || 0;
     s.mix[ind] = (s.mix[ind] || 0) + r.n;
-    s.dealtMix[ind] = (s.dealtMix[ind] || 0) + (r.dealt || 0);
-    s.openMix[ind] = (s.openMix[ind] || 0) + (r.open || 0);
+    if (!s.catMix[ind]) s.catMix[ind] = emptyCats();
+    s.catMix[ind][r.category] += r.n;
   }
   const streets = [...byCode.values()];
   if (unknown.projects) streets.push(unknown);
 
-  const totals = { projects: 0, dealt: 0, open: 0, area: 0, mix: {} };
+  const totals = { projects: 0, ...emptyCats(), area: 0, mix: {} };
   for (const s of streets) {
     totals.projects += s.projects;
-    totals.dealt += s.dealt;
-    totals.open += s.open;
+    for (const c of ['listed', 'dealt', 'terminated', 'other']) totals[c] += s[c];
     totals.area += s.area;
     for (const k of industryKeys) totals.mix[k] = (totals.mix[k] || 0) + (s.mix[k] || 0);
   }
@@ -571,9 +619,9 @@ function matrixData(query) {
     streets,
     totals,
     caliber: {
-      matrix: '矩阵口径：与盘活台账同一套项目库，按项目编号（xmbh）去重，一个项目只计 1 宗；街道按源站坐落识别，识别不到的单列“未归属街道”；业态按项目资源类型归类；年份按源站挂牌时间（publish_at）动态取值。',
-      zone: '片区矩阵：行＝街道，单元格为该街道在所选年份的项目数，颜色按数量分级。',
-      industry: '业态矩阵：行＝街道、列＝业态，单元格为项目数；行合计＝该街道项目数，列合计＝该业态项目数，右下角合计＝全域项目数。'
+      matrix: '矩阵口径：与盘活台账同一套项目库，按项目编号（xmbh）去重，一个项目只计 1 宗，并按四类互斥状态归类（成交 > 终止 > 挂牌 > 其它）；街道按源站坐落识别，识别不到的单列“未归属街道”；业态按项目资源类型归类；年份按源站挂牌时间（publish_at）动态取值。',
+      zone: '片区矩阵：行＝街道，单元格为该街道在所选年份的项目总数，颜色按数量分级；悬停显示挂牌 / 成交 / 终止 / 其它四类计数，四项互斥合计等于单元格项目数。',
+      industry: '业态矩阵：行＝街道、列＝业态，单元格为项目数；悬停显示该单元格的四类构成；行合计＝该街道项目数，列合计＝该业态项目数，右下角合计＝全域项目数。'
     }
   };
 }
@@ -585,7 +633,11 @@ function streetDetail(code) {
   if (!isUnknown && !meta && !s) return null;
   const cond = isUnknown ? "street_code NOT LIKE '510190%'" : 'street_code = ?';
   const args = isUnknown ? [] : [code];
-  const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt, SUM(has_listing) listing,
+  const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount,
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other,
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
       FROM projects WHERE ${cond}`).get(...args);
   const d = db.prepare(`SELECT COUNT(*) n,
@@ -595,8 +647,10 @@ function streetDetail(code) {
       SUM(CASE WHEN premium = 0 THEN 1 ELSE 0 END) base_deals
       FROM deals WHERE ${cond}`).get(EQUITY_UNIT, ...args);
   const mix = db.prepare(`SELECT industry, COUNT(*) n, SUM(area_mu) area FROM projects WHERE ${cond} GROUP BY industry ORDER BY n DESC`).all(...args);
-  const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status, has_deal, publish_at, image_count, source_url
-      FROM projects WHERE ${cond} ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(...args);
+  const top = db.prepare(`SELECT zcfxxid, xmname, industry, area, area_unit, price, price_unit, status,
+      has_listing, has_deal, has_terminated, publish_at, image_count, source_url
+      FROM projects WHERE ${cond} ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(...args)
+    .map((r) => ({ ...r, category: categoryOf(r) }));
   const deals = db.prepare(`SELECT id, project_id, xmname, deal_amount, deal_price, price_unit, premium, winner, deal_at
       FROM deals WHERE ${cond} ORDER BY deal_at DESC LIMIT 5`).all(...args);
   /* 点位可定位口径：community/manual 视为可独立打点，其余（街道中心/未落点）为待核 */
@@ -606,8 +660,10 @@ function streetDetail(code) {
       SUM(CASE WHEN g.precision IN ('community', 'manual') THEN 0 ELSE 1 END) pending,
       SUM(CASE WHEN g.precision = 'community' THEN 1 ELSE 0 END) community,
       SUM(CASE WHEN g.precision = 'manual' THEN 1 ELSE 0 END) manual,
-      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_listing = 1 THEN 1 ELSE 0 END) pending_listing,
-      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 1 THEN 1 ELSE 0 END) pending_deal
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 1 THEN 1 ELSE 0 END) pending_dealt,
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 0 AND p.has_terminated = 1 THEN 1 ELSE 0 END) pending_terminated,
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 0 AND p.has_terminated = 0 AND p.has_listing = 1 THEN 1 ELSE 0 END) pending_listed,
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 0 AND p.has_terminated = 0 AND p.has_listing = 0 THEN 1 ELSE 0 END) pending_other
     FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid WHERE ${geoCond}`).get(...args);
   const policyRows = db.prepare('SELECT id, title, level, category, summary, streets FROM policies').all()
     .filter((pol) => {
@@ -634,8 +690,10 @@ function streetDetail(code) {
       projects: p.n || 0,
       area: round(p.area, 1),
       amount: round(p.amount, 0),
+      listed: p.listed || 0,
       dealt: p.dealt || 0,
-      listing: p.listing || 0,
+      terminated: p.terminated || 0,
+      other: p.other || 0,
       open: p.open || 0,
       villages: p.villages || 0,
       deals: d.n || 0,
@@ -647,8 +705,10 @@ function streetDetail(code) {
     geo: {
       locatable: g?.locatable || 0,
       pending: g?.pending || 0,
-      pendingListing: g?.pending_listing || 0,
-      pendingDeal: g?.pending_deal || 0,
+      pendingListed: g?.pending_listed || 0,
+      pendingDealt: g?.pending_dealt || 0,
+      pendingTerminated: g?.pending_terminated || 0,
+      pendingOther: g?.pending_other || 0,
       community: g?.community || 0,
       manual: g?.manual || 0,
       total: (g?.locatable || 0) + (g?.pending || 0)
@@ -663,8 +723,10 @@ function streetDetail(code) {
 function ledger() {
   const m = metricsPayload();
   const rows = db.prepare(`SELECT p.street_code, p.street, COUNT(*) projects,
-      SUM(CASE WHEN p.has_deal = 1 THEN 1 ELSE 0 END) dealtProjects,
-      SUM(CASE WHEN p.has_deal = 0 THEN 1 ELSE 0 END) open,
+      SUM(CASE WHEN p.has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN p.has_deal = 0 AND p.has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN p.has_deal = 0 AND p.has_terminated = 0 AND p.has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN p.has_deal = 0 AND p.has_terminated = 0 AND p.has_listing = 0 THEN 1 ELSE 0 END) other,
       COUNT(DISTINCT CASE WHEN p.village <> '' THEN p.village END) villages,
       SUM(CASE WHEN p.area_mu > 0 AND p.area_mu <= 100000 THEN p.area_mu ELSE 0 END) area
     FROM projects p GROUP BY p.street_code`).all();
@@ -682,7 +744,10 @@ function ledger() {
       name: s.name,
       zone: s.zone,
       projects: r.projects || 0,
-      open: r.open || 0,
+      listed: r.listed || 0,
+      dealt: r.dealt || 0,
+      terminated: r.terminated || 0,
+      other: r.other || 0,
       villages: r.villages || 0,
       area: round(r.area, 1),
       deals: d.deals || 0,
@@ -693,7 +758,10 @@ function ledger() {
   });
   // 未能归属到 9 个街道的记录单列一行，保证台账合计与项目库一致
   const unknownP = db.prepare(`SELECT COUNT(*) projects,
-      SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open,
+      SUM(CASE WHEN has_deal = 1 THEN 1 ELSE 0 END) dealt,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 1 THEN 1 ELSE 0 END) terminated,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 1 THEN 1 ELSE 0 END) listed,
+      SUM(CASE WHEN has_deal = 0 AND has_terminated = 0 AND has_listing = 0 THEN 1 ELSE 0 END) other,
       COUNT(DISTINCT CASE WHEN village <> '' THEN village END) villages,
       SUM(CASE WHEN area_mu > 0 AND area_mu <= 100000 THEN area_mu ELSE 0 END) area
     FROM projects WHERE street_code NOT LIKE '510190%'`).get();
@@ -708,7 +776,10 @@ function ledger() {
       name: '未归属街道',
       zone: '待属地核实',
       projects: unknownP.projects || 0,
-      open: unknownP.open || 0,
+      listed: unknownP.listed || 0,
+      dealt: unknownP.dealt || 0,
+      terminated: unknownP.terminated || 0,
+      other: unknownP.other || 0,
       villages: unknownP.villages || 0,
       area: round(unknownP.area, 1),
       deals: unknownD.deals || 0,
@@ -717,10 +788,13 @@ function ledger() {
       premiumDeals: unknownD.premiumDeals || 0
     });
   }
-  /* 合计直接取统一口径，确保与首页、地图、投资主体同名指标一致 */
+  /* 合计直接取统一四类口径，确保与首页、地图、矩阵、街道面板同名指标一致 */
   const totals = {
-    projects: m.kpis.projectTotal,
-    open: m.kpis.projectOpen,
+    projects: m.categories.total,
+    listed: m.categories.listed,
+    dealt: m.categories.dealt,
+    terminated: m.categories.terminated,
+    other: m.categories.other,
     villages: m.kpis.villagesCovered,
     area: m.kpis.areaMu,
     deals: m.kpis.dealTotal,
@@ -739,8 +813,13 @@ function statusPayload() {
   const k = metricsPayload().kpis;
   const counts = {
     projects: k.projectTotal,
+    listed: k.listed,
+    dealt: k.dealt,
+    terminated: k.terminated,
+    other: k.other,
     deals: k.dealTotal,
     certified: k.certified,
+    annCert: k.annCert,
     demands: k.demandTotal,
     demandsPublished: k.demandPublished,
     inquiries: k.inquiries,
@@ -986,11 +1065,13 @@ async function adminGeoGeocode(projectId, body) {
   return { __status: 404, error: '按地址未找到匹配坐标，可手动输入经纬度或拖动地图标记' };
 }
 
-/* ---------------- 首页数据驾驶舱：近 12 个月趋势 + 状态构成（实时 SQL） ---------------- */
-const STATUS_BUCKET = {
-  已成交: '成交', 已终止: '终止', 已鉴证: '鉴证', 报名中: '报名中'
-};
-const STATUS_ORDER = ['成交', '终止', '鉴证', '报名中', '其他'];
+/* ---------------- 首页数据驾驶舱：近 12 个月四类走势 + 四类存量构成（实时 SQL） ---------------- */
+const CATEGORY_ORDER = [
+  { key: 'listed', name: '挂牌' },
+  { key: 'dealt', name: '成交' },
+  { key: 'terminated', name: '终止' },
+  { key: 'other', name: '其它' }
+];
 
 function dashboardPayload() {
   const m = metricsPayload();
@@ -1000,40 +1081,46 @@ function dashboardPayload() {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
   }
-  /* 按北京时间归属月份，与页面展示的源站日期一致 */
-  const listed = db.prepare(`SELECT substr(datetime(publish_at, '+8 hours'), 1, 7) m, COUNT(*) c
-    FROM projects WHERE publish_at IS NOT NULL GROUP BY m`).all();
-  const deals = db.prepare(`SELECT substr(datetime(deal_at, '+8 hours'), 1, 7) m, COUNT(*) c
-    FROM deals WHERE deal_at IS NOT NULL GROUP BY m`).all();
-  const toMap = (rows) => Object.fromEntries(rows.map((r) => [r.m, r.c]));
-  const lm = toMap(listed);
-  const dm = toMap(deals);
-  const listedSeries = months.map((x) => lm[x] || 0);
-  const dealSeries = months.map((x) => dm[x] || 0);
-  const sum = (arr) => arr.reduce((s, x) => s + x, 0);
+  /* 每个项目按“判定月份”归入四类之一：成交按成交时间、终止按终止公告时间、挂牌/其它按挂牌发布时间。
+     全周期四类合计 = 项目总数，互斥不重叠；按北京时间归属月份。 */
+  const flow = db.prepare(`WITH b AS (
+      SELECT zcfxxid, xmbh, has_deal, has_terminated, has_listing, publish_at,
+        ${CATEGORY_SQL('projects')} category
+      FROM projects
+    ), d AS (SELECT project_id, MAX(deal_at) deal_at FROM deals GROUP BY project_id),
+    t AS (SELECT xmbh, MAX(publish_at) terminate_at FROM announcements WHERE category = '006' GROUP BY xmbh)
+    SELECT substr(datetime(COALESCE(CASE b.category WHEN 'dealt' THEN d.deal_at WHEN 'terminated' THEN t.terminate_at ELSE b.publish_at END, b.publish_at), '+8 hours'), 1, 7) m,
+      b.category category, COUNT(*) c
+    FROM b LEFT JOIN d ON d.project_id = b.zcfxxid LEFT JOIN t ON t.xmbh = b.xmbh
+    GROUP BY m, b.category`).all();
+  const flowMap = new Map(flow.map((r) => [`${r.m}|${r.category}`, r.c]));
+  const series = CATEGORY_ORDER.map((c) => ({
+    key: c.key,
+    name: c.name,
+    data: months.map((x) => flowMap.get(`${x}|${c.key}`) || 0)
+  }));
 
-  const rows = db.prepare('SELECT status, COUNT(*) c FROM projects GROUP BY status').all();
-  const mix = Object.fromEntries(STATUS_ORDER.map((k) => [k, 0]));
-  for (const r of rows) mix[STATUS_BUCKET[r.status] || '其他'] += r.c;
-  const statusMix = STATUS_ORDER.map((name) => ({ name, value: mix[name] }));
-  const mixTotal = statusMix.reduce((s, x) => s + x.value, 0);
+  const statusMix = CATEGORY_ORDER.map((c) => ({
+    key: c.key,
+    name: c.name,
+    value: m.categories[c.key]
+  }));
+  const mixTotal = m.categories.total;
 
   const span = (a, b) => (a && b ? `${a} 至 ${b}` : '暂无数据');
-  const trendCaliber = `新增挂牌：按项目编号（xmbh）去重，按源站发布时间（projects.publish_at）归属月份；成交：按成交公告（002/003）去重，按成交时间（deals.deal_at）归属月份；统计最近 12 个月（北京时间），无数据月份计 0。`;
-  const mixCaliber = `项目状态构成：按项目编号（xmbh）去重，一个项目只归入一个状态；优先顺序为终止 > 成交 > 鉴证 > 报名中 > 其他，取最新公告状态，合计等于在库项目总数 ${m.kpis.projectTotal} 宗。`;
+  const trendCaliber = `四类走势：按项目编号（xmbh）去重，每个项目按其判定月份归入一类——成交按成交公告时间（deals.deal_at）、终止按终止公告时间（006）、挂牌及其它按挂牌发布时间（projects.publish_at）；按北京时间归属月份，统计最近 12 个月，无数据月份计 0。`;
+  const mixCaliber = `项目状态构成：按项目编号（xmbh）去重，四项互斥（成交 > 终止 > 挂牌 > 其它），每个项目只归一类，合计等于项目总数 ${m.categories.total} 宗。`;
 
   return {
     updatedAt: m.updatedAt,
     range: m.range,
-    total: m.kpis.projectTotal,
-    dealt: m.kpis.dealt,
+    total: m.categories.total,
+    dealt: m.categories.dealt,
     investors: m.kpis.investors,
+    categories: m.categories,
     trend: {
       months,
-      listed: listedSeries,
-      deals: dealSeries,
-      listedTotal: sum(listedSeries),
-      dealTotal: sum(dealSeries)
+      series
     },
     statusMix,
     mixTotal,
@@ -1082,8 +1169,10 @@ export const handlers = {
       industries: db.prepare('SELECT industry key, COUNT(*) n FROM projects GROUP BY industry').all(),
       streets: db.prepare('SELECT street_code code, street name, COUNT(*) n FROM projects GROUP BY street_code').all(),
       scales: db.prepare('SELECT scale_band key, COUNT(*) n FROM projects GROUP BY scale_band').all(),
-      status: db.prepare('SELECT SUM(has_deal = 1) dealt, SUM(has_deal = 0) open, SUM(is_key = 1) key FROM projects').get()
+      categories: db.prepare(`SELECT ${CATEGORY_SQL('p')} category, COUNT(*) n FROM projects p${where} GROUP BY category`).all(...params)
     };
+    const categories = { total: announcements, listed: 0, dealt: 0, terminated: 0, other: 0 };
+    for (const r of facets.categories) categories[r.category] = r.n;
     return {
       total,
       announcements,
@@ -1093,8 +1182,9 @@ export const handlers = {
       pages: Math.ceil(total / pageSize),
       items: rows,
       facets,
+      categories,
       updatedAt: getMeta('last_sync_at'),
-      caliber: metricsPayload().caliber.projectTotal
+      caliber: metricsPayload().caliber
     };
   },
   'GET /api/projects/:id': (q, params) => {

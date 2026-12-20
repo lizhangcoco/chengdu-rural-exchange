@@ -57,8 +57,10 @@ export async function render(view, { state, query }) {
           <span class="filter-label">状态</span>
           <div class="chip-row" id="pStatus">
             <button class="chip sm ${!st.status ? 'active' : ''}" data-status="">全部</button>
-            <button class="chip sm ${st.status === 'open' ? 'active' : ''}" data-status="open">可继续对接</button>
-            <button class="chip sm ${st.status === 'dealt' ? 'active' : ''}" data-status="dealt">已成交</button>
+            <button class="chip sm ${st.status === 'listed' ? 'active' : ''}" data-status="listed">挂牌</button>
+            <button class="chip sm ${st.status === 'dealt' ? 'active' : ''}" data-status="dealt">成交</button>
+            <button class="chip sm ${st.status === 'terminated' ? 'active' : ''}" data-status="terminated">终止</button>
+            <button class="chip sm ${st.status === 'other' ? 'active' : ''}" data-status="other">其它</button>
           </div>
           <span class="filter-label" style="margin-left:12px">规模</span>
           <div class="chip-row" id="pScale">
@@ -104,7 +106,11 @@ export async function render(view, { state, query }) {
         <span class="small muted">共 <b>${num(data.announcements)}</b> 个项目（按项目编号去重）/ <b>${num(data.total)}</b> 个标的展示${data.multiListingGroups ? `（${num(data.multiListingGroups)} 个标的多次挂牌，已合并展示，公告明细保留在详情页）` : ''}${st.q ? `，关键词“${esc(st.q)}”` : ''}</span>
         <span class="small muted">数据更新 ${esc(dateTime(data.updatedAt))} · 第 ${data.page} / ${data.pages} 页</span>
       </div>
-      ${caliberBox([{ name: '在库交易项目', text: data.caliber }], '统计口径')}
+      <p class="small muted" style="margin:-2px 0 10px">四类互斥（当前筛选）：挂牌 <b>${num(data.categories.listed)}</b> · 成交 <b>${num(data.categories.dealt)}</b> · 终止 <b>${num(data.categories.terminated)}</b> · 其它 <b>${num(data.categories.other)}</b>，合计 <b>${num(data.categories.total)}</b> 宗</p>
+      ${caliberBox([
+        { name: '项目四类口径', text: data.caliber.category },
+        { name: '项目总数', text: data.caliber.projectTotal }
+      ], '统计口径')}
       <div class="cards">
         ${data.items.map(card).join('')}
       </div>
