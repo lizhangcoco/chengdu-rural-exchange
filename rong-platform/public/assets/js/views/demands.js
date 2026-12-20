@@ -170,6 +170,15 @@ export async function render(view, { state, query }) {
 
   document.getElementById('postDemand').addEventListener('click', openForm);
   document.getElementById('myInquiry').addEventListener('click', openMyInquiries);
+
+  /* 页头/首页“发布需求”链接：已在本页时 hash 不变不会触发路由，改为直接打开（复用同一弹窗） */
+  const onDocClick = (e) => {
+    const a = e.target.closest('a[href="#/demands?post=1"]');
+    if (!a) return;
+    e.preventDefault();
+    openForm();
+  };
+  document.addEventListener('click', onDocClick);
   document.getElementById('dSearch').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { st.q = e.target.value.trim(); load(); }
   });
@@ -189,5 +198,11 @@ export async function render(view, { state, query }) {
   });
 
   await load();
-  if (query.post === '1') openForm();
+  if (query.post === '1') {
+    openForm();
+    /* 清掉 post 参数：避免刷新时重复弹窗，也让页头链接后续点击能正常触发 */
+    try { history.replaceState(null, '', '#/demands'); } catch { /* ignore */ }
+  }
+
+  return () => document.removeEventListener('click', onDocClick);
 }

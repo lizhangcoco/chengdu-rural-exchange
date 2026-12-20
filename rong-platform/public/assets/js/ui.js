@@ -92,26 +92,51 @@ export function toast(msg, type = 'ok') {
   setTimeout(() => el.remove(), 3200);
 }
 
+let activeDrawerClose = null;
+
 export function openDrawer({ title, body, foot = '', onMount }) {
   const root = document.getElementById('drawerRoot');
+  const lastFocus = document.activeElement;
+  /* 已有弹窗时先关闭旧的，避免多层叠加与遗留监听 */
+  if (activeDrawerClose) {
+    try { activeDrawerClose({ silent: true }); } catch { /* ignore */ }
+    activeDrawerClose = null;
+  }
   root.hidden = false;
   root.innerHTML = `
     <div class="drawer-mask" data-close></div>
     <div class="drawer" role="dialog" aria-modal="true">
       <div class="drawer-head">
         <h3>${esc(title)}</h3>
-        <button class="btn btn-quiet btn-sm" data-close>关闭</button>
+        <button class="btn btn-quiet btn-sm drawer-x" type="button" data-close aria-label="关闭弹窗">×</button>
       </div>
       <div class="drawer-body">${body}</div>
       ${foot ? `<div class="drawer-foot">${foot}</div>` : ''}
     </div>`;
-  const close = () => {
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+
+  const close = ({ silent = false } = {}) => {
+    if (root.hidden && !root.innerHTML) return;
+    document.removeEventListener('keydown', onKey);
     root.hidden = true;
     root.innerHTML = '';
     document.body.style.overflow = '';
+    if (activeDrawerClose === close) activeDrawerClose = null;
+    if (!silent && lastFocus && typeof lastFocus.focus === 'function' && document.contains(lastFocus)) {
+      try { lastFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   };
-  root.querySelectorAll('[data-close]').forEach((n) => n.addEventListener('click', close));
+
+  root.querySelectorAll('[data-close]').forEach((n) => n.addEventListener('click', () => close()));
   document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKey);
+  activeDrawerClose = close;
   if (onMount) onMount(root, close);
   return close;
 }
