@@ -1,6 +1,7 @@
 import { get } from '../api.js';
 import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, emptyBox, sourceUrl } from '../ui.js';
 import { openInquiry } from '../inquiry.js';
+import { openPanoramaRequest } from '../pano-request.js';
 import { loadPanoramaData, matchPanorama } from '../panorama-data.js';
 
 export async function render(view, { params, state }) {
@@ -71,6 +72,7 @@ export async function render(view, { params, state }) {
                   <div class="loc-map-link">
                     <a class="btn btn-ghost btn-sm" href="#/map?project=${encodeURIComponent(p.zcfxxid)}">在地图上查看</a>
                     ${pano ? `<a class="btn btn-ghost btn-sm" href="#/panorama/${encodeURIComponent(p.zcfxxid)}">全景看地</a>` : ''}
+                    <button type="button" class="btn btn-ghost btn-sm" id="applyPano">申请全景拍摄</button>
                     ${p.geo ? '' : '<span class="muted small">暂无坐标，将定位到街道中心并标注“位置待核”</span>'}
                   </div>
                 </td></tr>
@@ -271,6 +273,15 @@ export async function render(view, { params, state }) {
       projectId: p.zcfxxid,
       projectName: p.xmname,
       defaultMessage: `我希望了解该项目（编号 ${p.xmbh || p.zcfxxid}）的看地时间、周边配套、租金支付方式与报名条件。`
+    });
+  });
+
+  document.getElementById('applyPano')?.addEventListener('click', () => {
+    openPanoramaRequest({
+      projectId: p.zcfxxid,
+      projectName: p.xmname,
+      xmbh: p.xmbh || '',
+      source: '项目详情'
     });
   });
   return {

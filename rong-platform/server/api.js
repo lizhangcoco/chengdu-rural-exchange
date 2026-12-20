@@ -8,6 +8,11 @@ import {
   approveSubmission, rejectSubmission, deleteSubmission,
   listEntries, deleteEntry, listAudit
 } from './panorama.js';
+import {
+  createRequest as createPanoRequest, getRequest as getPanoRequest,
+  listRequests as listPanoRequests, updateRequest as updatePanoRequest,
+  checkRate as allowPanoRequest
+} from './panorama-request.js';
 
 const round = (n, d = 2) => (Number.isFinite(+n) ? +(+n).toFixed(d) : 0);
 const parseList = (s) => {
@@ -1655,6 +1660,24 @@ export const handlers = {
   'GET /api/admin/panorama/logs': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
     return { items: listAudit(Math.min(200, Math.max(1, Number(q.limit) || 50))) };
+  },
+
+  /* ---------------- 全景拍摄需求（独立受理，不写入 demands） ---------------- */
+  'POST /api/panorama-requests': (q, params, body, req) => {
+    const ip = String((req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket?.remoteAddress || 'unknown').trim();
+    const rate = allowPanoRequest(ip);
+    if (!rate.ok) return { __status: 429, error: `提交过于频繁，请约 ${Math.ceil(rate.retryAfter / 60)} 分钟后再试`, retryAfter: rate.retryAfter };
+    return createPanoRequest({ body, ip });
+  },
+  'GET /api/panorama-requests/:code': (q, params) => getPanoRequest(params.code, q.phone),
+
+  'GET /api/admin/panorama-requests': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return listPanoRequests({ status: q.status || '', q: q.q || '' });
+  },
+  'POST /api/admin/panorama-requests/:code': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return updatePanoRequest(params.code, { status: body?.status, note: body?.note || '', actor: adminActor(req, body) });
   },
 
   'POST /api/admin/sync': (q, params, body, req) => {

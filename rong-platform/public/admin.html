@@ -134,6 +134,17 @@
       .pano-toolbar .input { width:100% !important; }
       .pano-toolbar .btn { width:100%; }
     }
+    /* 561–768（平板）：表单控件 16px 防聚焦缩放，按钮 40px 触控热区 */
+    @media (max-width:768px) {
+      .input, header .input, .field textarea, .field select { font-size:16px; }
+      .input, header .input { height:44px; }
+      .btn, .chip { min-height:40px; }
+      .tabs button { flex:1 1 calc(50% - 8px); }
+      .ops .input { min-width:0; flex:1 1 140px; }
+      .stat { min-width:calc(50% - 8px); }
+      .card .meta { font-size:12.5px; }
+      .modal-body { max-height:76vh; }
+    }
   </style>
 </head>
 <body>
@@ -153,6 +164,7 @@
       <button class="btn" data-tab="demands">机会清单</button>
       <button class="btn" data-tab="geo">坐标修正</button>
       <button class="btn" data-tab="panorama">全景素材</button>
+      <button class="btn" data-tab="panoReq">拍摄需求</button>
     </div>
 
     <div id="panel"></div>
@@ -1143,10 +1155,87 @@
       });
     }
 
+    /* ---------------- 全景拍摄需求（独立受理，与机会清单分离） ---------------- */
+    let prStatus = '';
+    let prQ = '';
+    let prData = { items: [], stats: {}, statuses: [] };
+
+    async function loadPanoReq() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(prStatus ? { status: prStatus } : {}), ...(prQ ? { q: prQ } : {}) });
+        prData = await api(`/api/admin/panorama-requests?${qs.toString()}`);
+        renderPanoReq();
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function renderPanoReq() {
+      const box = $('panel');
+      const stats = prData.stats || {};
+      const statuses = prData.statuses || [];
+      box.innerHTML = `
+        <div class="stats">
+          ${statuses.map((s) => `<div class="stat"><b>${stats[s] || 0}</b><span>${esc(s)}</span></div>`).join('')}
+        </div>
+        <div class="bar">
+          ${['', ...statuses].map((s) => `<button class="chip ${prStatus === s ? 'active' : ''}" data-pr-status="${esc(s)}">${esc(s || '全部')}</button>`).join('')}
+          <input class="input" id="prq" placeholder="搜索编号 / 项目 / 联系人 / 电话" value="${esc(prQ)}" style="flex:1;min-width:180px" />
+        </div>
+        ${prData.items.length
+          ? prData.items.map((it) => `
+            <article class="card" data-pr-code="${esc(it.code)}">
+              <div class="top">
+                <div><span class="code">${esc(it.code)}</span> <span class="badge">${esc(it.status)}</span></div>
+                <span class="hint">${esc(timeText(it.createdAt))}</span>
+              </div>
+              <div class="meta">
+                <span>项目：${esc(it.projectName || '—')}</span>
+                ${it.xmbh ? `<span>编号：${esc(it.xmbh)}</span>` : ''}
+                <span>期望拍摄：${esc(it.expectDate || '—')}${it.expectSlot ? ` · ${esc(it.expectSlot)}` : ''}</span>
+                <span>联系人：${esc(it.contact)} · ${esc(it.phone)}</span>
+                <span>入口：${esc(it.source || '—')}</span>
+              </div>
+              ${it.scene ? `<div class="msg">${esc(it.scene)}</div>` : ''}
+              <div class="ops">
+                <select class="input" data-pr-role="status" style="flex:0 0 120px">
+                  ${statuses.map((s) => `<option ${it.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                </select>
+                <input class="input" data-pr-role="note" placeholder="处理备注（内部可见）" value="${esc(it.adminNote || '')}" />
+                <button class="btn btn-primary btn-sm" data-pr-role="save">更新状态</button>
+              </div>
+            </article>`).join('')
+          : '<div class="empty">暂无拍摄需求</div>'}
+      `;
+      box.querySelectorAll('[data-pr-status]').forEach((b) => b.addEventListener('click', () => { prStatus = b.dataset.prStatus; prQ = ''; loadPanoReq(); }));
+      const qEl = box.querySelector('#prq');
+      if (qEl) qEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { prQ = e.target.value.trim(); loadPanoReq(); } });
+      box.querySelectorAll('[data-pr-role="save"]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const card = b.closest('.card');
+          const code = card.dataset.prCode;
+          const next = card.querySelector('[data-pr-role="status"]').value;
+          const note = card.querySelector('[data-pr-role="note"]').value.trim();
+          b.disabled = true;
+          try {
+            const r = await api(`/api/admin/panorama-requests/${encodeURIComponent(code)}`, { method: 'POST', body: JSON.stringify({ status: next, note }) });
+            toast(r.message || '已更新');
+            loadPanoReq();
+          } catch (e) {
+            toast(e.message, true);
+            b.disabled = false;
+          }
+        });
+      });
+    }
+
     function load() {
       if (tab === 'inquiries') loadInquiries();
       else if (tab === 'demands') loadDemands();
       else if (tab === 'panorama') loadPanorama();
+      else if (tab === 'panoReq') loadPanoReq();
       else loadGeo();
     }
 

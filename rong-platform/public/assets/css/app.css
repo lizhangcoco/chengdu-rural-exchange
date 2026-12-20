@@ -1681,3 +1681,66 @@ body.route-map #view { padding: 0; }
   .brand-text strong { max-width: 5.4em; line-height: 1.25; }
   .nav a { padding: 8px 8px; }
 }
+
+/* ---------- 移动端适配整改（360 / 375 / 390 / 414 / 768） ---------- */
+@media (max-width: 768px) {
+  /* 表单控件统一 16px，避免 iOS 聚焦自动放大；控件高度 44px 便于点按 */
+  .input, .select, .textarea,
+  input[type="date"], input[type="search"], input[type="tel"], select { font-size: 16px; }
+  .input, .select { height: 44px; }
+  .field label { font-size: var(--fs-sm); }
+
+  /* 主要按钮 / 筛选片 / 分页触控高度 ≥40px */
+  .btn, .btn-sm { min-height: 40px; }
+  .btn-sm { padding: 6px 14px; }
+  .chip, .chip.sm { height: 40px; }
+  .pager button { min-width: 40px; height: 40px; }
+  .section-head .more { min-height: 40px; display: inline-flex; align-items: center; }
+  .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 20px !important; }
+  .map-actions .btn, .mp-actions .btn { min-height: 40px; }
+
+  /* 全景页控件热区 */
+  .pano-ctrl, .pano-ctrl-icon { min-height: 40px; min-width: 40px; }
+  .pano-hot { min-height: 36px; padding: 8px 12px 8px 9px; }
+  .pano-back { min-height: 40px; display: inline-flex; align-items: center; }
+  .pano-sheet-handle { min-height: 40px; }
+  .pano-up-agree { min-height: 44px; align-items: flex-start; }
+  .pano-up-agree input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 20px; }
+
+  /* 顶部条 / 数据条 / 页脚文字链接：加大点按热区 */
+  .topbar-link, .databar a { min-height: 34px; display: inline-flex; align-items: center; }
+  .footer-col a { min-height: 40px; }
+
+  /* 卡片操作按钮、地图筛选片、更多链接：统一到 40px 热区（覆盖原有更具体的 34px 规则） */
+  .pcard-actions .pcard-act, .pcard-ext, .row-ext { min-height: 40px; }
+  .map-chip, .map-seg button, .map-actions .btn { min-height: 40px; }
+  .more { min-height: 40px; display: inline-flex; align-items: center; }
+
+  /* 弹性盒与长文本：不收缩不撑破 */
+  .pcard, .pcard-body, .pcard-title, .pcard-meta, .flex > *, .drawer-body > *,
+  .row-item, .row-main, .pano-info, .pano-title, .detail-title { min-width: 0; }
+  .pcard-title, .pano-title, .detail-title, .row-title, .meta, .msg,
+  .footer-brand p, .empty b { overflow-wrap: anywhere; }
+  .table-wrap { max-width: 100%; }
+
+  /* 图片自适应：容器定高裁切，内容图不超出 */
+  .pcard-media img, .gallery-main img, .gallery-thumbs img, .pano-thumb-pic { height: 100%; object-fit: cover; }
+}
+
+/* 全景拍摄需求表单：已选项目卡片与搜索结果列表 */
+.pr-picked {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7fafd;
+}
+.pr-picked b { font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+.pr-picked .mono { flex: 1 1 auto; min-width: 0; }
+.pr-search .pr-results { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+.pr-opt {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer;
+}
+.pr-opt:hover { border-color: var(--primary-2); background: var(--primary-soft); }
+.pr-opt b { font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .pr-opt { min-height: 44px; }
+}

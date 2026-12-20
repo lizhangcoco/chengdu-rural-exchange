@@ -1,6 +1,7 @@
 import { esc, num, date, imageSrc, toast } from '../ui.js';
 import { PanoViewer } from '../pano-viewer.js';
 import { loadPanoramaProjects } from '../panorama-data.js';
+import { openPanoramaRequest } from '../pano-request.js';
 
 const CAT_LABEL = { listed: '挂牌中', dealt: '已成交', terminated: '已终止', other: '其它' };
 const statusOf = (p) => p.status || CAT_LABEL[p.category] || '其它';
@@ -110,10 +111,10 @@ export async function render(view, { params }) {
             <div><span>服务时间</span><b>${esc(data.contact?.hours || '工作日 9:00-17:00')}</b></div>
           </div>
           <div class="pano-modal-actions">
-            <a class="btn btn-gold btn-sm" href="#/demands?post=1" data-apply-close>提交拍摄需求</a>
+            <button type="button" class="btn btn-gold btn-sm" id="panoReqGo">填写拍摄需求</button>
             <button type="button" class="btn btn-ghost btn-sm" data-apply-close>稍后再说</button>
           </div>
-          <p class="pano-modal-note">提交需求时请注明项目编号，便于与交易系统项目一一对应。</p>
+          <p class="pano-modal-note">提交后生成受理编号，专员 1 个工作日内电话确认拍摄时间。</p>
         </div>
       </div>
     </div>
@@ -345,7 +346,20 @@ export async function render(view, { params }) {
     if (e.target.closest('[data-sheet]')) info.classList.toggle('is-open');
   });
   modal.addEventListener('click', (e) => {
-    if (e.target.closest('[data-apply-close]')) closeModal();
+    if (e.target.closest('[data-apply-close]')) {
+      closeModal();
+      return;
+    }
+    if (e.target.closest('#panoReqGo')) {
+      const it = data.items[current];
+      closeModal();
+      openPanoramaRequest({
+        projectId: it?.projectId,
+        projectName: it?.project?.xmname || '',
+        xmbh: it?.project?.xmbh || '',
+        source: '全景看地'
+      });
+    }
   });
   const onKey = (e) => {
     if (!modal.hidden) {
