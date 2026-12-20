@@ -1669,3 +1669,16 @@ body.route-map #view { padding: 0; }
 @media (max-width: 900px) {
   .hide-md { display: none !important; }
 }
+
+/* ---------- 页头品牌：长名两行排布，窄屏只留“蓉交易” ---------- */
+.brand-text strong { max-width: 200px; line-height: 1.2; }
+@media (max-width: 1400px) {
+  .brand-text strong { display: none; }
+  .brand-text em {
+    display: block; font-size: var(--fs-h2); letter-spacing: .06em; color: var(--primary);
+    margin-top: 0; max-width: none; line-height: 1.3;
+  }
+}
+@media (max-width: 640px) {
+  .brand-text em { font-size: var(--fs-lg); }
+}
