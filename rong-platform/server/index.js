@@ -9,6 +9,7 @@ import { runSync, lastSync, repairStreetCodes } from './crawler.js';
 import { loadSeed, getMeta } from './db.js';
 import { rawRequest } from './http.js';
 import { handleTileRequest } from './tianditu.js';
+import { checkRate, createSubmission, saveEntry, parseMultipart, resolveSubmissionImage } from './panorama.js';
 import { execFile } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,8 @@ function send(res, status, body, headers = {}) {
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname.replace(/^\/+/, ''));
   if (!rel || rel.endsWith('/')) rel = `${rel}index.html`;
+  /* 待审素材仅后台可见，禁止直接静态访问 */
+  if (rel.startsWith('assets/panorama/pending/')) return send(res, 403, 'Forbidden');
   const file = path.resolve(config.publicDir, rel);
   if (!file.startsWith(config.publicDir)) return send(res, 403, 'Forbidden');
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -112,6 +115,94 @@ async function handleImage(req, res, query) {
   }
 }
 
+/* ---------------- 全景素材上传（multipart，无第三方依赖） ---------------- */
+const jsonHeaders = { 'Content-Type': MIME['.json'] };
+const json = (res, status, obj, headers = {}) => send(res, status, JSON.stringify(obj), { ...jsonHeaders, ...headers });
+
+function clientIp(req) {
+  const raw = String(req.socket?.remoteAddress || '');
+  return raw.replace(/^::ffff:/, '') || 'unknown';
+}
+
+async function readMultipart(req, res, limit) {
+  const type = String(req.headers['content-type'] || '');
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(type);
+  if (!/^multipart\/form-data/i.test(type) || !m) {
+    json(res, 415, { error: '请使用 multipart/form-data 上传' });
+    return null;
+  }
+  const boundary = (m[1] || m[2] || '').trim();
+  let size = 0;
+  let overflow = false;
+  const chunks = [];
+  await new Promise((resolve) => {
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) overflow = true;
+      else chunks.push(c);
+    });
+    req.on('end', resolve);
+    req.on('error', resolve);
+    req.on('close', resolve);
+  });
+  if (overflow) {
+    json(res, 413, { error: `上传内容超过 ${Math.round(limit / 1048576)}MB 限制` });
+    return null;
+  }
+  try {
+    return parseMultipart(Buffer.concat(chunks), boundary);
+  } catch (e) {
+    json(res, 400, { error: e.message || '上传数据解析失败' });
+    return null;
+  }
+}
+
+async function handlePublicUpload(req, res) {
+  const rate = checkRate(clientIp(req));
+  if (!rate.ok) {
+    res.setHeader('Retry-After', String(rate.retryAfter));
+    return json(res, 429, { error: `上传过于频繁，请约 ${Math.ceil(rate.retryAfter / 60)} 分钟后再试` });
+  }
+  const form = await readMultipart(req, res, 24 * 1024 * 1024);
+  if (!form) return;
+  try {
+    const result = await createSubmission({ fields: form.fields, files: form.files, ip: clientIp(req) });
+    json(res, 200, result);
+  } catch (e) {
+    json(res, e.status || 400, { error: e.message || '提交失败' });
+  }
+}
+
+async function handleAdminUpload(req, res) {
+  if (req.headers['x-admin-token'] !== config.adminToken) return json(res, 401, { error: '管理令牌无效' });
+  const form = await readMultipart(req, res, 24 * 1024 * 1024);
+  if (!form) return;
+  try {
+    const actorRaw = String(req.headers['x-admin-actor'] || '平台管理员');
+    let actor = actorRaw;
+    try { actor = decodeURIComponent(actorRaw); } catch { /* keep */ }
+    const result = await saveEntry({ fields: form.fields, files: form.files, actor: actor.slice(0, 40) });
+    json(res, 200, result);
+  } catch (e) {
+    json(res, e.status || 400, { error: e.message || '上传失败' });
+  }
+}
+
+async function handleAdminImage(req, res, url) {
+  if (req.headers['x-admin-token'] !== config.adminToken) return json(res, 401, { error: '管理令牌无效' });
+  const m = /^\/api\/admin\/panorama\/image\/([A-Za-z0-9]{6,24})$/.exec(url.pathname);
+  if (!m) return json(res, 404, { error: '接口不存在' });
+  const kind = url.searchParams.get('kind') === 'thumb' ? 'thumb' : 'full';
+  const hit = resolveSubmissionImage(m[1], kind);
+  if (!hit) return json(res, 404, { error: '预览图不存在' });
+  res.writeHead(200, {
+    'Content-Type': hit.mime,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  return fs.createReadStream(hit.file).pipe(res);
+}
+
 async function handleApi(req, res, url) {
   const found = dispatch(req.method, url.pathname, Object.fromEntries(url.searchParams), null, req);
   if (!found) return send(res, 404, JSON.stringify({ error: '接口不存在' }), { 'Content-Type': MIME['.json'] });
@@ -137,7 +228,13 @@ async function handleApi(req, res, url) {
     }
   }
   const fn = found.handler;
-  const result = await fn(Object.fromEntries(url.searchParams), found.params, body, req);
+  let result;
+  try {
+    result = await fn(Object.fromEntries(url.searchParams), found.params, body, req);
+  } catch (e) {
+    if (e && e.status) return json(res, e.status, { error: e.message });
+    throw e;
+  }
   if (result === null || result === undefined) {
     return send(res, 404, JSON.stringify({ error: '未找到数据' }), { 'Content-Type': MIME['.json'] });
   }
@@ -158,6 +255,9 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/tianditu/')) {
       return await handleTileRequest(res, url.pathname.split('/').slice(3));
     }
+    if (url.pathname === '/api/panorama/uploads' && req.method === 'POST') return await handlePublicUpload(req, res);
+    if (url.pathname === '/api/admin/panorama/upload' && req.method === 'POST') return await handleAdminUpload(req, res);
+    if (url.pathname.startsWith('/api/admin/panorama/image/')) return await handleAdminImage(req, res, url);
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (url.pathname === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     return serveStatic(req, res, url.pathname);

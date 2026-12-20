@@ -3,6 +3,11 @@ import db, { getMeta, setMeta } from './db.js';
 import { STREETS, INDUSTRIES, SCALE_BANDS, ZCGLTYPE_NAME, TFX_GEO_BOUNDS } from './geo.js';
 import { lastSync, runSync } from './crawler.js';
 import { geocode } from './tianditu.js';
+import {
+  searchProjects, getSubmission, listSubmissions, summary,
+  approveSubmission, rejectSubmission, deleteSubmission,
+  listEntries, deleteEntry, listAudit
+} from './panorama.js';
 
 const round = (n, d = 2) => (Number.isFinite(+n) ? +(+n).toFixed(d) : 0);
 const parseList = (s) => {
@@ -1606,6 +1611,52 @@ export const handlers = {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
     return adminGeoGeocode(params.id, body || {});
   },
+  /* ---------------- 全景素材：公开检索与受理查询 ---------------- */
+  'GET /api/panorama/projects': (q) => {
+    const kw = String(q.q || '').trim().slice(0, 40);
+    return { items: searchProjects(kw, Math.min(30, Math.max(1, Number(q.limit) || 20))) };
+  },
+  'GET /api/panorama/uploads/:code': (q, params) => {
+    const info = getSubmission(params.code);
+    if (!info) return { __status: 404, error: '受理编号不存在' };
+    return info;
+  },
+
+  /* ---------------- 全景素材：后台审核 ---------------- */
+  'GET /api/admin/panorama/summary': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return summary();
+  },
+  'GET /api/admin/panorama/submissions': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    const status = ['pending', 'approved', 'rejected', 'deleted'].includes(q.status) ? q.status : '';
+    return { items: listSubmissions(status, q.q || '') };
+  },
+  'POST /api/admin/panorama/submissions/:code/approve': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return approveSubmission(params.code, { note: body?.note || '', actor: adminActor(req, body) });
+  },
+  'POST /api/admin/panorama/submissions/:code/reject': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return rejectSubmission(params.code, { note: body?.note || '', actor: adminActor(req, body), removeFiles: Boolean(body?.removeFiles) });
+  },
+  'DELETE /api/admin/panorama/submissions/:code': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return deleteSubmission(params.code, { actor: adminActor(req, body) });
+  },
+  'GET /api/admin/panorama/entries': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return { items: listEntries() };
+  },
+  'DELETE /api/admin/panorama/entries/:projectId': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return deleteEntry(params.projectId, { actor: adminActor(req, body) });
+  },
+  'GET /api/admin/panorama/logs': (q, params, body, req) => {
+    if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
+    return { items: listAudit(Math.min(200, Math.max(1, Number(q.limit) || 50))) };
+  },
+
   'POST /api/admin/sync': (q, params, body, req) => {
     const token = req.headers['x-admin-token'];
     if (token !== config.adminToken) return { __status: 401, error: '管理令牌无效' };

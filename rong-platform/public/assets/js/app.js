@@ -15,6 +15,7 @@ const routes = [
   { re: /^\/demands\/?$/, key: 'demands', load: () => import('./views/demands.js') },
   { re: /^\/map\/?$/, key: 'map', load: () => import('./views/map.js') },
   { re: /^\/panorama\/?$/, key: 'panorama', load: () => import('./views/panorama.js') },
+  { re: /^\/panorama-upload\/?$/, key: 'panorama', load: () => import('./views/panorama-upload.js') },
   { re: /^\/panorama\/([\w-]+)\/?$/, key: 'panorama', load: () => import('./views/panorama.js'), params: ['id'] },
   { re: /^\/policies\/?$/, key: 'policies', load: () => import('./views/policies.js') },
   { re: /^\/services\/?$/, key: 'services', load: () => import('./views/services.js') },

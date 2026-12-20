@@ -48,6 +48,7 @@ export async function render(view, { params }) {
             <b>该项目暂无全景影像</b>
             <p>可申请平台上门拍摄，拍摄完成后将在此展示 360° 全景。</p>
             <button class="btn btn-gold btn-sm" data-apply>申请全景拍摄</button>
+            <a class="pano-empty-upload" href="#/panorama-upload?project=${encodeURIComponent(data.items[idx].projectId)}">我有全景图，去上传 →</a>
           </div>
           <div class="pano-loading" id="panoLoading"><i></i><span>全景影像加载中</span></div>
           <div class="pano-vignette"></div>
@@ -83,6 +84,8 @@ export async function render(view, { params }) {
             <span class="pano-eyebrow">PANORAMA · FIELD VIEW</span>
             <h2>先看全景，再到现场</h2>
             <p>把地块、道路、院落与周边环境装进一块屏幕。全景用于线上初筛和踏勘准备，正式交易仍以公告、合同与现场交割为准。</p>
+            <a class="btn btn-ghost btn-sm pano-up-entry" href="#/panorama-upload">上传全景素材</a>
+            <span class="pano-up-entry-hint">项目方、街道可自助上传，审核通过后自动上线</span>
           </div>
           <ol class="pano-steps">
             <li><b>01</b><span><strong>在线浏览</strong>拖拽查看地块全貌，热点定位道路、边界与现状设施。</span></li>

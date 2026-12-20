@@ -72,12 +72,47 @@
     .badge.gp-street { background:#fff3df; color:#9a6208; }
     .badge.gp-manual { background:#e8efff; color:#0b3382; }
     .badge.gp-none { background:#f1f3f6; color:#6b7a90; }
+    .pano-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+    .pano-toolbar .grow { flex:1; }
+    .pano-card { padding:0; overflow:hidden; }
+    .pano-card-main { display:flex; gap:14px; padding:14px; }
+    .pano-pic { flex:none; width:180px; aspect-ratio:2/1; border-radius:8px; overflow:hidden; background:#e8eef7; }
+    .pano-pic img { width:100%; height:100%; object-fit:cover; display:block; }
+    .pano-pic.sm { width:112px; }
+    .pano-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+    .pano-body .title { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .pano-body .title b { font-size:14px; }
+    .pano-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:4px 14px; color:var(--muted); font-size:12px; }
+    .pano-fields b { color:var(--ink); font-weight:500; }
+    .pano-card .ops { margin:0 14px 14px; }
+    .pano-status-pending { background:#fff3df; color:#9a6208; }
+    .pano-status-approved { background:#e3f5e9; color:#1f7a45; }
+    .pano-status-rejected { background:#fdeeea; color:#b4412c; }
+    .pano-status-deleted { background:#f1f3f6; color:#6b7a90; }
+    .pano-list { display:flex; flex-direction:column; gap:10px; }
+    .pano-entry { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px dashed var(--line); }
+    .pano-entry:last-child { border-bottom:0; }
+    .pano-entry .info { flex:1; min-width:0; }
+    .pano-entry .info b { display:block; font-size:13px; }
+    .pano-entry .info span { color:var(--muted); font-size:12px; }
+    .pano-entry .ops2 { display:flex; gap:6px; flex-wrap:wrap; }
+    .pano-log { display:flex; gap:10px; padding:7px 0; border-bottom:1px dashed var(--line); font-size:12px; color:var(--muted); }
+    .pano-log:last-child { border-bottom:0; }
+    .pano-log b { color:var(--ink); font-weight:500; }
+    .pano-drop { border:2px dashed #cfdaea; border-radius:10px; padding:18px; text-align:center; color:#4a5b76; background:#f7faff; cursor:pointer; }
+    .pano-drop b { display:block; color:var(--ink); margin-bottom:4px; }
+    .dp-list { max-height:190px; overflow:auto; margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+    .dp-row { display:flex; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; text-align:left; }
+    .dp-row.active { border-color:#0b3382; background:#eef4ff; }
+    .dp-row small { color:var(--muted); display:block; }
     .geo-map { height:260px; border-radius:10px; border:1px solid var(--line); background:#e8eef7; position:relative; isolation:isolate; }
     .geo-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
     .geo-coord { font-family:ui-monospace,Menlo,Consolas,monospace; }
     .geo-row { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); margin-top:6px; }
     .geo-row b { color:var(--ink); font-weight:500; }
     @media (max-width:560px) {
+      .tabs { flex-wrap:wrap; }
+      .tabs button { flex:1 1 calc(50% - 8px); }
       header .input { width:100%; }
       header .tools { width:100%; }
       header #token, header #actor { width:100%; }
@@ -91,12 +126,19 @@
       .input { height:44px; }
       .btn, .chip { min-height:42px; }
       .geo-map { height:240px; }
+      .pano-card-main { flex-direction:column; }
+      .pano-pic, .pano-pic.sm { width:100%; }
+      .pano-entry { flex-wrap:wrap; }
+      .pano-entry .info { flex:1 1 100%; }
+      .pano-entry .ops2 { width:100%; justify-content:flex-end; }
+      .pano-toolbar .input { width:100% !important; }
+      .pano-toolbar .btn { width:100%; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>管理后台 · 对接与机会清单</h1>
+    <h1>管理后台 · 内容与数据管理</h1>
     <div class="tools">
       <input class="input" id="token" type="password" placeholder="管理令牌（ADMIN_TOKEN）" autocomplete="current-password" />
       <input class="input" id="actor" placeholder="操作人（写入日志）" />
@@ -110,6 +152,7 @@
       <button class="btn active" data-tab="inquiries">对接申请</button>
       <button class="btn" data-tab="demands">机会清单</button>
       <button class="btn" data-tab="geo">坐标修正</button>
+      <button class="btn" data-tab="panorama">全景素材</button>
     </div>
 
     <div id="panel"></div>
@@ -761,9 +804,349 @@
       });
     }
 
+    /* ---------------- 全景素材 ---------------- */
+    let panoStatus = 'pending';
+    let panoQ = '';
+    let panoData = { summary: { pending: 0, approved: 0, rejected: 0, entries: 0 }, items: [], entries: [], logs: [] };
+    const panoBlobUrls = new Map();
+
+    async function apiForm(path, formData) {
+      if (!token) throw new Error('请先填写并保存管理令牌');
+      const res = await fetch(path, {
+        method: 'POST',
+        body: formData,
+        headers: { 'x-admin-token': token, 'x-admin-actor': encodeURIComponent(actor) }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+      return data;
+    }
+
+    async function loadPanoImg(img) {
+      const src = img.dataset.src;
+      if (!src) return;
+      if (!src.startsWith('/api/')) { img.src = src; return; }
+      const hit = panoBlobUrls.get(src);
+      if (hit) { img.src = hit; return; }
+      try {
+        const res = await fetch(src, { headers: { 'x-admin-token': token } });
+        if (!res.ok) return;
+        const url = URL.createObjectURL(await res.blob());
+        panoBlobUrls.set(src, url);
+        img.src = url;
+      } catch { /* ignore */ }
+    }
+
+    const loadPanoImgs = (root) => root.querySelectorAll('img[data-src]').forEach(loadPanoImg);
+
+    const panoStatusText = { pending: '待审核', approved: '已通过', rejected: '已驳回', deleted: '已删除' };
+    const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+
+    function readImage(file) {
+      if (window.createImageBitmap) {
+        return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => readImageFallback(file));
+      }
+      return readImageFallback(file);
+    }
+    function readImageFallback(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+        img.src = url;
+      });
+    }
+    function toBlob(canvas, q) {
+      return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('图片压缩失败'))), 'image/jpeg', q));
+    }
+    async function prepareUpload(file) {
+      if (!file) throw new Error('请选择全景图');
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('仅支持 JPEG / PNG / WebP');
+      if (file.size > 20 * 1024 * 1024) throw new Error(`文件 ${fmtSize(file.size)} 超过 20MB`);
+      const bmp = await readImage(file);
+      const w0 = bmp.width || bmp.naturalWidth;
+      const h0 = bmp.height || bmp.naturalHeight;
+      if (w0 < 2048 || h0 < 1024) throw new Error(`尺寸不足：${w0}×${h0}，至少 2048×1024`);
+      if (Math.abs(w0 / h0 - 2) > 0.04) throw new Error(`比例需为 2:1：当前 ${w0}×${h0}`);
+      const w = Math.min(w0, 4096);
+      const h = Math.round((w * h0) / w0);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      const full = await toBlob(canvas, 0.92);
+      const thumb = document.createElement('canvas');
+      thumb.width = 640;
+      thumb.height = 320;
+      thumb.getContext('2d').drawImage(canvas, 0, 0, w, h, 0, 0, 640, 320);
+      return { full, thumb: await toBlob(thumb, 0.86), width: w, height: h };
+    }
+
+    async function loadPanorama() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ status: panoStatus, ...(panoQ ? { q: panoQ } : {}) });
+        const [sum, subs, entries, logs] = await Promise.all([
+          api('/api/admin/panorama/summary'),
+          api(`/api/admin/panorama/submissions?${qs}`),
+          api('/api/admin/panorama/entries'),
+          api('/api/admin/panorama/logs?limit=40')
+        ]);
+        panoData = { summary: sum, items: subs.items || [], entries: entries.items || [], logs: logs.items || [] };
+        renderPanorama();
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function renderPanorama() {
+      const box = $('panel');
+      const s = panoData.summary || {};
+      const chips = [
+        ['pending', '待审核', s.pending || 0],
+        ['approved', '已通过', s.approved || 0],
+        ['rejected', '已驳回', s.rejected || 0]
+      ];
+      const cards = (panoData.items || []).map((r) => {
+        const thumbSrc = `/api/admin/panorama/image/${encodeURIComponent(r.code)}?kind=thumb`;
+        const actions = r.status === 'pending'
+          ? `<input class="input" data-note="${esc(r.code)}" placeholder="审核备注（驳回建议填写原因）" />
+             <button class="btn btn-primary btn-sm" data-approve="${esc(r.code)}">通过并发布</button>
+             <button class="btn btn-sm" data-reject="${esc(r.code)}">驳回（保留文件）</button>
+             <button class="btn btn-danger btn-sm" data-reject-del="${esc(r.code)}">驳回并删除</button>`
+          : `<span class="hint">${r.status === 'approved' ? `已发布，审核人 ${esc(r.reviewer || '—')} · ${timeText(r.reviewedAt)}` : `审核人 ${esc(r.reviewer || '—')} · ${timeText(r.reviewedAt)}`}</span>
+             <button class="btn btn-sm" data-del="${esc(r.code)}">删除记录</button>`;
+        return `
+          <div class="card pano-card">
+            <div class="pano-card-main">
+              <div class="pano-pic"><img data-src="${thumbSrc}" alt="素材缩略图" /></div>
+              <div class="pano-body">
+                <div class="title"><b>${esc(r.projectName)}</b><span class="badge pano-status-${esc(r.status)}">${esc(panoStatusText[r.status] || r.status)}</span>${r.source === 'admin' ? '<span class="badge">后台上传</span>' : ''}</div>
+                <div class="pano-fields">
+                  <span>受理号 <b>${esc(r.code)}</b></span>
+                  <span>项目编号 <b>${esc(r.xmbh || r.projectId)}</b></span>
+                  <span>街道 <b>${esc(r.street || '—')}</b></span>
+                  <span>场景 <b>${esc(r.scene || '—')}</b></span>
+                  <span>尺寸 <b>${r.width}×${r.height}</b></span>
+                  <span>大小 <b>${fmtSize(r.size || 0)}</b></span>
+                  <span>提交人 <b>${esc(r.uploader || '—')}</b></span>
+                  <span>提交时间 <b>${timeText(r.createdAt)}</b></span>
+                </div>
+                ${r.note ? `<div class="meta">备注：${esc(r.note)}</div>` : ''}
+              </div>
+            </div>
+            <div class="ops">
+              ${actions}
+              ${r.status === 'approved'
+                ? `<a class="btn btn-sm" href="/#/panorama/${encodeURIComponent(r.projectId)}" target="_blank" rel="noopener">前台查看</a>`
+                : `<button class="btn btn-sm" data-preview="${esc(r.code)}">预览原图</button>`}
+            </div>
+          </div>`;
+      }).join('') || '<div class="empty">当前分类下暂无素材</div>';
+
+      const entries = (panoData.entries || []).map((it) => `
+        <div class="pano-entry">
+          <div class="pano-pic sm">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" />` : '<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#8a97ab;font-size:12px">暂无</div>'}</div>
+          <div class="info">
+            <b>${esc(it.projectName)}</b>
+            <span>${esc(it.xmbh || it.projectId)} · ${esc(it.street || '—')} · ${esc(it.scene || '—')}</span>
+          </div>
+          <div class="ops2">
+            <button class="btn btn-sm" data-replace="${esc(it.projectId)}">替换</button>
+            <a class="btn btn-sm" href="/#/panorama/${encodeURIComponent(it.projectId)}" target="_blank" rel="noopener">查看</a>
+            <button class="btn btn-danger btn-sm" data-del-entry="${esc(it.projectId)}">删除</button>
+          </div>
+        </div>`).join('') || '<div class="empty">清单为空</div>';
+
+      const logs = (panoData.logs || []).map((l) => `
+        <div class="pano-log"><span>${timeText(l.at)}</span><b>${esc(l.actor || '—')}</b><span>${esc(l.action)}</span><span>${esc(l.projectName || l.projectId || '')}</span><span>${esc(l.status || '')}</span><span>${esc(l.note || '')}</span></div>
+      `).join('') || '<div class="empty">暂无审计记录</div>';
+
+      box.innerHTML = `
+        <div class="pano-toolbar">
+          ${chips.map(([k, label, n]) => `<button class="chip ${panoStatus === k ? 'active' : ''}" data-pstatus="${k}">${label} <b>${n}</b></button>`).join('')}
+          <span class="grow"></span>
+          <input class="input" id="panoQ" placeholder="搜索项目 / 编号 / 受理号" value="${esc(panoQ)}" style="width:230px" />
+          <button class="btn btn-primary" id="panoDirect">直接上传 / 替换</button>
+        </div>
+        <p class="hint" style="margin:0 0 10px">公开提交会先进入待审核；通过后按项目编号自动写入全景清单并立即在前台可见，原图与缩略图一并归档。建议 2:1 全景图，手机可用系统全景模式导出。</p>
+        <div class="pano-list">${cards}</div>
+        <div class="card" style="margin-top:14px">
+          <div class="top"><h3 style="margin:0;font-size:15px">全景清单（前台可见）</h3><span class="hint">共 ${(panoData.entries || []).length} 条</span></div>
+          <div class="pano-list" style="margin-top:8px">${entries}</div>
+        </div>
+        <div class="card">
+          <div class="top"><h3 style="margin:0;font-size:15px">操作审计</h3><span class="hint">最近 40 条：谁、何时、项目、状态</span></div>
+          <div style="margin-top:8px">${logs}</div>
+        </div>
+      `;
+      loadPanoImgs(box);
+
+      box.querySelectorAll('[data-pstatus]').forEach((b) => b.addEventListener('click', () => {
+        panoStatus = b.dataset.pstatus;
+        loadPanorama();
+      }));
+      const qInput = box.querySelector('#panoQ');
+      qInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { panoQ = qInput.value.trim(); loadPanorama(); }
+      });
+      box.querySelector('#panoDirect').addEventListener('click', () => openPanoUpload());
+      box.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => approvePano(b.dataset.approve)));
+      box.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => rejectPano(b.dataset.reject, false)));
+      box.querySelectorAll('[data-reject-del]').forEach((b) => b.addEventListener('click', () => rejectPano(b.dataset.reject, true)));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => deletePanoRecord(b.dataset.del)));
+      box.querySelectorAll('[data-preview]').forEach((b) => b.addEventListener('click', () => previewPanoFull(b.dataset.preview)));
+      box.querySelectorAll('[data-replace]').forEach((b) => b.addEventListener('click', () => {
+        const entry = panoData.entries.find((x) => x.projectId === b.dataset.replace);
+        openPanoUpload(entry);
+      }));
+      box.querySelectorAll('[data-del-entry]').forEach((b) => b.addEventListener('click', () => deletePanoEntry(b.dataset.delEntry)));
+    }
+
+    async function previewPanoFull(code) {
+      const win = window.open('about:blank', '_blank');
+      try {
+        const res = await fetch(`/api/admin/panorama/image/${encodeURIComponent(code)}?kind=full`, { headers: { 'x-admin-token': token } });
+        if (!res.ok) throw new Error('预览失败');
+        const url = URL.createObjectURL(await res.blob());
+        if (win) win.location.href = url;
+        else window.location.href = url;
+      } catch (e) {
+        if (win) win.close();
+        toast(e.message, true);
+      }
+    }
+
+    async function approvePano(code) {
+      const note = document.querySelector(`[data-note="${code}"]`)?.value.trim() || '';
+      try {
+        await api(`/api/admin/panorama/submissions/${encodeURIComponent(code)}/approve`, { method: 'POST', body: JSON.stringify({ note }) });
+        toast('已通过并发布到前台');
+        loadPanorama();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    async function rejectPano(code, removeFiles) {
+      if (!confirm(removeFiles ? '确认驳回并删除已上传文件？删除后不可恢复。' : '确认驳回该素材？文件将保留待查。')) return;
+      const note = document.querySelector(`[data-note="${code}"]`)?.value.trim() || '';
+      try {
+        await api(`/api/admin/panorama/submissions/${encodeURIComponent(code)}/reject`, { method: 'POST', body: JSON.stringify({ note, removeFiles }) });
+        toast(removeFiles ? '已驳回并删除文件' : '已驳回，文件保留');
+        loadPanorama();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    async function deletePanoRecord(code) {
+      if (!confirm('确认删除该受理记录？已入库的影像不会删除。')) return;
+      try {
+        await api(`/api/admin/panorama/submissions/${encodeURIComponent(code)}`, { method: 'DELETE' });
+        toast('记录已删除');
+        loadPanorama();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    async function deletePanoEntry(projectId) {
+      if (!confirm('确认从全景清单删除该项目？前台将恢复为“暂无全景”，影像文件一并删除。')) return;
+      try {
+        await api(`/api/admin/panorama/entries/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+        toast('已删除全景条目');
+        loadPanorama();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    function openPanoUpload(preset) {
+      let selected = preset ? { id: preset.projectId, name: preset.projectName, xmbh: preset.xmbh, street: preset.street, hasPano: true } : null;
+      let picked = null;
+      openModal('直接上传 / 替换全景', `
+        <div class="field full">
+          <label>选择项目</label>
+          <input class="input" id="dpQ" placeholder="输入项目名称、编号或街道检索" value="${preset ? esc(preset.projectName) : ''}" />
+          <div class="dp-list" id="dpList"></div>
+        </div>
+        <div class="grid" style="margin-top:12px">
+          <div class="field"><label>场景名（可选）</label><input class="input" id="dpScene" maxlength="30" value="${preset ? esc(preset.scene || '') : ''}" /></div>
+          <div class="field"><label>项目编号</label><input class="input" id="dpProject" value="${selected ? esc(selected.xmbh || selected.id) : ''}" disabled /></div>
+        </div>
+        <div class="field full" style="margin-top:12px">
+          <label>全景图（2:1，≥2048×1024，≤20MB，JPEG / PNG / WebP）</label>
+          <div class="pano-drop" id="dpDrop">点击选择文件<input type="file" id="dpFile" accept="image/jpeg,image/png,image/webp" hidden /><b id="dpFileText">未选择文件</b><span class="hint">手机可用系统全景模式拍摄后导出；上传会自动压缩为 JPEG 并生成 640×320 缩略图</span></div>
+        </div>
+        <p class="hint" style="margin-top:10px">后台上传跳过待审核，直接写入清单并替换该项目原有全景；操作会记录审计日志。</p>
+      `, '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="dpSubmit">上传并发布</button>');
+
+      const root = $('modalRoot');
+      const list = root.querySelector('#dpList');
+      const fileText = root.querySelector('#dpFileText');
+      const fileInput = root.querySelector('#dpFile');
+
+      if (preset) list.innerHTML = `<div class="dp-row active"><span>${esc(preset.projectName)}<small>${esc(preset.xmbh || preset.projectId)} · 当前已发布，将替换</small></span></div>`;
+
+      const search = async (kw) => {
+        list.innerHTML = '<div class="hint" style="padding:8px">检索中…</div>';
+        try {
+          const res = await fetch(`/api/panorama/projects?q=${encodeURIComponent(kw)}&limit=20`);
+          const data = await res.json();
+          const items = data.items || [];
+          list.innerHTML = items.map((p) => `<button type="button" class="dp-row ${selected?.id === p.id ? 'active' : ''}" data-pid="${esc(p.id)}"><span>${esc(p.name)}<small>${esc(p.xmbh || p.id)} · ${esc(p.street || '—')} · ${p.hasPano ? '已有全景' : '暂无全景'}</small></span></button>`).join('') || '<div class="hint" style="padding:8px">无匹配项目</div>';
+          list.querySelectorAll('[data-pid]').forEach((b) => b.addEventListener('click', () => {
+            selected = items.find((x) => x.id === b.dataset.pid);
+            list.querySelectorAll('.dp-row').forEach((x) => x.classList.toggle('active', x === b));
+            root.querySelector('#dpProject').value = selected.xmbh || selected.id;
+          }));
+        } catch (e) {
+          list.innerHTML = `<div class="hint" style="padding:8px">${esc(e.message)}</div>`;
+        }
+      };
+      if (!preset) search('');
+      root.querySelector('#dpQ').addEventListener('input', (e) => search(e.target.value.trim()));
+
+      root.querySelector('#dpDrop').addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', () => {
+        picked = fileInput.files?.[0] || null;
+        fileText.textContent = picked ? `${picked.name} · ${fmtSize(picked.size)}` : '未选择文件';
+      });
+
+      root.querySelector('#dpSubmit').addEventListener('click', async () => {
+        if (!selected) return toast('请先选择项目', true);
+        if (!picked) return toast('请选择全景图', true);
+        const btn = root.querySelector('#dpSubmit');
+        btn.disabled = true;
+        btn.textContent = '正在处理…';
+        try {
+          const prepared = await prepareUpload(picked);
+          const fd = new FormData();
+          fd.append('projectId', selected.id);
+          fd.append('scene', root.querySelector('#dpScene').value.trim());
+          fd.append('uploader', actor);
+          fd.append('full', prepared.full, `${selected.id}.jpg`);
+          fd.append('thumb', prepared.thumb, `${selected.id}-thumb.jpg`);
+          await apiForm('/api/admin/panorama/upload', fd);
+          toast('已上传并发布到前台');
+          closeModal();
+          panoStatus = 'approved';
+          loadPanorama();
+        } catch (e) {
+          toast(e.message, true);
+          btn.disabled = false;
+          btn.textContent = '上传并发布';
+        }
+      });
+    }
+
     function load() {
       if (tab === 'inquiries') loadInquiries();
       else if (tab === 'demands') loadDemands();
+      else if (tab === 'panorama') loadPanorama();
       else loadGeo();
     }
 
