@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, caliberBox } from '../ui.js';
+import { esc, num, money, moneyShort, indBadge, statusBadge, industryMeta, chartBase, axisStyle, date, sourceUrl, caliberBox, SCOPE_NOTE } from '../ui.js';
 
 const steps = [
   { n: '01', t: '摸底建档', d: '逐宗核查权属、面积、现状与规划管控，形成资源、问题、措施三张清单，按可交易、可招商、暂缓盘活三类入库。' },
@@ -76,6 +76,7 @@ export async function render(view, { state, navigate, query }) {
           <span>统计范围：项目 ${esc(span(dash.range.publishFrom, dash.range.publishTo))} · 成交 ${esc(span(dash.range.dealFrom, dash.range.dealTo))}；四类互斥，合计 ${num(dash.mixTotal)} 宗（挂牌 ${num(dash.categories.listed)} / 成交 ${num(dash.categories.dealt)} / 终止 ${num(dash.categories.terminated)} / 其它 ${num(dash.categories.other)}），每个项目只归一类</span>
           <a href="#/ledger">查看盘活台账 →</a>
         </div>
+        <p class="scope-note">${esc(SCOPE_NOTE)}</p>
       </section>
       ${caliberBox([
         { name: '项目四类口径', text: cal.category },

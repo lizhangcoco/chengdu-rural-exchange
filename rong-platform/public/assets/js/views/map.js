@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, money, industryMeta, dateTime, sourceUrl, toast } from '../ui.js';
+import { esc, num, money, industryMeta, dateTime, sourceUrl, toast, SCOPE_NOTE } from '../ui.js';
 
 /* 底图：天地图瓦片经服务端代理（/api/tianditu/:layer/:z/:x/:y），前端不接触密钥 */
 const BASE_MODES = {
@@ -191,6 +191,7 @@ export async function render(view, { state, query }) {
             <b>四类口径（互斥）：</b>成交 = 有 002/003 成交公告；终止 = 有 006 终止公告且未成交；挂牌 = 有 001 挂牌公告且未成交、未终止（当前在挂）；其它 = 无挂牌、无成交、无终止，仅有鉴证/中止/变更等公告。判定优先级 成交 &gt; 终止 &gt; 挂牌 &gt; 其它，每个项目只归一类，四项合计 ${num(geo.stats.total)} 宗、不重叠。
             社区级 / 人工校准项目在镇级缩放（z≥11）显示独立标记，密集处自动聚合；街道级与无坐标项目（共 ${num(geo.stats.pending)} 宗）进入“位置待核”图层，按街道中心聚合，不丢点。
             <br /><b>数据：</b>与盘活台账同一套项目库，按项目编号去重，随同步与人工校正更新。
+            <p class="scope-note">${esc(SCOPE_NOTE)}</p>
           </div>
         </div>
       </aside>
@@ -1239,7 +1240,7 @@ function renderMatrix(view, { st, industries, matrix }) {
           <span class="mx-filter-note">口径：与盘活台账同一套项目库，按项目编号（xmbh）去重，随同步与年份动态更新。</span>
         </div>
         <div id="mxView"></div>
-        <p class="mx-note" id="mxNote"></p>
+        <p class="mx-note scope-note" id="mxNote"></p>
       </div>
 
       <div class="mx-foot" id="mxFoot"></div>
@@ -1281,7 +1282,8 @@ function renderMatrix(view, { st, industries, matrix }) {
     const box = document.getElementById('mxView');
     box.innerHTML = st.tab === 'zone' ? zoneMatrixHtml(matrix, max, industries) : industryMatrixHtml(matrix, max);
 
-    document.getElementById('mxNote').textContent = (matrix.caliber || {})[st.tab === 'zone' ? 'zone' : 'industry'] || '';
+    const mxCaliber = (matrix.caliber || {})[st.tab === 'zone' ? 'zone' : 'industry'] || '';
+    document.getElementById('mxNote').textContent = mxCaliber ? `${mxCaliber} ${SCOPE_NOTE}` : SCOPE_NOTE;
     document.getElementById('mxFoot').innerHTML = `
       <span class="mx-foot-label">颜色分级</span>
       ${legendHtml(max)}

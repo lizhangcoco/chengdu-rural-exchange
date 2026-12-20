@@ -274,6 +274,13 @@ ul, ol { margin: 0; padding-left: 1.1em; }
 .caliber li { line-height: 1.9; }
 .caliber li b { color: #465268; font-weight: 500; }
 .caliber p { line-height: 1.9; margin: 8px 0 0; }
+/* 全站统一统计口径说明（各页共用同一文案） */
+.scope-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+.map-note .scope-note { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #dde5f0; }
+.dash .scope-note {
+  margin-top: 8px; padding-top: 8px; color: rgba(232, 240, 255, .58);
+  border-top: 1px dashed rgba(255, 255, 255, .12);
+}
 
 .home-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
 .home-grid > *, .detail-grid > * { min-width: 0; }

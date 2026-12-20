@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, chartBase, axisStyle, date, toast, kpiCard, caliberBox } from '../ui.js';
+import { esc, num, chartBase, axisStyle, date, toast, kpiCard, caliberBox, SCOPE_NOTE } from '../ui.js';
 
 export async function render(view) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:200px"></div></div>';
@@ -29,6 +29,7 @@ export async function render(view) {
         ].map(kpiCard).join('')}
       </div>
       <p class="range-note"><b>统计范围：</b>项目 ${esc(span(data.range.publishFrom, data.range.publishTo))} · 成交 ${esc(span(data.range.dealFrom, data.range.dealTo))}（按 projects.publish_at / deals.deal_at 的 MIN/MAX 实时计算）；四项互斥，合计 ${num(k.projectTotal)} 宗。</p>
+      <p class="scope-note">${esc(SCOPE_NOTE)}</p>
 
       <div class="panel" style="margin-top:18px">
         <div class="panel-head">

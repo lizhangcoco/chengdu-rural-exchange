@@ -1,5 +1,5 @@
 import { get } from '../api.js';
-import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, dateTime, sourceUrl, caliberBox } from '../ui.js';
+import { esc, num, indBadge, statusBadge, imageSrc, pager, emptyBox, skeleton, debounce, date, dateTime, sourceUrl, caliberBox, SCOPE_NOTE } from '../ui.js';
 
 export async function render(view, { state, query }) {
   const st = {
@@ -127,6 +127,7 @@ export async function render(view, { state, query }) {
         <span class="small muted">数据更新 ${esc(dateTime(data.updatedAt))} · 第 ${data.page} / ${data.pages} 页</span>
       </div>
       <p class="small muted" style="margin:-2px 0 10px">四类互斥（当前筛选）：挂牌 <b>${num(data.categories.listed)}</b> · 成交 <b>${num(data.categories.dealt)}</b> · 终止 <b>${num(data.categories.terminated)}</b> · 其它 <b>${num(data.categories.other)}</b>，合计 <b>${num(data.categories.total)}</b> 宗</p>
+      <p class="scope-note" style="margin:0 0 10px">${esc(SCOPE_NOTE)}</p>
       ${caliberBox([
         { name: '项目四类口径', text: data.caliber.category },
         { name: '项目总数', text: data.caliber.projectTotal }

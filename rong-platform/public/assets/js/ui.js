@@ -2,6 +2,8 @@
 
 /* 源站原文地址：优先用同步落库的 source_url，回落到资产资源公告列表 */
 export const SOURCE_SITE = 'https://zc.cdaee.com:18080/tianfuxinqunccq';
+/* 全站统一统计口径说明：各页脚注/口径框复用同一句，避免各页表述不一致 */
+export const SCOPE_NOTE = '统计口径：成都天府新区 510110、018003 资产资源类、按项目编号 xmbh 去重，不含旧区划码 510190；数据自 2024-04-17 起。';
 export const sourceUrl = (p) =>
   p?.sourceUrl || p?.source_url || `${SOURCE_SITE}/jyxx/018003/resource_assets.html`;
 

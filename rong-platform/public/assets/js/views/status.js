@@ -1,5 +1,5 @@
 import { get, post } from '../api.js';
-import { esc, num, dateTime, toast } from '../ui.js';
+import { esc, num, dateTime, toast, SCOPE_NOTE } from '../ui.js';
 
 export async function render(view) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:200px"></div></div>';
@@ -65,6 +65,7 @@ export async function render(view) {
           <div class="panel" style="margin-top:16px">
             <div class="panel-head"><h3>数据处理说明</h3></div>
             <div class="panel-body small" style="line-height:1.9;color:#465268">
+              <p class="scope-note" style="margin-top:0">${esc(SCOPE_NOTE)}</p>
               <p><b>项目状态：</b>四类互斥（成交 &gt; 终止 &gt; 挂牌 &gt; 其它），每个项目只归一类，四项合计等于项目总数；挂牌仅统计当前在挂（未成交、未终止）。</p>
               <p><b>面积：</b>源站面积字段未标注单位，按品种与名称识别亩 / ㎡ 并统一折算亩当量；单宗超过 10 万亩视为录入异常，不参与汇总。</p>
               <p><b>价格：</b>源站计价单位编码不统一，按编码、品种与名称语义推断“元/亩/年、元/年、一次性、作价入股总额”等口径，详情页展示原始口径。</p>
