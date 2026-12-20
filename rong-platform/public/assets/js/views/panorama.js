@@ -269,7 +269,7 @@ export async function render(view, { params }) {
       fallbackImg.src = it.panorama;
       fallback.hidden = false;
     }
-    document.title = `${p.xmname} · 全景看地 · 蓉交易`;
+    document.title = `${p.xmname} · 全景看地 · 成都农交所天府新区数智招商综合服务平台`;
     if (push) history.replaceState(null, '', `#/panorama/${encodeURIComponent(it.id)}`);
     thumbs.querySelector('.pano-thumb.active')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   };

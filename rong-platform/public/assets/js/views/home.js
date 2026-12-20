@@ -21,10 +21,10 @@ export async function render(view, { state, navigate, query }) {
   view.innerHTML = `
     <section class="hero">
       <div class="wrap hero-inner">
-        <span class="hero-tag">成都交易集团 ·「蓉交易」天府新区专区</span>
+        <span class="hero-tag">成都农交所天府新区数智招商综合服务平台</span>
         <h1>应进必进　<span>阳光交易</span><br>让农村资源变资产、资产变资本</h1>
         <p class="hero-lead">
-          蓉交易是成都交易集团、成都农交所面向四川天府新区的招商综合服务平台。
+          平台由成都农交所建设运营，面向四川天府新区提供数智化招商与农村产权交易服务。
           按“摸底建档—包装入库—进场交易—履约服务”全链条组织，挂牌、报名、竞价与成交公示全程线上留痕，
           让集体资产在公开市场中阳光定价。
         </p>

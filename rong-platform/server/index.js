@@ -333,7 +333,7 @@ const streetFixed = repairStreetCodes();
 if (streetFixed) console.log(`[修复] 街道归属补全 ${streetFixed} 个项目`);
 
 server.listen(config.port, config.host, async () => {
-  console.log(`蓉交易 · 天府新区招商综合服务平台已启动：http://${config.host}:${config.port}`);
+  console.log(`成都农交所天府新区数智招商综合服务平台已启动：http://${config.host}:${config.port}`);
   console.log(`数据源：${config.portal2.portal}（新平台），轮询间隔 ${config.portal2.pollSeconds}s`);
   pollOnce();
   console.log(`[启动] 当前库内数据截止：${getMeta('data_cutoff_publish') || '—'}`);

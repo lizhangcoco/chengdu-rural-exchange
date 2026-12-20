@@ -1658,3 +1658,14 @@ body.route-map #view { padding: 0; }
 .pano-up-entry { margin-top: 14px; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .3); color: #eaf2f7; }
 .pano-up-entry:hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .5); }
 .pano-up-entry-hint { display: block; margin-top: 8px; font-size: 11.5px; color: rgba(226, 238, 244, .6); }
+
+/* ---------- 长平台名：品牌与页脚自适应 ---------- */
+.brand-text em { max-width: 230px; line-height: 1.4; }
+.footer-brand strong { line-height: 1.5; word-break: break-word; }
+@media (max-width: 1200px) {
+  .brand-text em { max-width: 178px; font-size: 10.5px; letter-spacing: .1em; }
+  .header-inner { gap: 14px; }
+}
+@media (max-width: 900px) {
+  .hide-md { display: none !important; }
+}

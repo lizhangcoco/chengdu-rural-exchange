@@ -14,7 +14,7 @@ export async function render(view, { params, state }) {
     return;
   }
   const pano = matchPanorama(panoData, p);
-  document.title = `${p.xmname} · 蓉交易`;
+  document.title = `${p.xmname} · 成都农交所天府新区数智招商综合服务平台`;
   const d = p.detail || {};
   const parcels = d.parcels || [];
   const images = (p.images?.length ? p.images : d.images?.length ? d.images : []).slice(0, 8);
@@ -274,7 +274,7 @@ export async function render(view, { params, state }) {
     });
   });
   return {
-    cleanup: () => { document.title = '蓉交易 · 天府新区招商综合服务平台'; },
+    cleanup: () => { document.title = '成都农交所天府新区数智招商综合服务平台'; },
     refresh: async () => {
       const y = window.scrollY;
       await render(view, { params, state });

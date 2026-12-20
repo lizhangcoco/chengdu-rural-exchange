@@ -38,7 +38,7 @@ export const config = {
     /* 仅调试环境需要：经出口代理访问天地图，生产留空即直连 */
     proxy: process.env.TIANDITU_PROXY || ''
   },
-  brand: '蓉交易 · 天府新区招商综合服务平台',
+  brand: '成都农交所天府新区数智招商综合服务平台',
   areaName: '四川天府新区',
   timezone: 'Asia/Shanghai',
   scheduleTimes: list(process.env.SYNC_TIMES, ['06:30', '11:30', '16:30', '21:30']),
