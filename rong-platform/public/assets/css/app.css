@@ -869,6 +869,15 @@ ul, ol { margin: 0; padding-left: 1.1em; }
   border: 1px solid #d8e5f7; transition: .16s;
 }
 .pcard-ext:hover { background: #dfeafb; border-color: #c2d7f2; }
+.pcard-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pcard-actions .pcard-act {
+  flex: 1 1 0; min-width: 0; min-height: 34px; padding: 0 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: var(--fs-xs); white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .pcard-actions .pcard-act { min-height: 40px; font-size: var(--fs-sm); }
+}
 .pd-ext { flex: 1 0 100%; justify-content: center; min-height: 40px; }
 .side-body .flex.gap-8 { flex-wrap: wrap; }
 @media (max-width: 640px) {

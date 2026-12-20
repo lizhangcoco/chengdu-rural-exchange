@@ -14,6 +14,16 @@ export async function render(view, { state, query }) {
   };
   const industries = state.industries;
   const scales = state.scaleBands;
+  /* 从地图返回列表时用于恢复滚动位置（筛选与页码已在 URL 中） */
+  const returnState = (() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem('projects:return') || 'null');
+      sessionStorage.removeItem('projects:return');
+      return v;
+    } catch {
+      return null;
+    }
+  })();
 
   view.innerHTML = `
     <div class="wrap">
@@ -75,6 +85,16 @@ export async function render(view, { state, query }) {
   `;
 
   const result = document.getElementById('pResult');
+
+  /* 卡片“在地图上查看”：只记录返回位置，不冒泡触发整卡跳详情 */
+  result.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-map-project]');
+    if (!a) return;
+    e.stopPropagation();
+    try {
+      sessionStorage.setItem('projects:return', JSON.stringify({ hash: location.hash, scrollY: window.scrollY, at: Date.now() }));
+    } catch { /* 隐私模式下忽略 */ }
+  });
 
   const syncChips = () => {
     document.querySelectorAll('#pIndustry .chip').forEach((c) => c.classList.toggle('active', (c.dataset.ind || '') === st.industry));
@@ -138,6 +158,10 @@ export async function render(view, { state, query }) {
           <span class="pcard-price">${p.price ? `${num(p.price)} <small>${esc(p.price_unit)}</small>` : '价格面议'}</span>
           ${statusBadge(p)}
         </div>
+        <div class="pcard-actions">
+          <a class="btn btn-quiet btn-sm pcard-act" href="#/project/${esc(p.zcfxxid)}">查看详情</a>
+          <a class="btn btn-ghost btn-sm pcard-act pcard-map" href="#/map?project=${encodeURIComponent(p.zcfxxid)}" data-map-project="${esc(p.zcfxxid)}">在地图上查看</a>
+        </div>
         <a class="pcard-ext" href="${sourceUrl(p)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>
       </div>
     </article>`;
@@ -197,5 +221,8 @@ export async function render(view, { state, query }) {
   });
 
   await load();
+  if (returnState && returnState.hash === location.hash && Date.now() - Number(returnState.at || 0) < 30 * 60 * 1000) {
+    requestAnimationFrame(() => window.scrollTo({ top: Number(returnState.scrollY) || 0, behavior: 'auto' }));
+  }
   return { refresh: () => load(true) };
 }
