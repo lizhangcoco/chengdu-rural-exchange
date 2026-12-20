@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天府新区资源资产类项目宗数复核（v2·只读）</title>
+<style>
+  :root{--bg:#f5f7fa;--card:#fff;--ink:#1c2430;--muted:#66707d;--line:#e3e8ef;--brand:#1f6feb;--red:#d64545;--amber:#b7791f;--green:#2f855a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:30px 20px 60px}
+  header{border-bottom:3px solid var(--brand);padding-bottom:16px;margin-bottom:22px}
+  h1{font-size:23px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:13px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px}
+  .b-ro{background:#e8f0fe;color:#1a56db}.b-no{background:#fdecec;color:var(--red)}
+  h2{font-size:17px;margin:32px 0 10px;padding-left:10px;border-left:4px solid var(--brand)}
+  h3{font-size:14px;margin:18px 0 6px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:10px 0}
+  .answer{background:#fff;border:1px solid var(--line);border-left:6px solid var(--green);border-radius:8px;padding:16px 18px;font-size:15px;line-height:1.8}
+  .warn{background:#fff8e6;border:1px solid #f3d48a;border-radius:8px;padding:12px 16px;margin:10px 0}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi .n{font-size:25px;font-weight:700;line-height:1.2}
+  .kpi .l{font-size:12px;color:var(--muted)}
+  .kpi.green .n{color:var(--green)}.kpi.amber .n{color:var(--amber)}.kpi.red .n{color:var(--red)}
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:13px;margin:8px 0}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#f0f4f9;font-weight:600;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.total td{background:#eef4ff;font-weight:700}
+  code{background:#f1f4f8;padding:1px 5px;border-radius:4px;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0f172a;color:#e2e8f0;padding:12px 14px;border-radius:8px;overflow:auto;font-size:12.5px;line-height:1.55;font-family:ui-monospace,Menlo,Consolas,monospace}
+  a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
+  ul,ol{margin:6px 0 6px 20px;padding:0}li{margin:3px 0}
+  .muted{color:var(--muted)}
+  footer{margin-top:36px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  @media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>天府新区资源资产类项目宗数复核（v2）</h1>
+  <div class="sub">
+    <span class="badge b-ro">只读复核</span><span class="badge b-no">未修改任何数据/代码/配置</span>
+    <span class="badge">复核时间：2026-12-20</span>
+  </div>
+  <div class="sub" style="margin-top:6px">口径：源站 018003 全部子类（001~010） · 区域 <code>xiaqucode=510110</code> · 剔除锦江区测试公告 · 按 <code>xmbh</code> 去重</div>
+</header>
+
+<h2>一、一句话结论</h2>
+<div class="answer">
+  <b>成都天府新区资源资产类项目（公开公告按项目编号聚合）去重共 243 宗、821 条公告；省级平台同口径（510110）也是 243 宗、821 条，双向差集为 0。</b>
+  上一版“244 + 省级独有 6 ≈ 250”是口径错配：其中 1 条是锦江区（510104）测试公告，另有 7 个编号挂在旧区划码 <code>510190</code>（共 28 条公告）而非 510110。
+  <b>平台最终值 243、省级独有 0 是对的。</b>
+</div>
+
+<div class="kpis">
+  <div class="kpi green"><div class="n">243</div><div class="l">510110 唯一项目编号（xmbh）</div></div>
+  <div class="kpi"><div class="n">821</div><div class="l">510110 公告条数</div></div>
+  <div class="kpi amber"><div class="n">216</div><div class="l">挂牌∪成交∪鉴证（=平台“216”）</div></div>
+  <div class="kpi red"><div class="n">0 / 0</div><div class="l">省·分站双向差集</div></div>
+</div>
+
+<h2>二、对账表</h2>
+<table>
+  <thead><tr><th>口径</th><th class="num">公告条数</th><th class="num">唯一 xmbh</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>分站 cnum=006（全部）</td><td class="num">822</td><td class="num">244</td><td>含 1 条锦江区测试公告（510104）</td></tr>
+    <tr><td><b>分站 cnum=006 + xiaqucode=510110</b></td><td class="num"><b>821</b></td><td class="num"><b>243</b></td><td><b>本报告口径</b></td></tr>
+    <tr><td>省级 cnum=001 + xiaqucode=510110 + categorynum≈018003</td><td class="num">821</td><td class="num">243</td><td>与分站逐条一致，双向差集 0</td></tr>
+    <tr><td>省级 cnum=001 + xiaqucode=510190</td><td class="num">28</td><td class="num">18</td><td>旧区划码，标签仍为“成都天府新区”，分站不收录</td></tr>
+    <tr><td>并集（510110 + 510190 独有的 7 个编号）</td><td class="num">849</td><td class="num">250</td><td>仅当业务认定 510190 也属天府新区时使用（按标题归并后约 249）</td></tr>
+    <tr class="total"><td>采用口径（510110）</td><td class="num">821</td><td class="num">243</td><td>与平台 243 一致</td></tr>
+  </tbody>
+</table>
+
+<h3>类型分布（510110，821 条）</h3>
+<table>
+  <thead><tr><th>子类</th><th class="num">公告条数</th><th class="num">唯一 xmbh</th></tr></thead>
+  <tbody>
+    <tr><td>018003001001 项目公告（挂牌）</td><td class="num">217</td><td class="num">214</td></tr>
+    <tr><td>018003001002 成交公示</td><td class="num">184</td><td class="num">184</td></tr>
+    <tr><td>018003001003 成交公告</td><td class="num">182</td><td class="num">182</td></tr>
+    <tr><td>018003001004 鉴证公告</td><td class="num">181</td><td class="num">181</td></tr>
+    <tr><td>018003001005 暂停(中止)</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td>018003001006 终止公告</td><td class="num">56</td><td class="num">54</td></tr>
+    <tr><td>018003001007/008/010 标的信息/预公告/信息变更</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td>018003001009 变更公告</td><td class="num">1</td><td class="num">1</td></tr>
+    <tr class="total"><td>合计</td><td class="num">821</td><td class="num">243</td></tr>
+  </tbody>
+</table>
+<p class="muted">集合关系：挂牌∪成交公示∪成交公告∪鉴证 = <b>216</b>（正是平台“216 个项目”）；成交公示∪成交公告∪鉴证 = 191；成交公示∪成交公告 = 185；仅终止公告的项目 = <b>27</b>（216 + 27 = 243）。</p>
+
+<h2>三、差异清单</h2>
+<h3>1）被剔除的 1 条测试公告</h3>
+<table>
+  <thead><tr><th>xmbh</th><th>标题</th><th>区划</th><th>子类</th><th>发布日期</th><th>链接</th></tr></thead>
+  <tbody>
+    <tr><td>510104003112025005</td><td>【成都本部】全流程测试流转公告</td><td>510104 锦江区</td><td>项目公告</td><td>2025-11-30</td>
+    <td><a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20251130/91cf8fd2-038e-4cd7-9bf2-7e2709cbfba1.html" target="_blank">打开</a></td></tr>
+  </tbody>
+</table>
+
+<h3>2）挂在旧区划码 510190、不在 510110 口径内的 7 个编号（28 条公告）</h3>
+<table>
+  <thead><tr><th>xmbh</th><th>标题（截断）</th><th>类型</th><th>日期</th><th>是否已在 243 内</th></tr></thead>
+  <tbody>
+    <tr><td>TFXQCQ_CQ_2025_S_0038</td><td>兴隆街道瓦窑村废旧固定资产转让处置</td><td>终止</td><td>2025-06-04</td><td>否</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0041</td><td>籍田/永兴/太平/大林等村 8848.47 亩商品林林地经营权</td><td>终止</td><td>2025-05-23</td><td>否</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0046</td><td>新兴街道凉水村五组（原双石4社）土地流转</td><td>终止</td><td>2025-05-23</td><td>否</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0047</td><td>兴隆街道刘家坝村废旧办公用品转让处置</td><td>终止</td><td>2025-05-29</td><td>否（同标题 S_0053 已在 243）</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0049</td><td>新兴街道凉水村五组 21.5 亩农用地流转</td><td>终止</td><td>2025-05-26</td><td>否</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0058</td><td>新兴街道庙山社区3组178号1栋附9号房屋招租</td><td>挂牌+成交公示+终止</td><td>2025-06</td><td>否</td></tr>
+    <tr><td>TFXQCQ_CQ_2025_S_0062</td><td>同上（重新编号）</td><td>挂牌+终止</td><td>2025-06~07</td><td>否</td></tr>
+  </tbody>
+</table>
+<p class="muted">510190 的其余 11 个编号已在 510110 的 243 内（同一项目两个区划码并存）。因此：严格 510110 = 243；若把 510190 也当地天府新区，则 243 + 7 = 250 个编号、按标题归并约 249 个项目。</p>
+
+<h3>3）同一资产多次挂牌/重新编号（会导致“编号数 &gt; 资产数”）</h3>
+<table>
+  <thead><tr><th>同一资产</th><th>涉及编号</th><th>影响</th></tr></thead>
+  <tbody>
+    <tr><td>太平街道鹿林村办公室主楼招租</td><td>TFXQCQ_CQ_2024_S_0072 / TFXQCQ_CQ_2025_S_0121</td><td>成交口径 191 个编号 ≈ 190 宗资产，可解释平台“190 宗成交”</td></tr>
+    <tr><td>万安街道和韵南路333号4层办公用房</td><td>510110002072026003 / S_0073 / S_0063</td><td>3 个编号对应 1 处资产</td></tr>
+    <tr><td>太平街道鹿溪村5组200号12栋1单元1号</td><td>S_0032 / S_0034</td><td>2 个编号对应 1 处资产</td></tr>
+    <tr><td>南湖锦苑3个非机动车车棚（二次挂网）</td><td>S_0041 / S_0045</td><td>2 个编号对应 1 处资产</td></tr>
+  </tbody>
+</table>
+<p class="muted">按标题归并全部 243 个编号，约 232 宗不同资产（归并仅供业务参考，标题相同不等于同一标的，需人工确认）。</p>
+
+<h2>四、与生产库对比（本次未能执行）</h2>
+<div class="warn">
+  <b>阻塞说明：</b>本任务沙箱内不存在 <code>/srv/rong-jiaoyi/data/rong.db</code>（<code>/srv</code> 为空目录，全盘未找到 <code>rong*.db</code>，也没有相关服务进程），因此 <b>projects / announcements 计数、库内库外差异、last_sync_at / last_sync_status 无法在此执行</b>。没有读取到库，也就没有任何写入。
+</div>
+<div class="card">
+  <p>已生成只读核对脚本：<a href="./tfx_audit_data_v2/tfx_v2_db_check.sql">tfx_v2_db_check.sql</a>（含 243 个 xmbh 清单，全部为 SELECT / 临时表，无 UPDATE/DELETE）。在库所在机器执行：</p>
+  <pre>sqlite3 -readonly /srv/rong-jiaoyi/data/rong.db &lt; tfx_v2_db_check.sql</pre>
+  <p><b>预期结果（按 243 口径）：</b></p>
+  <ul>
+    <li><code>COUNT(DISTINCT xmbh) FROM projects</code> = <b>243</b>；</li>
+    <li><code>COUNT(*) FROM announcements</code> = <b>821</b>（若为 822，说明测试公告 <code>510104003112025005</code> 被一并入库）；</li>
+    <li>“源站有、库内无” = <b>0</b>；“库内有、源站无” = <b>0</b>；</li>
+    <li>若“库内有、源站无”出现 7 行且为 <code>TFXQCQ_CQ_2025_S_0038/41/46/47/49/58/62</code>，说明平台把 510190 也纳入了（此时平台应为 250 而非 243）。</li>
+  </ul>
+  <p class="muted">平台自报 243 与本报告 510110 口径完全吻合，因此可判定平台采用的是“510110 + 剔除测试”口径；DB 内计数仍需上述脚本落地确认。</p>
+</div>
+
+<h2>五、同步状态</h2>
+<table>
+  <thead><tr><th>项目</th><th>值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>018003 最新公告</td><td>2026-12-16 16:29:32</td><td>510110002072026003 万安街道和韵南路333号4层办公用房交易鉴证</td></tr>
+    <tr><td>分站全部板块最新公告</td><td>2026-12-18 15:46:23</td><td>阳光招采（018001）采购公告，不属于 018003</td></tr>
+    <tr><td>分站 018003 公告条数</td><td>822（510110 为 821）</td><td>与 2026-12-19 复核值完全一致，<b>无新增公告</b></td></tr>
+    <tr><td>分站全部公告条数</td><td>22,534</td><td>与上次一致，未变化</td></tr>
+    <tr><td>last_sync_at / last_sync_status</td><td class="muted">未能读取（库不在本沙箱）</td><td>见第四节脚本第 4 段</td></tr>
+  </tbody>
+</table>
+<p>就 018003 而言，源站自上次复核后没有新增，平台 243 已覆盖到最新一条（2026-12-16 鉴证公告），<b>不存在“新公告未同步”</b>；若库内 018003 公告数少于 821，需按脚本逐条比对。</p>
+
+<h2>六、这个“宗数”是什么口径</h2>
+<div class="card">
+  <p><b>243 是“交易系统公开公告按项目编号聚合的项目数”，不是独立的真实项目登记数。</b>它等于：<code>SELECT COUNT(DISTINCT xmbh) FROM 018003 公告 WHERE xiaqucode=510110</code>。以下真实项目可能不在此数里：</p>
+  <ul>
+    <li><b>无公开公告的项目</b>：线下协议交易、内部处置、未挂牌或撤稿后未发布；</li>
+    <li><b>2024-04-17 之前的历史项目</b>：两站资产资源数据都从 2024-04-17 起（2025-10-14 批量迁移入库），更早项目无公开索引；</li>
+    <li><b>旧区划码 510190</b>：7 个编号（6 个实质不同项目）只在省级平台且不在 510110 口径内；</li>
+    <li><b>其他业务板块</b>：阳光招采 018001（19,896 条）、粮油肉类 018002（480 条）、小额绿色通道 018004（1,294 条，2026-09 起）——若业务上也算“项目”，需单列，不能与 243 混算；</li>
+    <li><b>非成都片区</b>：省级平台“天府新区”标签下另有眉山天府新区 MSTF 314 条 / 120 个编号，不属于 510110；</li>
+    <li><b>反向偏差</b>：同一资产多次挂牌会生成多个 xmbh（如 S_0072/S_0121），使“编号数”大于“真实资产数”，按标题归并约 232 宗。</li>
+  </ul>
+</div>
+
+<h2>七、证据（接口与抽样）</h2>
+<pre>POST https://zc.cdaee.com:18080/inteligentsearch_new/rest/esinteligentsearch/getFullTextDataNew
+
+// 分站：cnum=006 + 018003 全子类
+{"cnum":"006","pn":0,"rn":1000,"sort":"{\"webdate\":\"0\",\"id\":\"1\"}",
+ "condition":[{"fieldName":"categorynum","equal":"018003","isLike":true,"likeType":2,...}]}
+→ totalcount = 822（其中 xiaqucode=510110 为 821，510104 测试 1 条）
+
+// 省级：cnum=001 + 510110 + 018003
+{"cnum":"001","pn":0,"rn":1000,
+ "condition":[{"fieldName":"xiaqucode","equal":"510110","isLike":true,"likeType":2,...},
+              {"fieldName":"categorynum","equal":"018003","isLike":true,"likeType":2,...}]}
+→ totalcount = 821，唯一 xmbh 243，与分站双向差集 0
+
+// 省级旧区划码
+{"cnum":"001","condition":[{"fieldName":"xiaqucode","equal":"510190",...},
+                           {"fieldName":"categorynum","equal":"018003",...}]}
+→ totalcount = 28，唯一 xmbh 18（7 个不在 243 内）</pre>
+<div class="card">
+  <p><b>抽样链接</b></p>
+  <ul>
+    <li>测试公告（已剔除）：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001001/20251130/91cf8fd2-038e-4cd7-9bf2-7e2709cbfba1.html" target="_blank">510104003112025005</a></li>
+    <li>510190 独有（省平台）：<a href="https://www.cdaee.com/nccq/jyxx/018003/018003001/018003001006/20250604/cqzzgg-6862.html" target="_blank">TFXQCQ_CQ_2025_S_0038 终止公告</a></li>
+    <li>最新一条（2026-12-16）：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001004/20261216/5ecc349e-ae0d-41db-a7e5-c3e3b05bb279.html" target="_blank">510110002072026003 鉴证公告</a></li>
+    <li>同资产双编号：<a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001003/20241230/cqcjgg-3155.html" target="_blank">S_0072（2024-12-30 成交）</a> / <a href="https://zc.cdaee.com:18080/tianfuxinqunccq/jyxx/018003/018003001/018003001003/20251201/cqcjgg-8816.html" target="_blank">S_0121（2025-12-01 成交）</a></li>
+  </ul>
+</div>
+
+<h2>八、随附文件</h2>
+<table>
+  <thead><tr><th>文件</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td><a href="./tfx_audit_data_v2/tfx_243_projects.csv">tfx_243_projects.csv</a></td><td>243 个项目：编号、公告条数、类型构成、首末日期、URL</td></tr>
+    <tr><td><a href="./tfx_audit_data_v2/tfx_821_notices.csv">tfx_821_notices.csv</a></td><td>821 条公告明细（510110 口径）</td></tr>
+    <tr><td><a href="./tfx_audit_data_v2/tfx_510190_legacy.csv">tfx_510190_legacy.csv</a></td><td>510190 旧区划码 28 条公告，标注是否已在 243 内</td></tr>
+    <tr><td><a href="./tfx_audit_data_v2/tfx_v2_reconciliation.csv">tfx_v2_reconciliation.csv</a></td><td>各口径对账汇总</td></tr>
+    <tr><td><a href="./tfx_audit_data_v2/tfx_v2_db_check.sql">tfx_v2_db_check.sql</a></td><td>生产库只读核对脚本（含 243 个 xmbh）</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  只读声明：本次仅调用公开检索接口与 HTML 页面，未登录后台、未连接生产库（库不在本沙箱）、未执行任何写操作。数据截取 2026-12-20，源站 018003 最新公告 2026-12-16。
+</footer>
+</div>
+</body>
+</html>
