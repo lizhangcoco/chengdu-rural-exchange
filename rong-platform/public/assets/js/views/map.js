@@ -236,6 +236,16 @@ export async function render(view, { state, query }) {
 
   const isMobile = () => window.innerWidth <= 900;
 
+  /* 源站公告链接：只输出绝对地址；相对地址按源站域名补全，空值不显示死按钮 */
+  const SOURCE_ORIGIN = 'https://zc.cdaee.com';
+  function noticeUrl(p) {
+    const raw = String(p.sourceUrl || '').trim();
+    if (!raw) return '';
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.startsWith('//')) return `https:${raw}`;
+    return `${SOURCE_ORIGIN}${raw.startsWith('/') ? '' : '/'}${raw}`;
+  }
+
   function priceText(p) {
     const unit = p.priceUnit ? ` ${esc(p.priceUnit)}` : '';
     if (p.hasDeal) {
@@ -247,13 +257,15 @@ export async function render(view, { state, query }) {
     return { label: '价格', value: '面议' };
   }
 
-  function detailHtml(p) {
+  function detailHtml(p, { close = false } = {}) {
     const ind = industryMeta(p.industry, industries);
     const area = p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '未标注';
     const price = priceText(p);
     const pub = (p.publishAt || '').slice(0, 10) || '—';
     const loc = [p.street, p.village].filter(Boolean).join(' · ') || '—';
+    const url = noticeUrl(p);
     return `
+      ${close ? '<button class="pc-close" data-pc-close type="button" aria-label="关闭详情">×</button>' : ''}
       <div class="pc-title">${esc(p.name)}</div>
       <div class="pc-sub">
         <span class="pc-badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>
@@ -269,7 +281,9 @@ export async function render(view, { state, query }) {
       </div>
       <div class="pc-actions">
         <a class="btn btn-primary btn-sm" href="#/project/${esc(p.id)}">项目详情</a>
-        ${p.sourceUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(sourceUrl({ source_url: p.sourceUrl, zcfxxid: p.id }))}" target="_blank" rel="noopener noreferrer">进入交易系统</a>` : ''}
+        ${url
+          ? `<a class="btn btn-ghost btn-sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
+          : '<span class="pc-nolink">暂无原文链接</span>'}
       </div>`;
   }
 
@@ -284,7 +298,10 @@ export async function render(view, { state, query }) {
     cardEl.style.top = `${Math.max(8, y)}px`;
   }
 
+  let pinned = false;
+
   function showCard(html, ev) {
+    if (pinned) return;
     clearTimeout(hideTimer);
     cardEl.innerHTML = html;
     cardEl.hidden = false;
@@ -293,17 +310,60 @@ export async function render(view, { state, query }) {
 
   function hideCard(delay = 0) {
     clearTimeout(hideTimer);
+    if (pinned) return;
     if (!delay) { cardEl.hidden = true; return; }
     hideTimer = setTimeout(() => { cardEl.hidden = true; }, delay);
   }
 
+  /* 点击标记后固定详情卡：卡片不随鼠标移出消失，可从容移入并点击按钮 */
+  function pinCard(html, latlng) {
+    pinned = true;
+    clearTimeout(hideTimer);
+    cardEl.innerHTML = html;
+    cardEl.classList.add('pinned');
+    cardEl.hidden = false;
+    if (latlng) {
+      const pt = map.latLngToContainerPoint(latlng);
+      const box = map.getContainer().getBoundingClientRect();
+      positionCard({ clientX: box.left + pt.x, clientY: box.top + pt.y });
+    }
+  }
+
+  function unpinCard() {
+    if (!pinned) return;
+    pinned = false;
+    cardEl.classList.remove('pinned');
+    hideCard(0);
+  }
+
   cardEl.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-  cardEl.addEventListener('mouseleave', () => hideCard(140));
+  cardEl.addEventListener('mouseleave', () => {
+    if (!pinned) hideCard(140);
+  });
+  /* 卡片内的点击/拖拽不能传给地图，避免触发拖拽或缩放 */
+  if (L.DomEvent?.disableClickPropagation) {
+    L.DomEvent.disableClickPropagation(cardEl);
+    L.DomEvent.disableScrollPropagation(cardEl);
+  }
+  ['mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown', 'touchstart'].forEach((type) => {
+    cardEl.addEventListener(type, (e) => e.stopPropagation());
+  });
+  cardEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pc-close]')) unpinCard();
+  });
 
   function bindHover(marker, html) {
-    marker.on('mouseover', (e) => showCard(html, e.originalEvent));
-    marker.on('mousemove', (e) => positionCard(e.originalEvent));
-    marker.on('mouseout', () => hideCard(160));
+    marker.on('mouseover', (e) => {
+      if (pinned) return;
+      showCard(html, e.originalEvent);
+    });
+    marker.on('mousemove', (e) => {
+      if (!pinned) positionCard(e.originalEvent);
+    });
+    /* 离开标记后留 420ms 宽限，便于鼠标从容移入卡片 */
+    marker.on('mouseout', () => {
+      if (!pinned) hideCard(420);
+    });
   }
 
   function openSheet(list) {
@@ -315,23 +375,38 @@ export async function render(view, { state, query }) {
       </div>
       <div class="ps-body">
         ${many
-          ? `${list.slice(0, 12).map((p) => `<div class="ps-row">
+          ? `${list.slice(0, 12).map((p) => {
+              const url = noticeUrl(p);
+              return `<div class="ps-row">
               <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
-              <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')} · ${esc(priceText(p).value)}</div>
-            </div>`).join('')}${list.length > 12 ? '<div class="small muted">仅显示前 12 宗，更多请到项目库查看。</div>' : ''}`
+              <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')} · ${esc(priceText(p).value)}${
+                url
+                  ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
+                  : ' · <span>暂无原文链接</span>'
+              }</div>
+            </div>`;
+            }).join('')}${list.length > 12 ? '<div class="small muted">仅显示前 12 宗，更多请到项目库查看。</div>' : ''}`
           : detailHtml(list[0])}
       </div>`;
     sheetEl.hidden = false;
     document.getElementById('psClose').addEventListener('click', () => { sheetEl.hidden = true; });
   }
 
-  function popupFor(list) {
-    if (list.length === 1) return detailHtml(list[0]);
-    const rows = list.slice(0, 8).map((p) => `<div class="tdt-pending-row">
+  function popupFor(list, { close = false } = {}) {
+    if (list.length === 1) return detailHtml(list[0], { close });
+    const rows = list.slice(0, 8).map((p) => {
+      const url = noticeUrl(p);
+      return `<div class="tdt-pending-row">
         <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
-        <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}</div>
-      </div>`).join('');
-    return `<div class="pc-title">${esc(list[0].street || '')} · ${list.length} 宗项目</div>
+        <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}${
+          url
+            ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
+            : ' · <span>暂无原文链接</span>'
+        }</div>
+      </div>`;
+    }).join('');
+    return `${close ? '<button class="pc-close" data-pc-close type="button" aria-label="关闭详情">×</button>' : ''}
+      <div class="pc-title">${esc(list[0].street || '')} · ${list.length} 宗项目</div>
       <div class="pc-rows"><div><span>点位</span><b>同一村/社区近似坐标，非地块级</b></div></div>
       <div class="tdt-pending-list">${rows}${list.length > 8 ? '<div class="small muted">仅显示前 8 宗。</div>' : ''}</div>`;
   }
@@ -369,7 +444,7 @@ export async function render(view, { state, query }) {
           const ind = industryMeta(p.industry, industries);
           L.circleMarker(c.latlng, {
             radius: 7, color: p.precision === 'manual' ? '#0b3382' : '#fff', weight: 2,
-            fillColor: ind.color, fillOpacity: 0.95
+            fillColor: ind.color, fillOpacity: 0.95, bubblingMouseEvents: false
           }).addTo(projectLayer)
             .on('click', () => (isMobile() ? openSheet(c.points) : map.setView(c.latlng, POINT_ZOOM + 1)));
           return;
@@ -402,23 +477,29 @@ export async function render(view, { state, query }) {
         color: p.precision === 'manual' ? '#0b3382' : '#fff',
         weight: 2,
         fillColor: ind.color,
-        fillOpacity: 0.95
+        fillOpacity: 0.95,
+        bubblingMouseEvents: false
       }).addTo(projectLayer);
 
       if (!isMobile()) {
-        bindHover(marker,
-          detailHtml(p) + (group.length > 1
-            ? `<div class="pc-more">同一村/社区近似坐标下共 ${group.length} 宗，点击标记查看全部</div>`
-            : ''));
-        marker.bindPopup(popupFor(group), { maxWidth: 320, offset: [0, -4] });
-      }
-      marker.on('click', () => {
-        if (isMobile()) {
+        /* 悬停预览 + 点击固定（固定后卡片可从容移入并点击按钮） */
+        const hoverHtml = detailHtml(p) + (group.length > 1
+          ? `<div class="pc-more">同一村/社区近似坐标下共 ${group.length} 宗，点击标记查看全部</div>`
+          : '');
+        const pinHtml = group.length > 1 ? popupFor(group, { close: true }) : detailHtml(p, { close: true });
+        bindHover(marker, hoverHtml);
+        marker.on('click', (e) => {
+          /* 阻止继续冒泡到地图，避免“点标记→固定卡片”后又被地图空白点击取消 */
+          if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          pinCard(pinHtml, [p.lat, p.lng]);
+        });
+      } else {
+        marker.on('click', (e) => {
+          if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
           hideCard();
-          marker.closePopup();
           openSheet(group);
-        }
-      });
+        });
+      }
     });
   }
 
@@ -803,8 +884,16 @@ export async function render(view, { state, query }) {
   };
   window.addEventListener('resize', onResize);
 
+  /* 点击地图空白处 / 按 Esc 取消固定详情卡 */
+  map.on('click', unpinCard);
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') unpinCard();
+  };
+  document.addEventListener('keydown', onKeyDown);
+
   return () => {
     window.removeEventListener('resize', onResize);
+    document.removeEventListener('keydown', onKeyDown);
     document.body.classList.remove('route-map');
     delete window.__tdtMap;
     map.remove();
