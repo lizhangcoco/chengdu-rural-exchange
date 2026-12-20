@@ -403,17 +403,23 @@ function mapProjects(query) {
   if (query.street) { w.push('p.street_code = ?'); params.push(query.street); }
   const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
   const total = db.prepare(`SELECT COUNT(*) c FROM projects p${where}`).get(...params).c;
-  const rows = db.prepare(`SELECT p.zcfxxid id, p.xmname name, p.street, p.street_code streetCode,
-      p.industry, p.area, p.area_unit areaUnit, p.price, p.price_unit priceUnit,
+  const rows = db.prepare(`SELECT p.zcfxxid id, p.xmbh, p.xmname name, p.street, p.street_code streetCode,
+      p.village, p.address, p.industry, p.area, p.area_unit areaUnit, p.price, p.price_unit priceUnit,
       p.status, p.has_deal hasDeal, p.publish_at publishAt, p.source_url sourceUrl,
-      g.lng, g.lat, g.precision
+      g.lng, g.lat, g.precision,
+      (SELECT d.deal_price FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealPrice,
+      (SELECT d.deal_amount FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealAmount,
+      (SELECT d.deal_at FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealAt
     FROM projects p JOIN project_geo g ON g.project_id = p.zcfxxid${where}
     ORDER BY p.publish_at DESC`).all(...params);
   const points = rows.map((r) => ({
     id: r.id,
+    xmbh: r.xmbh || '',
     name: r.name,
     street: r.street,
     streetCode: r.streetCode,
+    village: r.village || '',
+    address: r.address || '',
     industry: r.industry,
     lng: r.lng,
     lat: r.lat,
@@ -424,6 +430,9 @@ function mapProjects(query) {
     priceUnit: r.priceUnit,
     status: r.status,
     hasDeal: !!r.hasDeal,
+    dealPrice: r.dealPrice ?? null,
+    dealAmount: r.dealAmount ?? null,
+    dealAt: r.dealAt || '',
     publishAt: r.publishAt,
     sourceUrl: r.sourceUrl || ''
   }));
@@ -538,6 +547,14 @@ function streetDetail(code) {
       FROM projects WHERE ${cond} ORDER BY COALESCE(amount, 0) DESC LIMIT 6`).all(...args);
   const deals = db.prepare(`SELECT id, project_id, xmname, deal_amount, deal_price, price_unit, premium, winner, deal_at
       FROM deals WHERE ${cond} ORDER BY deal_at DESC LIMIT 5`).all(...args);
+  /* 点位可定位口径：community/manual 视为可独立打点，其余（街道中心/未落点）为待核 */
+  const geoCond = isUnknown ? "p.street_code NOT LIKE '510190%'" : 'p.street_code = ?';
+  const g = db.prepare(`SELECT
+      SUM(CASE WHEN g.precision IN ('community', 'manual') THEN 1 ELSE 0 END) locatable,
+      SUM(CASE WHEN g.precision IN ('community', 'manual') THEN 0 ELSE 1 END) pending,
+      SUM(CASE WHEN g.precision = 'community' THEN 1 ELSE 0 END) community,
+      SUM(CASE WHEN g.precision = 'manual' THEN 1 ELSE 0 END) manual
+    FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid WHERE ${geoCond}`).get(...args);
   const policyRows = db.prepare('SELECT id, title, level, category, summary, streets FROM policies').all()
     .filter((pol) => {
       const streets = parseList(pol.streets);
@@ -571,6 +588,13 @@ function streetDetail(code) {
       equityAmount: round(d.equity_amount, 0),
       premiumDeals: d.premium_deals || 0,
       baseDeals: d.base_deals || 0
+    },
+    geo: {
+      locatable: g?.locatable || 0,
+      pending: g?.pending || 0,
+      community: g?.community || 0,
+      manual: g?.manual || 0,
+      total: (g?.locatable || 0) + (g?.pending || 0)
     },
     mix,
     topProjects: top,
@@ -866,7 +890,10 @@ async function adminGeoGeocode(projectId, body) {
   const queries = [];
   const custom = String(body.q || '').trim();
   if (custom) queries.push(custom.slice(0, 120));
-  if (p.street) queries.push(`成都市天府新区${p.street}${village}`);
+  /* 天地图对“街道+村/社区”不加市名时匹配更准（加“成都市天府新区”会退回乡镇街道级） */
+  if (p.street && village) queries.push(`${p.street}${village}`);
+  if (p.street) queries.push(p.street);
+  if (village) queries.push(`天府新区${village}`);
   if (p.address) queries.push(/^(四川|成都|天府新区)/.test(p.address) ? p.address.slice(0, 120) : `成都市天府新区${p.address}`.slice(0, 120));
   const center = STREETS.find((s) => s.code === p.street_code) || STREETS.find((s) => s.name === p.street) || null;
   const distKm = (a, b) => {
