@@ -1240,3 +1240,327 @@ body.route-map #view { padding: 0; }
 @media (max-width: 600px) {
   .mx-zone { grid-template-columns: 1fr 1fr; }
 }
+
+/* ================= 全景看地 ================= */
+.pano-page { background: #071019; color: #eef4f7; }
+.pano-boot {
+  height: 72vh; min-height: 520px; display: grid; place-items: center; align-content: center; gap: 14px;
+  background: radial-gradient(60% 60% at 50% 40%, #123246 0%, #071019 70%); color: rgba(232, 240, 245, .7);
+}
+.pano-boot i, .pano-loading i {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .2);
+  border-top-color: #f29225; animation: pano-spin .9s linear infinite;
+}
+@keyframes pano-spin { to { transform: rotate(360deg); } }
+
+.pano-stage {
+  position: relative; height: max(620px, calc(100svh - 118px)); max-height: 920px;
+  overflow: hidden; background: #07131c; isolation: isolate;
+}
+.pano-media { position: absolute; inset: 0; }
+#panoCanvas {
+  display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none;
+  background: radial-gradient(60% 60% at 50% 45%, #14384c, #061019 75%);
+}
+#panoCanvas:active { cursor: grabbing; }
+#panoCanvas:focus-visible { box-shadow: inset 0 0 0 2px rgba(242, 146, 37, .7); }
+.pano-vignette {
+  position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background:
+    linear-gradient(180deg, rgba(3, 10, 16, .62) 0%, rgba(3, 10, 16, 0) 24%),
+    linear-gradient(0deg, rgba(3, 10, 16, .82) 0%, rgba(3, 10, 16, 0) 44%);
+}
+
+.pano-toolbar {
+  position: absolute; top: 18px; left: 22px; right: 22px; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none;
+}
+.pano-toolbar > * { pointer-events: auto; }
+.pano-back, .pano-live {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(7, 18, 27, .56);
+  color: rgba(240, 246, 249, .86); font-size: 12px; backdrop-filter: blur(12px); text-decoration: none;
+}
+.pano-back:hover { color: #fff; border-color: rgba(242, 146, 37, .6); }
+.pano-toolbar-side { display: flex; align-items: center; gap: 8px; }
+.pano-mode {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(7, 18, 27, .55); color: rgba(226, 238, 244, .58);
+  font-size: 10.5px; letter-spacing: .04em; backdrop-filter: blur(10px);
+}
+.pano-live { color: rgba(226, 238, 244, .74); }
+.pano-live i {
+  width: 7px; height: 7px; border-radius: 50%; background: #48d597;
+  box-shadow: 0 0 0 4px rgba(72, 213, 151, .16); animation: pano-pulse 2.4s ease-in-out infinite;
+}
+@keyframes pano-pulse { 50% { opacity: .45; } }
+
+.pano-ctrls {
+  position: absolute; top: 64px; right: 22px; z-index: 7;
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; max-width: 380px;
+}
+.pano-ctrl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 12px;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(7, 18, 27, .6);
+  color: rgba(238, 245, 249, .9); font-size: 12px; cursor: pointer; backdrop-filter: blur(12px);
+  transition: background .18s, border-color .18s, color .18s;
+}
+.pano-ctrl:hover { background: rgba(19, 44, 60, .82); border-color: rgba(255, 255, 255, .3); }
+.pano-ctrl.is-on { color: #ffca8b; border-color: rgba(242, 146, 37, .7); background: rgba(74, 44, 16, .62); }
+.pano-ctrl-icon { width: 36px; padding: 0; }
+.pano-ctrl:focus-visible { outline: 2px solid #f29225; outline-offset: 2px; }
+
+.pano-compass {
+  position: absolute; left: 22px; top: 66px; z-index: 4; width: 56px; height: 56px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .18); background: rgba(7, 18, 27, .5); backdrop-filter: blur(10px);
+  display: grid; place-items: center; color: rgba(236, 244, 248, .8); font-size: 10px; letter-spacing: .08em;
+}
+.pano-compass span { position: absolute; top: 5px; }
+.pano-compass i {
+  width: 2px; height: 26px; border-radius: 2px;
+  background: linear-gradient(180deg, #f29225 0 48%, rgba(255, 255, 255, .38) 48% 100%);
+  transform: rotate(18deg);
+}
+
+.pano-info {
+  position: absolute; right: 22px; top: 118px; z-index: 8; width: 372px; max-height: calc(100% - 208px);
+  overflow: auto; overscroll-behavior: contain; padding: 18px 18px 14px; border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: linear-gradient(160deg, rgba(12, 29, 41, .9), rgba(6, 17, 26, .82));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .38); backdrop-filter: blur(18px);
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent;
+}
+.pano-sheet-handle { display: none; }
+.pano-info-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pano-pill {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
+  color: #8ee7c0; background: rgba(72, 213, 151, .14); border: 1px solid rgba(72, 213, 151, .3);
+}
+.pano-pill.is-dealt { color: #ffca8b; background: rgba(242, 146, 37, .14); border-color: rgba(242, 146, 37, .34); }
+.pano-pill.is-terminated { color: #b9c3cc; background: rgba(185, 195, 204, .12); border-color: rgba(185, 195, 204, .26); }
+.pano-pill.is-other { color: #9fc7ff; background: rgba(120, 170, 255, .12); border-color: rgba(120, 170, 255, .28); }
+.pano-scene { font-size: 10.5px; color: rgba(224, 236, 243, .54); letter-spacing: .04em; text-align: right; }
+.pano-title {
+  margin: 12px 0 8px; font-size: 20px; line-height: 1.42; color: #fff; font-weight: 600;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pano-loc {
+  display: flex; align-items: flex-start; gap: 6px; color: rgba(214, 229, 237, .7); font-size: 12px; line-height: 1.6;
+}
+.pano-loc svg { flex: 0 0 auto; margin-top: 2px; color: #f29225; }
+.pano-mini { display: none; }
+.pano-facts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 14px;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; overflow: hidden;
+}
+.pano-facts > div { background: rgba(7, 19, 28, .92); padding: 9px 11px; min-width: 0; }
+.pano-facts span { display: block; font-size: 10.5px; color: rgba(214, 229, 237, .5); margin-bottom: 3px; }
+.pano-facts b { display: block; font-size: 13px; font-weight: 600; color: #f2f7fa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pano-facts b.mono { font-family: var(--mono, monospace); font-size: 11px; color: rgba(226, 238, 244, .72); }
+.pano-info-more { margin-top: 12px; }
+.pano-contact { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.pano-contact span { color: rgba(214, 229, 237, .5); }
+.pano-contact a { color: #ffca8b; font-weight: 600; text-decoration: none; }
+.pano-contact small { color: rgba(214, 229, 237, .45); font-size: 10.5px; }
+.pano-note { margin: 8px 0 0; font-size: 10.5px; line-height: 1.7; color: rgba(206, 222, 231, .48); }
+.pano-actions { display: flex; gap: 8px; margin-top: 14px; }
+.pano-actions .btn { flex: 1; min-width: 0; justify-content: center; white-space: nowrap; font-size: 12px; padding: 0 8px; height: 34px; }
+.pano-btn-dark { background: rgba(255, 255, 255, .1); color: #eaf2f6; border: 1px solid rgba(255, 255, 255, .2); }
+.pano-btn-dark:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+.pano-btn-line { background: transparent; color: #ffca8b; border: 1px solid rgba(242, 146, 37, .5); }
+.pano-btn-line:hover { background: rgba(242, 146, 37, .12); }
+.pano-info-foot { margin-top: 10px; font-size: 10px; color: rgba(196, 214, 224, .4); }
+
+.pano-thumbs {
+  position: absolute; left: 22px; bottom: 50px; z-index: 6; display: flex; gap: 9px;
+  max-width: calc(100% - 440px); padding: 4px 2px 6px; overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.pano-thumbs::-webkit-scrollbar { display: none; }
+.pano-thumb {
+  flex: 0 0 150px; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .16); background: rgba(7, 18, 27, .64); color: #e7f0f4;
+  text-align: left; backdrop-filter: blur(12px); transition: border-color .18s, background .18s, transform .18s;
+}
+.pano-thumb:hover { background: rgba(16, 37, 50, .8); transform: translateY(-1px); }
+.pano-thumb.active { border-color: #f29225; box-shadow: 0 0 0 1px rgba(242, 146, 37, .65), 0 10px 24px rgba(0, 0, 0, .28); }
+.pano-thumb-pic {
+  position: relative; flex: 0 0 auto; width: 52px; height: 48px; border-radius: 8px;
+  background-color: #14384c; background-size: cover; background-position: center; overflow: hidden;
+}
+.pano-thumb-pic em {
+  position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 9.5px;
+  color: #ffd7a4; background: rgba(7, 18, 27, .62); letter-spacing: .04em;
+}
+.pano-thumb-dot {
+  position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%;
+  background: #48d597; box-shadow: 0 0 0 2px rgba(7, 18, 27, .7);
+}
+.pano-thumb-dot.is-dealt { background: #f29225; }
+.pano-thumb-dot.is-terminated { background: #aab6c0; }
+.pano-thumb-dot.is-other { background: #78aaff; }
+.pano-thumb-txt { min-width: 0; display: block; }
+.pano-thumb-txt b { display: block; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pano-thumb-txt small { display: block; margin-top: 2px; font-size: 10px; color: rgba(214, 229, 237, .5); }
+
+.pano-hint {
+  position: absolute; left: 24px; bottom: 18px; z-index: 4; font-size: 10.5px;
+  color: rgba(220, 233, 240, .46); letter-spacing: .02em;
+}
+
+.pano-hotspots { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.pano-hot {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px 6px 8px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .24); background: rgba(7, 18, 27, .6); color: #fff;
+  font-size: 11.5px; white-space: nowrap; backdrop-filter: blur(10px);
+  transition: background .18s, border-color .18s;
+}
+.pano-hot:hover { background: rgba(242, 146, 37, .2); border-color: rgba(242, 146, 37, .7); }
+.pano-hot i {
+  width: 7px; height: 7px; border-radius: 50%; background: #ffb45e;
+  box-shadow: 0 0 0 5px rgba(255, 180, 94, .16);
+}
+.pano-hs-pop {
+  position: absolute; z-index: 9; width: 236px; transform: translate(-50%, -100%); pointer-events: none;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(7, 19, 28, .94); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); backdrop-filter: blur(12px);
+}
+.pano-hs-pop b { display: block; font-size: 12.5px; color: #ffca8b; margin-bottom: 4px; }
+.pano-hs-pop span { display: block; font-size: 11px; line-height: 1.7; color: rgba(224, 236, 243, .72); }
+
+.pano-loading {
+  position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; align-content: center; gap: 12px;
+  background: rgba(5, 14, 21, .7); color: rgba(226, 238, 244, .7); font-size: 12px; backdrop-filter: blur(3px);
+}
+.pano-fallback { position: absolute; inset: 0; z-index: 5; overflow: hidden; }
+.pano-fallback img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.82); }
+.pano-fallback-tip {
+  position: absolute; left: 50%; bottom: 26%; transform: translateX(-50%); z-index: 2; text-align: center;
+  padding: 12px 18px; border-radius: 12px; background: rgba(7, 18, 27, .78); border: 1px solid rgba(255, 255, 255, .14);
+}
+.pano-fallback-tip b { display: block; font-size: 13px; margin-bottom: 4px; }
+.pano-fallback-tip span { font-size: 11px; color: rgba(224, 236, 243, .6); }
+
+.pano-empty {
+  position: absolute; inset: 0; z-index: 5; display: grid; justify-items: center; align-content: center;
+  gap: 10px; padding: 90px 24px 220px; text-align: center;
+  background:
+    radial-gradient(50% 50% at 50% 42%, rgba(35, 82, 105, .55), transparent 72%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 26px),
+    #07131c;
+}
+.pano-empty-icon { color: rgba(255, 202, 139, .55); }
+.pano-empty b { font-size: 20px; color: #fff; }
+.pano-empty p { max-width: 360px; margin: 0; font-size: 12px; line-height: 1.8; color: rgba(214, 229, 237, .58); }
+.pano-empty .btn { margin-top: 4px; }
+
+.pano-about { padding: 36px 0 42px; background: linear-gradient(180deg, #071019, #091722); }
+.pano-about-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: start; }
+.pano-eyebrow { display: inline-block; margin-bottom: 10px; font-size: 10.5px; letter-spacing: .16em; color: #f29225; font-weight: 600; }
+.pano-about h2 { margin: 0 0 10px; font-size: 26px; color: #f4f8fa; letter-spacing: .02em; }
+.pano-about p { margin: 0; font-size: 13px; line-height: 1.9; color: rgba(212, 227, 236, .62); }
+.pano-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pano-steps li {
+  display: flex; gap: 14px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .035);
+}
+.pano-steps b { font-family: var(--mono, monospace); color: #f29225; font-size: 13px; padding-top: 2px; }
+.pano-steps span { font-size: 12px; line-height: 1.75; color: rgba(212, 227, 236, .6); }
+.pano-steps strong { display: block; color: #eef5f8; font-weight: 600; margin-bottom: 1px; }
+.pano-disclaimer {
+  margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, .1);
+  font-size: 11px; line-height: 1.85; color: rgba(196, 214, 224, .46);
+}
+.pano-disclaimer b { color: rgba(220, 233, 240, .7); }
+
+.pano-modal { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 20px; }
+.pano-modal-mask { position: absolute; inset: 0; background: rgba(2, 8, 13, .72); backdrop-filter: blur(4px); }
+.pano-modal-card {
+  position: relative; width: min(440px, 100%); padding: 24px; border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, .16); background: linear-gradient(160deg, #0d2533, #081520);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5); color: #eaf2f6;
+}
+.pano-modal-card h3 { margin: 0 0 10px; font-size: 21px; }
+.pano-modal-card > p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.85; color: rgba(212, 227, 236, .66); }
+.pano-modal-x {
+  position: absolute; right: 12px; top: 10px; width: 32px; height: 32px; border: 0; border-radius: 50%;
+  background: transparent; color: rgba(235, 244, 248, .6); font-size: 22px; cursor: pointer;
+}
+.pano-modal-x:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.pano-modal-rows { display: grid; gap: 8px; margin-bottom: 18px; }
+.pano-modal-rows > div { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.pano-modal-rows span { color: rgba(212, 227, 236, .5); }
+.pano-modal-rows a { color: #ffca8b; font-weight: 600; text-decoration: none; }
+.pano-modal-actions { display: flex; gap: 8px; }
+.pano-modal-actions .btn { flex: 1; justify-content: center; }
+.pano-modal-note { margin: 12px 0 0 !important; font-size: 10.5px !important; color: rgba(196, 214, 224, .42) !important; }
+
+.pano-empty[hidden], .pano-fallback[hidden], .pano-loading[hidden], .pano-modal[hidden], .pano-hs-pop[hidden], .pano-mode[hidden] { display: none !important; }
+.pano-stage:fullscreen, .pano-stage:-webkit-full-screen { height: 100vh; max-height: none; width: 100vw; }
+.pano-stage.is-fauxfull { position: fixed; inset: 0; z-index: 1100; height: 100vh; max-height: none; }
+.pano-stage.is-fauxfull .pano-info { top: 118px; }
+
+@media (max-width: 1100px) {
+  .pano-info { width: 340px; }
+  .pano-thumbs { max-width: calc(100% - 400px); }
+  .pano-thumb { flex-basis: 136px; }
+}
+
+@media (max-width: 760px) {
+  .pano-stage { height: calc(100svh - 138px); min-height: 580px; max-height: none; }
+  .pano-toolbar { top: 12px; left: 12px; right: 12px; }
+  .pano-back, .pano-live { height: 32px; padding: 0 11px; font-size: 11px; }
+  .pano-ctrls { top: 54px; right: 12px; left: 12px; max-width: none; gap: 6px; justify-content: flex-end; }
+  .pano-ctrl { height: 38px; min-width: 38px; padding: 0 10px; }
+  .pano-ctrl span { display: none; }
+  .pano-ctrl-icon { width: 38px; }
+  .pano-compass { display: none; }
+  .pano-thumbs {
+    top: auto; left: 0; right: 0; bottom: 212px; max-width: none; gap: 7px; padding: 2px 12px 4px;
+  }
+
+  .pano-thumb { flex: 0 0 132px; padding: 5px; }
+  .pano-thumb-pic { width: 42px; height: 40px; }
+  .pano-thumb-txt b { font-size: 11px; }
+  .pano-info {
+    left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 66%; padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0; border-left: 0; border-right: 0; border-bottom: 0;
+  }
+  .pano-sheet-handle {
+    display: flex; width: 100%; height: 22px; margin: -2px 0 4px; padding: 0; border: 0; background: transparent;
+    align-items: center; justify-content: center; cursor: pointer;
+  }
+  .pano-sheet-handle i { width: 42px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .28); }
+  .pano-title { font-size: 17px; margin: 9px 0 6px; -webkit-line-clamp: 2; }
+  .pano-facts { margin-top: 11px; }
+  .pano-facts > div { padding: 8px 9px; }
+  .pano-facts b { font-size: 12px; }
+  .pano-info:not(.is-open) { padding-bottom: 14px; }
+  .pano-mini { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 11.5px; color: rgba(226, 238, 244, .82); flex-wrap: wrap; }
+  .pano-mini i { width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, .28); }
+  .pano-info.is-open .pano-mini { display: none; }
+  .pano-info:not(.is-open) .pano-facts,
+  .pano-info:not(.is-open) .pano-info-more,
+  .pano-info:not(.is-open) .pano-info-foot { display: none; }
+  .pano-info:not(.is-open) .pano-title { -webkit-line-clamp: 1; margin-bottom: 3px; }
+  .pano-actions { margin-top: 11px; gap: 7px; }
+  .pano-actions .btn { height: 38px; font-size: 11.5px; }
+  .pano-hint { display: none; }
+  .pano-hot { padding: 5px 9px; font-size: 10.5px; }
+  .pano-hs-pop { width: min(230px, 76vw); }
+  .pano-empty { padding: 150px 22px 260px; }
+  .pano-empty b { font-size: 18px; }
+  .pano-about { padding: 26px 0 32px; }
+  .pano-about-grid { grid-template-columns: 1fr; gap: 20px; }
+  .pano-about h2 { font-size: 22px; }
+  .pano-steps li { padding: 11px 12px; }
+  .pano-disclaimer { margin-top: 20px; }
+}
+
+@media (max-width: 380px) {
+  .pano-live { display: none; }
+  .pano-thumbs { bottom: 208px; }
+  .pano-thumb { flex-basis: 122px; }
+}

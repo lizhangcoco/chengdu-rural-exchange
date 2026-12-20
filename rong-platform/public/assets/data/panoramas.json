@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-20",
+  "notice": "示例全景影像由 AI 生成，仅用于展示全景浏览方式，不代表项目实景；实景拍摄可向平台申请。",
+  "contact": {
+    "hotline": "028-64572723",
+    "hours": "工作日 9:00-17:00"
+  },
+  "items": [
+    {
+      "projectId": "tfxq-510110004022026003",
+      "scene": "川西田园 · 示例场景",
+      "panorama": "/assets/panorama/demo-farmland.jpg",
+      "initialYaw": 0.2,
+      "initialPitch": -0.04,
+      "hotspots": [
+        {
+          "label": "连片稻田",
+          "yaw": -0.55,
+          "pitch": -0.08,
+          "text": "项目周边以水稻田为主，地势平坦、灌排便利。"
+        },
+        {
+          "label": "机耕道",
+          "yaw": 0.18,
+          "pitch": -0.2,
+          "text": "现状机耕道可满足农机与小型运输车辆通行。"
+        },
+        {
+          "label": "林盘院落",
+          "yaw": 2.55,
+          "pitch": -0.02,
+          "text": "川西林盘与农房聚落，可作为现场踏勘参照。"
+        }
+      ],
+      "thumb": "/assets/panorama/thumb-farmland.jpg"
+    },
+    {
+      "projectId": "tfxq-510110006072026002",
+      "scene": "村落院落 · 示例场景",
+      "panorama": "/assets/panorama/demo-village.jpg",
+      "initialYaw": 0.1,
+      "initialPitch": -0.03,
+      "hotspots": [
+        {
+          "label": "院落入口",
+          "yaw": 0.05,
+          "pitch": -0.06,
+          "text": "房屋位于集中安置区，宅前场地开阔。"
+        },
+        {
+          "label": "宅前空地",
+          "yaw": -0.95,
+          "pitch": -0.12,
+          "text": "宅前硬化空地可用于停车、临时堆放。"
+        },
+        {
+          "label": "竹林边界",
+          "yaw": 2.8,
+          "pitch": 0.03,
+          "text": "院落周边竹林与农房相邻，环境较为安静。"
+        }
+      ],
+      "thumb": "/assets/panorama/thumb-village.jpg"
+    },
+    {
+      "projectId": "tfxq-510110004022026002",
+      "scene": "丘陵果园 · 示例场景",
+      "panorama": "/assets/panorama/demo-orchard.jpg",
+      "initialYaw": -0.2,
+      "initialPitch": -0.05,
+      "hotspots": [
+        {
+          "label": "梯田果园",
+          "yaw": -0.6,
+          "pitch": -0.06,
+          "text": "丘陵地带以经果林为主，地块呈梯田状分布。"
+        },
+        {
+          "label": "生产道路",
+          "yaw": 0.35,
+          "pitch": -0.18,
+          "text": "红土生产路连接主要地块，雨天需注意通行。"
+        },
+        {
+          "label": "远山天际线",
+          "yaw": 2.95,
+          "pitch": 0.02,
+          "text": "项目北侧可远眺龙泉山方向山脊线。"
+        }
+      ],
+      "thumb": "/assets/panorama/thumb-orchard.jpg"
+    },
+    {
+      "projectId": "tfxq-510110002052026001",
+      "scene": "塘堰水面 · 示例场景",
+      "panorama": "/assets/panorama/demo-pond.jpg",
+      "initialYaw": 0.15,
+      "initialPitch": -0.05,
+      "hotspots": [
+        {
+          "label": "水面与倒影",
+          "yaw": 0.1,
+          "pitch": -0.18,
+          "text": "水库水面平静，周边以农田和林木为主。"
+        },
+        {
+          "label": "生态护岸",
+          "yaw": -1.15,
+          "pitch": -0.08,
+          "text": "岸线现状为自然土坡与水生植物，可结合整治提升。"
+        },
+        {
+          "label": "村落远景",
+          "yaw": 2.9,
+          "pitch": 0.01,
+          "text": "对岸可见村落与乡道，具备近郊休闲开发条件。"
+        }
+      ],
+      "thumb": "/assets/panorama/thumb-pond.jpg"
+    },
+    {
+      "projectId": "tfxq-510110003072026008",
+      "scene": "暂无全景 · 可申请拍摄",
+      "panorama": null,
+      "initialYaw": 0,
+      "initialPitch": 0,
+      "hotspots": []
+    }
+  ]
+}

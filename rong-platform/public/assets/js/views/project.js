@@ -1,16 +1,19 @@
 import { get } from '../api.js';
 import { esc, num, money, indBadge, statusBadge, imageSrc, date, dateTime, emptyBox, sourceUrl } from '../ui.js';
 import { openInquiry } from '../inquiry.js';
+import { loadPanoramaData, matchPanorama } from '../panorama-data.js';
 
 export async function render(view, { params, state }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:280px"></div></div>';
   let p;
+  let panoData = null;
   try {
-    p = await get(`/projects/${params.id}`);
+    [p, panoData] = await Promise.all([get(`/projects/${params.id}`), loadPanoramaData().catch(() => null)]);
   } catch (e) {
     view.innerHTML = `<div class="wrap section">${emptyBox('项目不存在或已下架', e.message)}</div>`;
     return;
   }
+  const pano = matchPanorama(panoData, p);
   document.title = `${p.xmname} · 蓉交易`;
   const d = p.detail || {};
   const parcels = d.parcels || [];
@@ -67,6 +70,7 @@ export async function render(view, { params, state }) {
                 <tr><th>坐落</th><td>${esc(p.address || '—')}${p.geo ? `<span class="muted small">（${p.geo.precision === 'manual' ? '坐标已人工校准' : p.geo.precision === 'community' ? '坐标为社区级近似' : '坐标为街道中心，位置待核'}）</span>` : ''}
                   <div class="loc-map-link">
                     <a class="btn btn-ghost btn-sm" href="#/map?project=${encodeURIComponent(p.zcfxxid)}">在地图上查看</a>
+                    ${pano ? `<a class="btn btn-ghost btn-sm" href="#/panorama/${encodeURIComponent(p.zcfxxid)}">全景看地</a>` : ''}
                     ${p.geo ? '' : '<span class="muted small">暂无坐标，将定位到街道中心并标注“位置待核”</span>'}
                   </div>
                 </td></tr>
