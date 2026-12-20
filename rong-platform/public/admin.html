@@ -9,7 +9,7 @@
     :root { --ink:#152238; --muted:#6b7a90; --line:#e3e9f2; --brand:#0b3382; --bg:#f5f7fb; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); font-size:14px; line-height:1.6; }
-    header { background:#0b3382; color:#fff; padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:20; }
+    header { background:#0b3382; color:#fff; padding:10px max(24px, calc((100vw - 1320px) / 2 + 24px)); display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:20; }
     header h1 { font-size:16px; margin:0; font-weight:600; }
     header .tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     input, select, textarea, button { font:inherit; }
@@ -22,9 +22,9 @@
     .btn-danger { color:#b4412c; border-color:#e7c5bd; }
     .btn-sm { height:32px; padding:0 10px; font-size:13px; }
     .btn:disabled { opacity:.55; cursor:not-allowed; }
-    main { max-width:1080px; margin:0 auto; padding:16px; }
+    main { max-width:1320px; margin:0 auto; padding:16px 24px; }
     .tabs { display:flex; gap:8px; margin-bottom:12px; }
-    .tabs button { flex:1; }
+    .tabs button { flex:0 1 220px; }
     .tabs button.active { background:#0b3382; color:#fff; border-color:#0b3382; }
     .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
     .chip { height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }

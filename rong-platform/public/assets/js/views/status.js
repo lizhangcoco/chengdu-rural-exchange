@@ -61,6 +61,17 @@ export async function render(view) {
               </div>
             </div>
           </div>
+
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head"><h3>数据处理说明</h3></div>
+            <div class="panel-body small" style="line-height:1.9;color:#465268">
+              <p><b>面积：</b>源站面积字段未标注单位，按品种与名称识别亩 / ㎡ 并统一折算亩当量；单宗超过 10 万亩视为录入异常，不参与汇总。</p>
+              <p><b>价格：</b>源站计价单位编码不统一，按编码、品种与名称语义推断“元/亩/年、元/年、一次性、作价入股总额”等口径，详情页展示原始口径。</p>
+              <p><b>街道：</b>依据行政区划代码（第 4 段）识别，缺失时按项目名称与坐落匹配；无法识别的计入“未归属街道”，不参与地图展示。</p>
+              <p><b>业态：</b>按项目名称关键词 + 交易品种打标，人工可在后台修正。</p>
+              <p class="muted">本平台不修改、不推测源站数据；页面所展示的“数据截止时间”即源站最新数据时间，与同步时间分开呈现，避免造成实时性的误解。</p>
+            </div>
+          </div>
         </div>
 
         <div>
@@ -91,17 +102,6 @@ export async function render(view) {
               <button class="btn btn-primary w100 mt-12" id="admSync">立即同步</button>
               <p class="small muted mt-12" style="line-height:1.7">同步为增量抓取：项目列表与成交公示每次全量核对，项目详情按 7 天缓存补全，失败自动重试 3 次并保留历史数据。</p>
               <p class="small mt-12"><a href="/admin.html" target="_blank" rel="noopener" style="color:#0b3382">对接申请与需求审核后台 →</a></p>
-            </div>
-          </div>
-
-          <div class="panel" style="margin-top:16px">
-            <div class="panel-head"><h3>数据处理说明</h3></div>
-            <div class="panel-body small" style="line-height:1.9;color:#465268">
-              <p><b>面积：</b>源站面积字段未标注单位，按品种与名称识别亩 / ㎡ 并统一折算亩当量；单宗超过 10 万亩视为录入异常，不参与汇总。</p>
-              <p><b>价格：</b>源站计价单位编码不统一，按编码、品种与名称语义推断“元/亩/年、元/年、一次性、作价入股总额”等口径，详情页展示原始口径。</p>
-              <p><b>街道：</b>依据行政区划代码（第 4 段）识别，缺失时按项目名称与坐落匹配；无法识别的计入“未归属街道”，不参与地图展示。</p>
-              <p><b>业态：</b>按项目名称关键词 + 交易品种打标，人工可在后台修正。</p>
-              <p class="muted">本平台不修改、不推测源站数据；页面所展示的“数据截止时间”即源站最新数据时间，与同步时间分开呈现，避免造成实时性的误解。</p>
             </div>
           </div>
         </div>

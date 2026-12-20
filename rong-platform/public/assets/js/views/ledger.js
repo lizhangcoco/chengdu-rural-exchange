@@ -81,7 +81,7 @@ export async function render(view) {
         </div>
       </div>
 
-      <div class="home-grid" style="margin-top:18px">
+      <div class="home-grid" style="margin-top:18px;align-items:start">
         <div class="panel">
           <div class="panel-head"><h3>成交走势</h3><span class="hint">按月统计，单位为宗 / 万元（年化租金）</span></div>
           <div class="panel-body" style="padding:6px 8px"><div id="ledgerChart" class="chart-box" style="height:300px"></div></div>

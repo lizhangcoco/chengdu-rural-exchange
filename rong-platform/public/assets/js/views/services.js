@@ -62,7 +62,7 @@ export async function render(view) {
         </div>
         <div class="panel">
           <div class="panel-body">
-            <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px" id="flowGrid">
+            <div class="flow-grid" id="flowGrid">
               ${[
                 ['摸底建档', '一宗一档，形成资源、问题、措施三张清单'],
                 ['包装入库', '区位、配套、准入、成本、收益测算'],
@@ -89,7 +89,7 @@ export async function render(view) {
           <div><h2>常见问题</h2><p>基层问得最多的问题整理为简明问答，减少重复咨询与往返办理。</p></div>
           <span class="hint">按事项选择服务机构，可在线提交对接需求</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="faq-grid">
           ${FAQ.map(
             (f) => `<details class="panel" style="padding:0">
               <summary style="cursor:pointer;padding:14px 16px;font-size:var(--fs-md);font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:10px">

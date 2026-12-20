@@ -84,7 +84,7 @@ export async function render(view, { state, navigate, query }) {
 
     <section class="section">
       <div class="wrap">
-        <div class="home-grid">
+        <div class="home-grid home-balance">
           <div>
             <div class="panel">
               <div class="panel-head">
@@ -131,7 +131,7 @@ export async function render(view, { state, navigate, query }) {
             </div>
           </div>
 
-          <div>
+          <div class="home-side">
             <div class="panel">
               <div class="panel-head">
                 <h3>业态结构</h3>
@@ -142,7 +142,7 @@ export async function render(view, { state, navigate, query }) {
               </div>
             </div>
 
-            <div class="panel" style="margin-top:16px">
+            <div class="panel home-side-panel">
               <div class="panel-head">
                 <h3>最新成交公示</h3>
                 <a class="more" href="#/ledger">盘活台账 →</a>
@@ -183,7 +183,7 @@ export async function render(view, { state, navigate, query }) {
           </div>
           <a class="more" href="#/services">办事指南与帮办流程 →</a>
         </div>
-        <div class="home-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+        <div class="steps-grid">
           ${steps
             .map(
               (s) => `<div class="panel"><div class="panel-body">

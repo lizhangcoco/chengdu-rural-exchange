@@ -157,27 +157,6 @@ export async function render(view, { params, state }) {
               : ''
           }
 
-          ${
-            p.similar?.length
-              ? `<div class="panel" style="margin-top:16px">
-                  <div class="panel-head"><h3>同街道同类交易项目</h3><a class="more" href="#/projects?street=${esc(p.street_code)}&industry=${esc(p.industry)}">更多 →</a></div>
-                  <div class="panel-body tight">
-                    <div class="list-rows">
-                      ${p.similar
-                        .map(
-                          (s) => `<a class="row-item" href="#/project/${esc(s.zcfxxid)}">
-                            <div class="row-main"><span class="row-title">${esc(s.xmname)}</span>
-                              <div class="row-meta"><span>${esc(s.street)}</span><span>${s.area ? `${num(s.area, 1)} ${esc(s.area_unit)}` : '—'}</span></div>
-                            </div>
-                            <div class="row-side"><span class="row-amount">${s.price ? num(s.price) : '面议'} <small>${esc(s.price_unit || '')}</small></span></div>
-                          </a>`
-                        )
-                        .join('')}
-                    </div>
-                  </div>
-                </div>`
-              : ''
-          }
         </div>
 
         <aside>
@@ -230,6 +209,28 @@ export async function render(view, { params, state }) {
               <div>页面数据每日定时同步，公告与成交结果以源站正式发布为准。</div>
             </div>
           </div>
+
+          ${
+            p.similar?.length
+              ? `<div class="side-card">
+                  <div class="panel-head"><h3>同街道同类项目</h3><a class="more" href="#/projects?street=${esc(p.street_code)}&industry=${esc(p.industry)}">更多 →</a></div>
+                  <div class="side-body" style="padding:4px 8px 8px">
+                    <div class="list-rows">
+                      ${p.similar
+                        .map(
+                          (s) => `<a class="row-item" href="#/project/${esc(s.zcfxxid)}">
+                            <div class="row-main"><span class="row-title">${esc(s.xmname)}</span>
+                              <div class="row-meta"><span>${esc(s.street)}</span><span>${s.area ? `${num(s.area, 1)} ${esc(s.area_unit)}` : '—'}</span></div>
+                            </div>
+                            <div class="row-side"><span class="row-amount">${s.price ? num(s.price) : '面议'} <small>${esc(s.price_unit || '')}</small></span></div>
+                          </a>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
         </aside>
       </div>
     </div>

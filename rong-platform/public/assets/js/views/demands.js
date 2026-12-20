@@ -62,14 +62,14 @@ export async function render(view, { state, query }) {
     list.innerHTML = `
       <div class="muted small" style="margin-bottom:10px">共 ${num(data.total)} 条机会与需求 · 已发布 ${num(data.stats ? data.stats.published : data.total)} 条（平台征集 ${num(data.stats ? data.stats.collected : 0)} · 源站公告 ${num(data.stats ? data.stats.official : 0)} · 人工录入 ${num(data.stats ? data.stats.manual : 0)}）</div>
       ${caliberBox([{ name: '机会清单', text: data.caliber }], '统计口径')}
-      <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">
+      <div class="cards">
         ${data.items
           .map((d) => {
             const ind = industries.find((i) => i.name === d.industry);
             return `<article class="panel">
               <div class="panel-body">
                 <div class="flex between center gap-8">
-                  <div class="flex gap-8 center">
+                  <div class="flex gap-8 center" style="flex-wrap:wrap">
                     <span class="badge ${d.type === '招商' ? 'badge-key' : 'badge-open'}">${esc(d.type || '需求')}</span>
                     ${ind ? `<span class="badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>` : ''}
                     ${d.source_type === '源站公告'
@@ -77,7 +77,7 @@ export async function render(view, { state, query }) {
                       : `<span class="badge badge-ghost" title="非源站公告，来源见条目说明">${esc(d.source_type || '平台征集')}·非源站公告</span>`}
                     ${d.status === '待审核' ? '<span class="badge badge-ghost">待审核</span>' : ''}
                   </div>
-                  <span class="small muted">${esc(date(d.created_at))}</span>
+                  <span class="small muted" style="white-space:nowrap">${esc(date(d.created_at))}</span>
                 </div>
                 <h3 style="font-size:var(--fs-lg);line-height:1.5;margin:10px 0 8px">${esc(d.title)}</h3>
                 <p class="small" style="color:#465268;line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(d.detail)}</p>
