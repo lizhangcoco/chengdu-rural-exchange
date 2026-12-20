@@ -1669,3 +1669,7 @@ body.route-map #view { padding: 0; }
 @media (max-width: 900px) {
   .hide-md { display: none !important; }
 }
+/* 901–1180：品牌名 7 字，允许折两行，给导航让出宽度 */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .brand-text strong { max-width: 4.4em; line-height: 1.25; }
+}
