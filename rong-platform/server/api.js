@@ -266,7 +266,7 @@ function mapData(query) {
   const params = [];
   const where = whereFrom(query, params);
   const rows = db.prepare(`SELECT street_code, COUNT(*) n, SUM(area_mu) area, SUM(amount) amount,
-      SUM(has_deal) dealt, SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open
+      SUM(has_deal) dealt, SUM(has_listing) listing, SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open
     FROM projects p${where} GROUP BY street_code`).all(...params);
   const dealParams = [];
   const dealWhere = [];
@@ -294,6 +294,15 @@ function mapData(query) {
 
   const years = db.prepare(`SELECT DISTINCT substr(publish_at,1,4) y FROM projects WHERE publish_at IS NOT NULL ORDER BY y`).all().map((r) => r.y);
 
+  /* 挂网 / 成交口径合计（与项目点位接口同口径，按项目计数） */
+  const stateTotals = db.prepare(`SELECT COUNT(*) total,
+      SUM(has_listing) listing, SUM(has_deal) deal,
+      SUM(CASE WHEN has_listing = 1 AND has_deal = 1 THEN 1 ELSE 0 END) both,
+      SUM(CASE WHEN has_listing = 1 AND has_deal = 0 THEN 1 ELSE 0 END) listing_only,
+      SUM(CASE WHEN has_listing = 0 AND has_deal = 1 THEN 1 ELSE 0 END) deal_only,
+      SUM(CASE WHEN has_listing = 0 AND has_deal = 0 THEN 1 ELSE 0 END) neither
+    FROM projects p${where}`).get(...params);
+
   const byCode = new Map();
   for (const s of STREETS) {
     byCode.set(s.code, {
@@ -308,6 +317,7 @@ function mapData(query) {
       area: 0,
       amount: 0,
       dealt: 0,
+      listing: 0,
       open: 0,
       deals: 0,
       dealAmount: 0,
@@ -319,7 +329,7 @@ function mapData(query) {
   }
   for (const r of rows) {
     const x = byCode.get(r.street_code);
-    if (x) Object.assign(x, { projects: r.n, area: round(r.area, 1), amount: round(r.amount, 0), dealt: r.dealt || 0, open: r.open || 0 });
+    if (x) Object.assign(x, { projects: r.n, area: round(r.area, 1), amount: round(r.amount, 0), dealt: r.dealt || 0, listing: r.listing || 0, open: r.open || 0 });
   }
   for (const r of dealRows) {
     const x = byCode.get(r.street_code);
@@ -337,7 +347,7 @@ function mapData(query) {
   }
   /* 未归属街道的项目也纳入地图聚合，保证地图合计与项目库一致（不做丢弃） */
   const unknownWhere = `${where ? `${where} AND` : ' WHERE'} p.street_code NOT LIKE '510190%'`;
-  const uP = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt,
+  const uP = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt, SUM(has_listing) listing,
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
     FROM projects p${unknownWhere}`).get(...params);
   if (uP && uP.n) {
@@ -359,6 +369,7 @@ function mapData(query) {
       area: round(uP.area, 1),
       amount: round(uP.amount, 0),
       dealt: uP.dealt || 0,
+      listing: uP.listing || 0,
       open: uP.open || 0,
       deals: (uD && uD.n) || 0,
       dealAmount: round((uD?.rent_amount || 0) + (uD?.equity_amount || 0), 0),
@@ -390,11 +401,21 @@ function mapData(query) {
     maxProjects: Math.max(1, ...list.map((s) => s.projects)),
     maxAmount: Math.max(1, ...list.map((s) => s.amount)),
     maxDealAmount: Math.max(1, ...list.map((s) => s.dealAmount)),
+    stateTotals: {
+      total: stateTotals?.total || 0,
+      listing: stateTotals?.listing || 0,
+      deal: stateTotals?.deal || 0,
+      both: stateTotals?.both || 0,
+      listingOnly: stateTotals?.listing_only || 0,
+      dealOnly: stateTotals?.deal_only || 0,
+      neither: stateTotals?.neither || 0
+    },
     zones: STREETS.map((s) => ({ code: s.code, name: s.zone, lng: s.lng, lat: s.lat, street: s.name }))
   };
 }
 
-/* 地图项目点位：坐标来自 project_geo；precision=community（村/社区近似）| street（街道中心，位置待核） */
+/* 地图项目点位：坐标来自 project_geo；precision=community/manual（可定位）| street（街道中心，位置待核）| none（无坐标，落街道中心）
+   状态口径：挂网 = has_listing=1（有 001 挂牌公告），成交 = has_deal=1（有 002/003 成交公告）；两者都有归为成交 */
 function mapProjects(query) {
   const w = [];
   const params = [];
@@ -403,49 +424,80 @@ function mapProjects(query) {
   if (query.street) { w.push('p.street_code = ?'); params.push(query.street); }
   const where = w.length ? ` WHERE ${w.join(' AND ')}` : '';
   const total = db.prepare(`SELECT COUNT(*) c FROM projects p${where}`).get(...params).c;
+  /* LEFT JOIN：没有坐标记录的项目也必须返回，落街道中心进入“位置待核”图层，避免漏点 */
   const rows = db.prepare(`SELECT p.zcfxxid id, p.xmbh, p.xmname name, p.street, p.street_code streetCode,
       p.village, p.address, p.industry, p.area, p.area_unit areaUnit, p.price, p.price_unit priceUnit,
-      p.status, p.has_deal hasDeal, p.publish_at publishAt, p.source_url sourceUrl,
+      p.status, p.has_listing hasListing, p.has_deal hasDeal, p.publish_at publishAt, p.source_url sourceUrl,
       g.lng, g.lat, g.precision,
       (SELECT d.deal_price FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealPrice,
       (SELECT d.deal_amount FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealAmount,
       (SELECT d.deal_at FROM deals d WHERE d.project_id = p.zcfxxid ORDER BY d.deal_at DESC LIMIT 1) dealAt
-    FROM projects p JOIN project_geo g ON g.project_id = p.zcfxxid${where}
+    FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid${where}
     ORDER BY p.publish_at DESC`).all(...params);
-  const points = rows.map((r) => ({
-    id: r.id,
-    xmbh: r.xmbh || '',
-    name: r.name,
-    street: r.street,
-    streetCode: r.streetCode,
-    village: r.village || '',
-    address: r.address || '',
-    industry: r.industry,
-    lng: r.lng,
-    lat: r.lat,
-    precision: ['community', 'manual'].includes(r.precision) ? r.precision : 'street',
-    area: r.area,
-    areaUnit: r.areaUnit,
-    price: r.price,
-    priceUnit: r.priceUnit,
-    status: r.status,
-    hasDeal: !!r.hasDeal,
-    dealPrice: r.dealPrice ?? null,
-    dealAmount: r.dealAmount ?? null,
-    dealAt: r.dealAt || '',
-    publishAt: r.publishAt,
-    sourceUrl: r.sourceUrl || ''
-  }));
+  const streetCenterOf = (code) => {
+    const s = STREETS.find((x) => x.code === code);
+    return s ? [s.lng, s.lat] : [104.21, 30.30];
+  };
+  const points = rows.map((r) => {
+    const hasGeo = Number.isFinite(r.lng) && Number.isFinite(r.lat);
+    const [clng, clat] = hasGeo ? [r.lng, r.lat] : streetCenterOf(r.streetCode);
+    /* 无坐标项目按街道中心落点，precision 仍报 street（待核），另用 hasCoord=false 区分 */
+    const precision = hasGeo && ['community', 'manual'].includes(r.precision) ? r.precision : 'street';
+    return {
+      id: r.id,
+      xmbh: r.xmbh || '',
+      name: r.name,
+      street: r.street,
+      streetCode: r.streetCode,
+      village: r.village || '',
+      address: r.address || '',
+      industry: r.industry,
+      lng: clng,
+      lat: clat,
+      precision,
+      hasCoord: hasGeo,
+      area: r.area,
+      areaUnit: r.areaUnit,
+      price: r.price,
+      priceUnit: r.priceUnit,
+      status: r.status,
+      hasListing: !!r.hasListing,
+      hasDeal: !!r.hasDeal,
+      state: r.hasDeal ? 'deal' : r.hasListing ? 'listing' : 'none',
+      dealPrice: r.dealPrice ?? null,
+      dealAmount: r.dealAmount ?? null,
+      dealAt: r.dealAt || '',
+      publishAt: r.publishAt,
+      sourceUrl: r.sourceUrl || ''
+    };
+  });
   const community = points.filter((p) => p.precision === 'community').length;
   const manual = points.filter((p) => p.precision === 'manual').length;
+  const street = points.filter((p) => p.precision === 'street').length;
+  const noCoord = points.filter((p) => !p.hasCoord).length;
+  const stats = {
+    total: points.length,
+    listing: points.filter((p) => p.hasListing).length,
+    deal: points.filter((p) => p.hasDeal).length,
+    both: points.filter((p) => p.hasListing && p.hasDeal).length,
+    listingOnly: points.filter((p) => p.hasListing && !p.hasDeal).length,
+    dealOnly: points.filter((p) => !p.hasListing && p.hasDeal).length,
+    neither: points.filter((p) => !p.hasListing && !p.hasDeal).length,
+    pending: street,
+    pendingListing: points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && p.hasListing).length,
+    pendingDeal: points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && p.hasDeal).length
+  };
   return {
     total,
-    located: points.length,
+    located: community + manual,
+    withCoords: points.length,
     community,
     manual,
-    street: points.length - community - manual,
-    coverage: total ? Number(((points.length / total) * 100).toFixed(1)) : 0,
+    street,
+    none: noCoord,
+    coverage: total ? Number((((points.length - noCoord) / total) * 100).toFixed(1)) : 0,
     updatedAt: getMeta('geo_updated_at'),
+    stats,
     points
   };
 }
@@ -533,7 +585,7 @@ function streetDetail(code) {
   if (!isUnknown && !meta && !s) return null;
   const cond = isUnknown ? "street_code NOT LIKE '510190%'" : 'street_code = ?';
   const args = isUnknown ? [] : [code];
-  const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt,
+  const p = db.prepare(`SELECT COUNT(*) n, SUM(area_mu) area, SUM(amount) amount, SUM(has_deal) dealt, SUM(has_listing) listing,
       SUM(CASE WHEN has_deal = 0 THEN 1 ELSE 0 END) open, COUNT(DISTINCT village) villages
       FROM projects WHERE ${cond}`).get(...args);
   const d = db.prepare(`SELECT COUNT(*) n,
@@ -553,7 +605,9 @@ function streetDetail(code) {
       SUM(CASE WHEN g.precision IN ('community', 'manual') THEN 1 ELSE 0 END) locatable,
       SUM(CASE WHEN g.precision IN ('community', 'manual') THEN 0 ELSE 1 END) pending,
       SUM(CASE WHEN g.precision = 'community' THEN 1 ELSE 0 END) community,
-      SUM(CASE WHEN g.precision = 'manual' THEN 1 ELSE 0 END) manual
+      SUM(CASE WHEN g.precision = 'manual' THEN 1 ELSE 0 END) manual,
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_listing = 1 THEN 1 ELSE 0 END) pending_listing,
+      SUM(CASE WHEN (g.precision IS NULL OR g.precision NOT IN ('community', 'manual')) AND p.has_deal = 1 THEN 1 ELSE 0 END) pending_deal
     FROM projects p LEFT JOIN project_geo g ON g.project_id = p.zcfxxid WHERE ${geoCond}`).get(...args);
   const policyRows = db.prepare('SELECT id, title, level, category, summary, streets FROM policies').all()
     .filter((pol) => {
@@ -581,6 +635,7 @@ function streetDetail(code) {
       area: round(p.area, 1),
       amount: round(p.amount, 0),
       dealt: p.dealt || 0,
+      listing: p.listing || 0,
       open: p.open || 0,
       villages: p.villages || 0,
       deals: d.n || 0,
@@ -592,6 +647,8 @@ function streetDetail(code) {
     geo: {
       locatable: g?.locatable || 0,
       pending: g?.pending || 0,
+      pendingListing: g?.pending_listing || 0,
+      pendingDeal: g?.pending_deal || 0,
       community: g?.community || 0,
       manual: g?.manual || 0,
       total: (g?.locatable || 0) + (g?.pending || 0)

@@ -14,6 +14,25 @@ const METRICS = {
   open: { key: 'open', name: '可对接项目', unit: '宗' }
 };
 
+/* 状态口径：挂网 = has_listing=1（有 001 挂牌公告）；成交 = has_deal=1（有 002/003 成交公告）
+   两者都有归为“成交”，点位用成交色，卡片标注“挂网 + 成交” */
+const STATES = {
+  listing: { key: 'listing', name: '挂网', color: '#1f7a45' },
+  deal: { key: 'deal', name: '成交', color: '#c2611a' },
+  none: { key: 'none', name: '无公告', color: '#8a94a6' }
+};
+
+const stateKeyOf = (p) => (p.hasDeal ? 'deal' : p.hasListing ? 'listing' : 'none');
+const stateNameOf = (p) => (p.hasListing && p.hasDeal ? '挂网 + 成交' : STATES[stateKeyOf(p)].name);
+const stateColorOf = (p) => STATES[stateKeyOf(p)].color;
+/* 列表/卡片用的一行状态文案：挂网日期 / 成交日期 */
+const stateLineOf = (p) => {
+  const parts = [];
+  if (p.hasListing) parts.push(`挂网 ${(p.publishAt || '').slice(0, 10) || '—'}`);
+  if (p.hasDeal) parts.push(`成交 ${(p.dealAt || '').slice(0, 10) || '—'}`);
+  return parts.join(' · ') || '无挂网/成交公告';
+};
+
 const TFX_CENTER = [30.42, 104.14];
 const TFX_BOUNDS = [[30.28, 104.02], [30.54, 104.26]];
 
@@ -48,7 +67,8 @@ export async function render(view, { state, query }) {
     street: query.street || '',
     view: query.view === 'matrix' ? 'matrix' : 'map',
     tab: query.tab === 'industry' ? 'industry' : 'zone',
-    matrixYear: query.myear || ''
+    matrixYear: query.myear || '',
+    state: ['all', 'listing', 'deal'].includes(query.state) ? query.state : 'all'
   };
 
   document.body.classList.add('route-map');
@@ -92,6 +112,15 @@ export async function render(view, { state, query }) {
         </div>
         <div class="sheet-body">
           <div class="fld">
+            <div class="fld-label">项目状态（挂网 / 成交）</div>
+            <div class="chip-row" id="stateChips">
+              <button class="chip sm ${st.state === 'all' ? 'active' : ''}" data-state="all">全部 <b>${num(geo.stats.total)}</b></button>
+              <button class="chip sm ${st.state === 'listing' ? 'active' : ''}" data-state="listing">挂网 <b>${num(geo.stats.listing)}</b></button>
+              <button class="chip sm ${st.state === 'deal' ? 'active' : ''}" data-state="deal">成交 <b>${num(geo.stats.deal)}</b></button>
+            </div>
+            <div class="map-state-note">挂网 ${num(geo.stats.listing)}（仅挂网 ${num(geo.stats.listingOnly)} · 挂网+成交 ${num(geo.stats.both)}）· 成交 ${num(geo.stats.deal)}（仅成交 ${num(geo.stats.dealOnly)}）· 无公告 ${num(geo.stats.neither)}</div>
+          </div>
+          <div class="fld">
             <div class="fld-label">业态</div>
             <div class="chip-row" id="industryChips">
               <button class="chip sm ${!st.industry ? 'active' : ''}" data-ind="">全部</button>
@@ -116,23 +145,27 @@ export async function render(view, { state, query }) {
             <div class="street-list" id="streetList"></div>
           </div>
           <div class="fld">
-            <div class="fld-label">图例</div>
+            <div class="fld-label">图例（状态为主色）</div>
             <div class="map-legend">
-              ${industries.map((i) => `<span><i style="background:${i.color}"></i>${esc(i.name)}</span>`).join('')}
+              <span><i class="st-listing"></i>挂网 ${num(geo.stats.listing)}</span>
+              <span><i class="st-deal"></i>成交 ${num(geo.stats.deal)}（含挂网+成交 ${num(geo.stats.both)}）</span>
+              <span><i class="st-none"></i>无公告 ${num(geo.stats.neither)}</span>
               <span><i class="pt"></i>社区级近似</span>
               <span><i class="pt manual"></i>人工校准</span>
               <span><i class="pt pending"></i>位置待核</span>
             </div>
+            <div class="map-legend-sub">业态颜色仅在悬停卡片与街道面板中显示</div>
           </div>
           <div class="fld">
             <div class="fld-label">点位图层</div>
             <div class="chip-row" id="layerChips">
               <button class="chip sm active" data-layer="locatable">可定位项目</button>
-              <button class="chip sm" data-layer="pending">位置待核（街道聚合）</button>
+              <button class="chip sm" data-layer="pending">位置待核（${num(geo.stats.pending)} 宗）</button>
             </div>
           </div>
           <div class="map-note">
-            <b>点位口径：</b>社区级 / 人工校准项目在镇级缩放（z≥11）显示独立标记，密集处自动聚合，点击聚合点放大；街道级与未落点项目默认不展开，切到“位置待核”图层后按街道中心聚合展示。
+            <b>点位口径：</b>挂网 = 有 001 挂牌公告，成交 = 有 002/003 成交公告，两者都有归为成交并在卡片标注“挂网 + 成交”。
+            社区级 / 人工校准项目在镇级缩放（z≥11）显示独立标记，密集处自动聚合；街道级与无坐标项目（共 ${num(geo.stats.pending)} 宗）进入“位置待核”图层，按街道中心聚合，不丢点。
             <br /><b>数据：</b>与盘活台账同一套项目库，按项目编号去重，随同步与人工校正更新。
           </div>
         </div>
@@ -209,15 +242,17 @@ export async function render(view, { state, query }) {
       if (!v && s.code === 'unknown') return;
       const ind = dominant(s);
       const r = 9 + 18 * Math.sqrt(v / max);
+      /* 气泡主色跟随状态：成交占比高用成交色，否则挂网色；业态在 tooltip 次显示 */
+      const fill = st.metric === 'deals' || (s.dealt || 0) >= (s.open || 0) ? STATES.deal.color : STATES.listing.color;
       const marker = L.circleMarker([s.lat, s.lng], {
         radius: r,
         color: '#ffffff',
         weight: 2,
-        fillColor: ind.color,
+        fillColor: fill,
         fillOpacity: 0.82
       }).addTo(streetLayer);
       marker.bindTooltip(
-        `<b>${esc(s.name)}</b><br/>${num(s.projects)} 宗项目 · 成交 ${num(s.deals)} 宗<br/>${esc(METRICS[st.metric].name)} ${num(v)} ${esc(METRICS[st.metric].unit)}`,
+        `<b>${esc(s.name)}</b><br/>挂网 ${num(s.listing || 0)} 宗 · 成交 ${num(s.dealt || 0)} 宗<br/>主要业态 ${esc(ind.name)}<br/>${esc(METRICS[st.metric].name)} ${num(v)} ${esc(METRICS[st.metric].unit)}`,
         { direction: 'top', offset: [0, -r], className: 'tdt-tip' }
       );
       marker.bindTooltip(`${esc(shortName(s.name))} ${num(v)}`, {
@@ -262,22 +297,36 @@ export async function render(view, { state, query }) {
     const area = p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '未标注';
     const price = priceText(p);
     const pub = (p.publishAt || '').slice(0, 10) || '—';
+    const dealAt = (p.dealAt || '').slice(0, 10) || '—';
     const loc = [p.street, p.village].filter(Boolean).join(' · ') || '—';
     const url = noticeUrl(p);
+    const stateBadge = p.hasListing && p.hasDeal
+      ? '<span class="pc-badge st-deal">挂网 + 成交</span>'
+      : p.hasDeal
+        ? '<span class="pc-badge st-deal">成交</span>'
+        : p.hasListing
+          ? '<span class="pc-badge st-listing">挂网</span>'
+          : '<span class="pc-badge st-none">无挂网/成交公告</span>';
+    const precisionName = p.hasCoord === false ? '无坐标·待核'
+      : p.precision === 'manual' ? '人工校准'
+        : p.precision === 'community' ? '社区级近似' : '街道中心·待核';
+    const precisionClass = p.precision === 'manual' ? 'manual' : p.precision === 'community' ? 'approx' : 'pending';
     return `
       ${close ? '<button class="pc-close" data-pc-close type="button" aria-label="关闭详情">×</button>' : ''}
       <div class="pc-title">${esc(p.name)}</div>
       <div class="pc-sub">
-        <span class="pc-badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>
+        ${stateBadge}
         <span class="pc-badge st">${esc(p.status || '—')}</span>
-        <span class="pc-badge ${p.precision === 'manual' ? 'manual' : 'approx'}">${p.precision === 'manual' ? '人工校准' : '社区级近似'}</span>
+        <span class="pc-badge" style="background:${ind.color}1a;color:${ind.color}">${esc(ind.name)}</span>
+        <span class="pc-badge ${precisionClass}">${precisionName}</span>
       </div>
       <div class="pc-rows">
         <div><span>项目编号</span><b>${esc(p.xmbh || p.id)}</b></div>
         <div><span>街道 / 村</span><b>${esc(loc)}</b></div>
         <div><span>面积</span><b>${area}</b></div>
         <div><span>${price.label}</span><b>${price.value}</b></div>
-        <div><span>公告日期</span><b>${esc(pub)}</b></div>
+        ${p.hasListing ? `<div><span>挂网日期</span><b>${esc(pub)}</b></div>` : ''}
+        ${p.hasDeal ? `<div><span>成交日期</span><b>${esc(dealAt)}</b></div>` : ''}
       </div>
       <div class="pc-actions">
         <a class="btn btn-primary btn-sm" href="#/project/${esc(p.id)}">项目详情</a>
@@ -379,7 +428,7 @@ export async function render(view, { state, query }) {
               const url = noticeUrl(p);
               return `<div class="ps-row">
               <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
-              <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')} · ${esc(priceText(p).value)}${
+              <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')} · ${esc(priceText(p).value)}${
                 url
                   ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
                   : ' · <span>暂无原文链接</span>'
@@ -398,7 +447,7 @@ export async function render(view, { state, query }) {
       const url = noticeUrl(p);
       return `<div class="tdt-pending-row">
         <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
-        <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}${
+        <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}${
           url
             ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">进入交易系统</a>`
             : ' · <span>暂无原文链接</span>'
@@ -428,11 +477,14 @@ export async function render(view, { state, query }) {
     }));
   }
 
+  /* 状态筛选：全部 = 挂网 + 成交 + 无公告（都展示，便于核对不丢点）；挂网 / 成交按 has_listing / has_deal */
+  const matchState = (p) => (st.state === 'all' ? true : st.state === 'listing' ? !!p.hasListing : !!p.hasDeal);
+
   /* 可定位项目：community / manual；按当前缩放聚合或打独立点 */
   function renderProjects() {
     projectLayer.clearLayers();
     hideCard();
-    const locatable = geo.points.filter((p) => p.precision === 'community' || p.precision === 'manual');
+    const locatable = geo.points.filter((p) => (p.precision === 'community' || p.precision === 'manual') && matchState(p));
     const list = locatable;
     const zoom = map.getZoom();
 
@@ -441,10 +493,9 @@ export async function render(view, { state, query }) {
       clusterPoints(list, zoom, 92).forEach((c) => {
         if (c.points.length === 1) {
           const p = c.points[0];
-          const ind = industryMeta(p.industry, industries);
           L.circleMarker(c.latlng, {
             radius: 7, color: p.precision === 'manual' ? '#0b3382' : '#fff', weight: 2,
-            fillColor: ind.color, fillOpacity: 0.95, bubblingMouseEvents: false
+            fillColor: stateColorOf(p), fillOpacity: 0.95, bubblingMouseEvents: false
           }).addTo(projectLayer)
             .on('click', () => (isMobile() ? openSheet(c.points) : map.setView(c.latlng, POINT_ZOOM + 1)));
           return;
@@ -471,12 +522,11 @@ export async function render(view, { state, query }) {
     });
     byPoint.forEach((group) => {
       const p = group[0];
-      const ind = industryMeta(p.industry, industries);
       const marker = L.circleMarker([p.lat, p.lng], {
         radius: group.length > 1 ? 9 : 7.5,
         color: p.precision === 'manual' ? '#0b3382' : '#fff',
         weight: 2,
-        fillColor: ind.color,
+        fillColor: stateColorOf(p),
         fillOpacity: 0.95,
         bubblingMouseEvents: false
       }).addTo(projectLayer);
@@ -511,7 +561,7 @@ export async function render(view, { state, query }) {
       return;
     }
     if (!map.hasLayer(pendingLayer)) map.addLayer(pendingLayer);
-    const pending = geo.points.filter((p) => p.precision !== 'community' && p.precision !== 'manual');
+    const pending = geo.points.filter((p) => p.precision !== 'community' && p.precision !== 'manual' && matchState(p));
     const list = pending;
     const byStreet = new Map();
     list.forEach((p) => {
@@ -529,16 +579,18 @@ export async function render(view, { state, query }) {
         iconSize: [58, 40],
         iconAnchor: [29, 20]
       });
+      const nListing = group.filter((p) => p.hasListing).length;
+      const nDeal = group.filter((p) => p.hasDeal).length;
       const rows = group.slice(0, 8).map((p) => `<div class="tdt-pending-row">
           <a href="#/project/${esc(p.id)}">${esc(p.name)}</a>
-          <div class="small muted">${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}</div>
+          <div class="small muted">${esc(stateLineOf(p))} · ${p.area ? `${num(p.area, 2)} ${esc(p.areaUnit || '')}` : '面积未标注'} · ${esc(p.status || '')}</div>
         </div>`).join('');
       L.marker(coords, { icon })
         .addTo(pendingLayer)
         .bindPopup(
           `<div class="tdt-pop">
             <div class="tdt-pop-title">${esc(first.street || '未归属街道')} · ${group.length} 宗</div>
-            <div class="tdt-pop-note">未定位到村/社区，按街道中心聚合展示，位置待核。</div>
+            <div class="tdt-pop-note">挂网 ${nListing} 宗 · 成交 ${nDeal} 宗；未定位到村/社区，按街道中心聚合展示，位置待核。</div>
             <div class="tdt-pending-list">${rows}${group.length > 8 ? '<div class="small muted">仅显示前 8 宗，更多请到项目库筛选该街道。</div>' : ''}</div>
             <div class="tdt-pop-actions"><a class="btn btn-ghost btn-sm" href="#/projects?street=${esc(first.streetCode || '')}">查看该街道项目</a></div>
           </div>`,
@@ -587,12 +639,16 @@ export async function render(view, { state, query }) {
     const y = st.year ? `${st.year} 年挂牌` : '全部年份';
     const compact = window.innerWidth <= 900;
     const total = num(mapData.streets.reduce((a, s) => a + (s[METRICS[st.metric].key] || 0), 0));
+    const stTxt = `挂网 <b>${num(geo.stats.listing)}</b> · 成交 <b>${num(geo.stats.deal)}</b> · 待核 <b>${num(geo.stats.pending)}</b>`;
+    const loc = geo.community + geo.manual;
+    const stateName = st.state === 'all' ? '全部' : st.state === 'listing' ? '挂网' : '成交';
     document.getElementById('mapFoot').innerHTML = compact
-      ? `<span class="foot-dot" style="background:${st.industry ? industryMeta(st.industry, industries).color : '#2f7d5f'}"></span>
-         <b>${esc(indName)}</b> · ${num(geo.total)} 宗 · 已定位 ${num(geo.located)}（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）`
+      ? `<span class="foot-dot" style="background:${st.state === 'deal' ? STATES.deal.color : st.state === 'listing' ? STATES.listing.color : '#0b3382'}"></span>
+         <b>${esc(stateName)}</b> · ${stTxt} · 已定位 ${num(loc)}（社区级 ${num(geo.community)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）`
       : `
-      <span class="foot-dot" style="background:${st.industry ? industryMeta(st.industry, industries).color : '#2f7d5f'}"></span>
-      <b>${esc(indName)}</b> · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗 · 已定位 <b>${num(geo.located)}</b> 宗（社区级 ${num(geo.community)} / 待核 ${num(geo.street)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）
+      <span class="foot-dot" style="background:${st.state === 'deal' ? STATES.deal.color : st.state === 'listing' ? STATES.listing.color : '#0b3382'}"></span>
+      <b>${esc(stateName)}</b> · ${esc(indName)} · ${esc(y)} · 项目 <b>${num(geo.total)}</b> 宗 · ${stTxt}
+      · 已定位 <b>${num(loc)}</b> 宗（社区级 ${num(geo.community)}${geo.manual ? ` / 人工校准 ${num(geo.manual)}` : ''}）
       <span class="foot-sep">|</span> 数据更新 ${esc(dateTime(mapData.updatedAt) || '—')}
       <span class="foot-sep">|</span> ${esc(METRICS[st.metric].name)}合计 <b>${total}</b> ${esc(METRICS[st.metric].unit)}
     `;
@@ -622,7 +678,8 @@ export async function render(view, { state, query }) {
       metric: st.metric,
       ...(st.industry ? { industry: st.industry } : {}),
       ...(st.year ? { year: st.year } : {}),
-      ...(code ? { street: code } : {})
+      ...(code ? { street: code } : {}),
+      ...(st.state !== 'all' ? { state: st.state } : {})
     })}`;
     history.replaceState(null, '', url);
   }
@@ -635,12 +692,14 @@ export async function render(view, { state, query }) {
       <div class="mp-head">
         <div class="mp-title">
           <span class="badge badge-ghost">${num(s.villages)} 个村（社区）</span>
-          <span class="badge badge-ghost">可定位 ${num(d.geo?.locatable)} 宗 / 待核 ${num(d.geo?.pending)} 宗</span>
+          <span class="badge badge-listing">挂网 ${num(s.listing)}</span>
+          <span class="badge badge-deal">成交 ${num(s.dealt)}</span>
+          <span class="badge badge-pending">待核 ${num(d.geo?.pending)}</span>
         </div>
         <span class="mp-zone">${esc(d.zone || '—')}</span>
         <p class="mp-intro">${esc(d.intro || '')}</p>
         ${d.geo && d.geo.locatable
-          ? `<p class="mp-geo-tip">该街道可定位 ${num(d.geo.locatable)} 宗（社区级近似 / 人工校准），地图已按村/社区坐标打点。</p>`
+          ? `<p class="mp-geo-tip">该街道可定位 ${num(d.geo.locatable)} 宗（社区级近似 / 人工校准）已在村/社区坐标打点；待核 ${num(d.geo.pending)} 宗（挂网 ${num(d.geo.pendingListing)} / 成交 ${num(d.geo.pendingDeal)}）在“位置待核”图层按街道中心聚合。</p>`
           : '<p class="mp-geo-tip warn">该街道暂无可定位到村/社区的项目，地图仅按街道中心聚合展示，位置待核；可在后台“坐标修正”中人工校准。</p>'}
         <div class="mp-stats">
           <div class="mp-stat"><b>${num(s.projects)}</b><span>在库项目（宗）</span></div>
@@ -762,6 +821,25 @@ export async function render(view, { state, query }) {
     reload();
   });
 
+  document.getElementById('stateChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-state]');
+    if (!b) return;
+    st.state = b.dataset.state;
+    document.querySelectorAll('#stateChips .chip').forEach((x) => x.classList.toggle('active', x === b));
+    renderProjects();
+    renderPending();
+    renderFoot();
+    const url = `#/map?${new URLSearchParams({
+      base: st.base,
+      metric: st.metric,
+      ...(st.industry ? { industry: st.industry } : {}),
+      ...(st.year ? { year: st.year } : {}),
+      ...(st.street ? { street: st.street } : {}),
+      ...(st.state !== 'all' ? { state: st.state } : {})
+    })}`;
+    history.replaceState(null, '', url);
+  });
+
   document.getElementById('yearChips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-year]');
     if (!b) return;
@@ -846,7 +924,8 @@ export async function render(view, { state, query }) {
       metric: st.metric,
       ...(st.industry ? { industry: st.industry } : {}),
       ...(st.year ? { year: st.year } : {}),
-      ...(st.street ? { street: st.street } : {})
+      ...(st.street ? { street: st.street } : {}),
+      ...(st.state !== 'all' ? { state: st.state } : {})
     })}`;
     history.replaceState(null, '', url);
   }
