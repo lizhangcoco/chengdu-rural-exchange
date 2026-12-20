@@ -36,6 +36,10 @@ let refreshHook = null;
 let lastRefreshAt = 0;
 let refreshing = false;
 
+/* 页面数据自动刷新：每小时一次；每分钟检查一次是否到点（文案与定时器共用此常量） */
+const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+const REFRESH_TICK_MS = 60 * 1000;
+
 function disposeCharts(container) {
   if (!window.echarts) return;
   container.querySelectorAll('div').forEach((el) => {
@@ -149,7 +153,7 @@ async function loadDatabar() {
       <span class="databar-sep">|</span>
       <span class="databar-item">源站数据截止：挂牌 <b>${esc(cutoffPublish || '—')}</b> · 成交 <b>${esc(cutoffDeal || '—')}</b></span>
       <span class="databar-sep">|</span>
-      <span class="databar-item">自动同步 ${esc(pollText(s.schedule))}（北京时间），页面每 60 秒自动刷新</span>
+      <span class="databar-item">自动同步 ${esc(pollText(s.schedule))}（北京时间），页面每小时自动刷新</span>
       <span class="databar-sep">|</span>
       <a class="databar-item" href="#/status">查看数据服务与同步记录 →</a>
     `;
@@ -244,10 +248,10 @@ async function boot() {
   loadDatabar();
   renderRoute();
   setInterval(loadDatabar, 5 * 60 * 1000);
-  /* 页面打开/回到前台/定时 60s 静默刷新当前列表或详情 */
+  /* 页面打开/回到前台/定时（默认每小时）静默刷新当前列表或详情 */
   setInterval(() => {
-    if (Date.now() - lastRefreshAt >= 55_000) softRefresh('timer');
-  }, 15_000);
+    if (Date.now() - lastRefreshAt >= REFRESH_INTERVAL_MS) softRefresh('timer');
+  }, REFRESH_TICK_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) softRefresh('visible'); });
   window.addEventListener('focus', () => softRefresh('focus'));
 }
