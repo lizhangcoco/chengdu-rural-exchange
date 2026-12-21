@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import config from './config.js';
 import { db } from './db.js';
+import { audit } from './domain.js';
 
 const DATA_DIR = path.join(config.dbFile, '..');
 const FILE = path.join(DATA_DIR, 'panorama-requests.json');
@@ -180,6 +181,7 @@ export function updateRequest(code, { status, note = '', actor = '平台管理�
   rec.reviewer = clean(actor, 40);
   rec.updatedAt = new Date().toISOString();
   writeStore(store);
+  audit('pano-request', key, '状态变更', rec.reviewer, `拍摄需求 ${key} → ${status}${rec.adminNote ? `；${rec.adminNote}` : ''}`);
   return { ok: true, code: key, status, message: `已更新为「${status}」` };
 }
 

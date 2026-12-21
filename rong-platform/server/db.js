@@ -326,6 +326,14 @@ for (const col of ['note TEXT', 'updated_by TEXT']) {
   try { db.exec(`ALTER TABLE project_geo ADD COLUMN ${col}`); } catch { /* 已存在 */ }
 }
 
+/* 综合受理：审核说明与处理人（资产上报 / 路演报名 / 咨询 / 需求） */
+for (const col of ['admin_note TEXT', 'reviewer TEXT']) {
+  try { db.exec(`ALTER TABLE assets ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+  try { db.exec(`ALTER TABLE roadshow_signups ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+}
+try { db.exec('ALTER TABLE inquiries ADD COLUMN handler TEXT'); } catch { /* 已存在 */ }
+try { db.exec('ALTER TABLE demands ADD COLUMN handler TEXT'); } catch { /* 已存在 */ }
+
 /* 状态统一为 草稿 / 已发布 / 已下架；来源统一为 源站公告 / 人工录入 / 平台征集 */
 db.exec(`UPDATE demands SET status = '已发布' WHERE status IN ('对接中', '已上架');
   UPDATE demands SET status = '草稿' WHERE status = '待审核';

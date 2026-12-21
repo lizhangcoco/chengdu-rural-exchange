@@ -252,13 +252,15 @@ export function adminDelete(id, actor = '平台管理员') {
   return { ok: true };
 }
 
-export function adminSignupStatus(code, status, actor = '平台管理员') {
+export function adminSignupStatus(code, status, actor = '平台管理员', note = '') {
   const s = clean(status, 10);
   if (!SIGNUP_STATUS.includes(s)) throw new DomainError('报名状态不合法（待审核/已通过/已拒绝）');
   const row = db.prepare('SELECT * FROM roadshow_signups WHERE code = ?').get(String(code || ''));
   if (!row) throw new DomainError('报名记录不存在', 404);
-  db.prepare('UPDATE roadshow_signups SET status = ?, updated_at = ? WHERE code = ?').run(s, nowIso(), row.code);
-  audit('roadshow', row.roadshow_id, `报名${s}`, actor, `${row.name} · ${row.phone}（${row.code}）`);
+  const text = clean(note, 300);
+  db.prepare('UPDATE roadshow_signups SET status = ?, admin_note = ?, reviewer = ?, updated_at = ? WHERE code = ?')
+    .run(s, text, actor, nowIso(), row.code);
+  audit('roadshow', row.roadshow_id, `报名${s}`, actor, `${row.name} · ${row.phone}（${row.code}）${text ? `；${text}` : ''}`);
   if (row.lead_id) {
     db.prepare('INSERT INTO lead_logs(lead_id, action, actor, detail, created_at) VALUES(?,?,?,?,?)')
       .run(row.lead_id, `报名${s}`, actor, `路演报名 ${row.code}`, nowIso());

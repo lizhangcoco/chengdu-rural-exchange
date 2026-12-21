@@ -1,0 +1,10 @@
+入口,手机端路由,提交接口,落库位置,后台维护入口,列表/详情,状态流转,处理说明,搜索/筛选,综合受理,结论
+资产上报,#/report,POST /api/assets/report,assets（+数据目录照片）,资产底册,有,待审核/已发布/已下架,审核说明+处理人,状态/类型/来源/街道/关键词,有(资产待审核),闭环
+场景「我要对接」,#/scene/:id,POST /api/scenes/:id/connect,leads+lead_logs,线索池,有,新线索/已联系/洽谈中/已签约/已放弃,跟进记录+责任人/下次动作,阶段/来源/关键词,有(线索待跟进),闭环
+路演报名,#/roadshow/:id,POST /api/roadshows/:id/signup,roadshow_signups+leads,路演活动→报名审核+线索池,有,待审核/已通过/已拒绝,审核说明+处理人,状态/类型/关键词,有(路演报名待审核),闭环
+服务代办/咨询申报,#/assist,POST /api/assist/tickets,tickets+ticket_logs,服务工单,有,待受理/已派单/处理中/已完成/已取消,派单+进度说明+申请人评价,状态/类型/关键词,有(工单待处理),闭环
+融资需求,#/assist,POST /api/assist/tickets(type=金融),tickets+ticket_logs,服务工单(金融类型)+金融产品,有,同上,同上,状态/类型/关键词,有(融资待处理),闭环
+全景拍摄申请,项目详情→申请拍摄,POST /api/panorama-requests,data/panorama-requests.json,拍摄需求,有,待受理/已联系/已排期/已完成/已取消,处理备注+处理人,状态/关键词,有(全景拍摄待受理),闭环
+全景素材上传,#/panorama/upload,POST /api/panorama/uploads,全景记录JSON+pending文件,全景素材,有,待审核/已通过/已驳回/已删除,审核说明,状态/关键词,有(全景素材待审核),闭环
+发布需求,#/demands,POST /api/demands,demands+demand_logs,机会清单,有,草稿/已发布/已下架,操作日志,状态/来源/关键词,有(需求待审核),闭环
+项目/机会在线对接/咨询,项目详情/机会详情,POST /api/inquiries,inquiries+leads,对接申请+线索池,有,待处理/已联系/已完成/已关闭,处理说明+处理人,状态/关键词,有(咨询待处理),闭环

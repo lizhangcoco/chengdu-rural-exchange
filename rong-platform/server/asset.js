@@ -358,7 +358,10 @@ export function adminDetail(code) {
     WHERE ap.asset_code = ? ORDER BY ap.created_at`).all(row.code);
   const scenes = db.prepare('SELECT id, code, name, status FROM scenes WHERE asset_code = ?').all(row.code);
   const logs = db.prepare("SELECT * FROM audit_logs WHERE entity = 'asset' AND entity_id = ? ORDER BY id DESC LIMIT 50").all(row.code);
-  return { ...rowPublic(row), ownerName: row.owner_name || '', contact: row.contact || '', phone: row.phone || '', note: row.note || '', links, scenes, logs };
+  return {
+    ...rowPublic(row), ownerName: row.owner_name || '', contact: row.contact || '', phone: row.phone || '',
+    note: row.note || '', adminNote: row.admin_note || '', reviewer: row.reviewer || '', links, scenes, logs
+  };
 }
 
 /**
@@ -437,16 +440,17 @@ export function adminSave(code, body = {}, actor = '平台管理员') {
   return adminDetail(cur.code);
 }
 
-/** 审核发布 / 下架 / 退回待审 */
-export function adminStatus(code, status, actor = '平台管理员') {
+/** 审核发布 / 下架 / 退回待审（可附审核说明与处理人） */
+export function adminStatus(code, status, actor = '平台管理员', note = '') {
   const s = clean(status, 10);
   if (!ASSET_STATUS.includes(s)) throw new DomainError('状态不合法（待审核/已发布/已下架）');
   const row = db.prepare('SELECT code, name, status FROM assets WHERE code = ?').get(String(code || ''));
   if (!row) throw new DomainError('资产不存在', 404);
-  db.prepare('UPDATE assets SET status = ?, updated_by = ?, updated_at = ? WHERE code = ?')
-    .run(s, actor, nowIso(), row.code);
+  const text = cleanMultiline(note, 500);
+  db.prepare('UPDATE assets SET status = ?, admin_note = ?, reviewer = ?, updated_by = ?, updated_at = ? WHERE code = ?')
+    .run(s, text, actor, actor, nowIso(), row.code);
   audit('asset', row.code, s === '已发布' ? '发布' : s === '已下架' ? '下架' : '退回待审', actor,
-    `${row.name}：${row.status} → ${s}`);
+    `${row.name}：${row.status} → ${s}${text ? `；${text}` : ''}`);
   return { ok: true, code: row.code, status: s, message: `已${s === '已发布' ? '发布' : s === '已下架' ? '下架' : '退回待审'}` };
 }
 

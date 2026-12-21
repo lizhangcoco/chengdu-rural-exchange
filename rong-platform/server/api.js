@@ -19,8 +19,9 @@ import * as roadshow from './roadshow.js';
 import * as lead from './lead.js';
 import * as assist from './assist.js';
 import { cockpit } from './cockpit.js';
+import { queueSummary, queueUpdate } from './queue.js';
 import {
-  requireAdmin, actorOf, rateLimit, clientIp, listAudit as listAuditLogs
+  requireAdmin, actorOf, rateLimit, clientIp, audit, listAudit as listAuditLogs
 } from './domain.js';
 
 const round = (n, d = 2) => (Number.isFinite(+n) ? +(+n).toFixed(d) : 0);
@@ -1401,9 +1402,13 @@ export const handlers = {
     const code = String(params.code || '').trim().toUpperCase();
     const status = String(body.status || '').trim();
     if (!['待处理', '已联系', '已完成', '已关闭'].includes(status)) return { __status: 400, error: '状态不合法' };
-    const info = db.prepare('UPDATE inquiries SET status = ?, admin_note = ?, updated_at = ? WHERE code = ?')
-      .run(status, String(body.note || '').slice(0, 500), new Date().toISOString(), code);
+    const old = db.prepare('SELECT status FROM inquiries WHERE code = ?').get(code);
+    const note = String(body.note || '').slice(0, 500);
+    const actor = adminActor(req, body);
+    const info = db.prepare('UPDATE inquiries SET status = ?, admin_note = ?, handler = ?, updated_at = ? WHERE code = ?')
+      .run(status, note, actor, new Date().toISOString(), code);
     if (!info.changes) return { __status: 404, error: '受理编号不存在' };
+    audit('inquiry', code, '状态变更', actor, `${old?.status || '—'} → ${status}${note ? `；${note}` : ''}`);
     return { ok: true, code, status, message: `已更新为「${status}」` };
   },
 
@@ -1485,6 +1490,7 @@ export const handlers = {
       r.source_note, new Date().toISOString(), actor, id
     );
     logDemand(id, action, actor, `${action}「${r.title}」${changed.length ? `：${changed.join('、')}` : ''}${old.status !== r.status ? `（状态 ${old.status} → ${r.status}）` : ''}`);
+    audit('demand', id, action, actor, `${r.title}${old.status !== r.status ? `：${old.status} → ${r.status}` : ''}`);
     return { ok: true, id, status: r.status, action, changed };
   },
 
@@ -1494,7 +1500,9 @@ export const handlers = {
     const old = db.prepare('SELECT id, title, status FROM demands WHERE id = ?').get(id);
     if (!old) return { __status: 404, error: '机会条目不存在' };
     db.prepare('DELETE FROM demands WHERE id = ?').run(id);
-    logDemand(id, '删除', adminActor(req, body), `删除「${old.title}」（原状态 ${old.status}）`);
+    const actor = adminActor(req, body);
+    logDemand(id, '删除', actor, `删除「${old.title}」（原状态 ${old.status}）`);
+    audit('demand', id, '删除', actor, `删除「${old.title}」（原状态 ${old.status}）`);
     return { ok: true, id, message: '已删除' };
   },
 
@@ -1671,15 +1679,24 @@ export const handlers = {
   },
   'POST /api/admin/panorama/submissions/:code/approve': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
-    return approveSubmission(params.code, { note: body?.note || '', actor: adminActor(req, body) });
+    const actor = adminActor(req, body);
+    const r = approveSubmission(params.code, { note: body?.note || '', actor });
+    audit('panorama', params.code, '通过', actor, `素材通过${body?.note ? `；${body.note}` : ''}`);
+    return r;
   },
   'POST /api/admin/panorama/submissions/:code/reject': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
-    return rejectSubmission(params.code, { note: body?.note || '', actor: adminActor(req, body), removeFiles: Boolean(body?.removeFiles) });
+    const actor = adminActor(req, body);
+    const r = rejectSubmission(params.code, { note: body?.note || '', actor, removeFiles: Boolean(body?.removeFiles) });
+    audit('panorama', params.code, '驳回', actor, `素材驳回${body?.note ? `；${body.note}` : ''}`);
+    return r;
   },
   'DELETE /api/admin/panorama/submissions/:code': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
-    return deleteSubmission(params.code, { actor: adminActor(req, body) });
+    const actor = adminActor(req, body);
+    const r = deleteSubmission(params.code, { actor });
+    audit('panorama', params.code, '删除', actor, '删除素材提交记录');
+    return r;
   },
   'GET /api/admin/panorama/entries': (q, params, body, req) => {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
@@ -1816,19 +1833,27 @@ export const handlers = {
   'POST /api/admin/tickets/:code/assign': adm((q, p, body, req) => assist.assignTicket(p.code, body, actorOf(req, body))),
   'POST /api/admin/tickets/:code/progress': adm((q, p, body, req) => assist.progressTicket(p.code, body, actorOf(req, body))),
 
-  /* -------- 后台：统一操作日志与待办汇总 -------- */
+  /* -------- 后台：统一操作日志与综合受理（待办） -------- */
   'GET /api/admin/audit-logs': adm((q) => ({
     items: listAuditLogs({ entity: q.entity || '', q: q.q || '', limit: Number(q.limit) || 80 })
   })),
-  'GET /api/admin/ops-summary': adm(() => ({
-    assetsPending: db.prepare("SELECT COUNT(*) c FROM assets WHERE status = '待审核'").get().c || 0,
-    scenesDraft: db.prepare("SELECT COUNT(*) c FROM scenes WHERE status = '草稿'").get().c || 0,
-    roadshowsOpen: db.prepare("SELECT COUNT(*) c FROM roadshows WHERE status = '报名中'").get().c || 0,
-    signupsPending: db.prepare("SELECT COUNT(*) c FROM roadshow_signups WHERE status = '待审核'").get().c || 0,
-    leadsNew: db.prepare("SELECT COUNT(*) c FROM leads WHERE stage = '新线索'").get().c || 0,
-    ticketsPending: db.prepare("SELECT COUNT(*) c FROM tickets WHERE status IN ('待受理','已派单')").get().c || 0,
-    ticketsDone: db.prepare("SELECT COUNT(*) c FROM tickets WHERE status = '已完成'").get().c || 0
-  })),
+  'GET /api/admin/ops-summary': adm(() => {
+    const q = queueSummary({ limit: 5 });
+    return {
+      /* 兼容既有回归口径 */
+      assetsPending: q.pending.byType.asset,
+      scenesDraft: q.pending.byType.scene,
+      roadshowsOpen: db.prepare("SELECT COUNT(*) c FROM roadshows WHERE status = '报名中'").get().c || 0,
+      signupsPending: q.pending.byType.signup,
+      leadsNew: q.pending.byType.lead,
+      ticketsPending: q.pending.byType.ticket,
+      ticketsDone: db.prepare("SELECT COUNT(*) c FROM tickets WHERE status = '已完成'").get().c || 0,
+      ...q
+    };
+  }),
+  'GET /api/admin/queue': adm((q) => queueSummary(q)),
+  'POST /api/admin/queue/:module/:key': adm((q, p, body, req) =>
+    queueUpdate(p.module, p.key, body || {}, actorOf(req, body))),
 
   'POST /api/admin/sync': (q, params, body, req) => {
     const token = req.headers['x-admin-token'];

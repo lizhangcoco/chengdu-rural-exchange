@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>前台填报—后台维护闭环审计与补齐 · 交付报告</title>
+<style>
+  :root { --ink:#152238; --muted:#5f6f86; --line:#e3e9f2; --brand:#0b3382; --bg:#f5f7fb; --ok:#1f7a45; --warn:#9a6208; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1080px; margin:0 auto; padding:28px 20px 60px; }
+  header.hero { background:linear-gradient(135deg,#0b3382,#1c58c9); color:#fff; border-radius:16px; padding:26px 28px; }
+  header.hero h1 { margin:0 0 6px; font-size:24px; }
+  header.hero p { margin:4px 0; color:#dbe6ff; }
+  h2 { font-size:19px; margin:34px 0 12px; padding-left:10px; border-left:4px solid var(--brand); }
+  h3 { font-size:15px; margin:18px 0 8px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:10px; margin:14px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card b { display:block; font-size:22px; line-height:1.3; }
+  .card span { color:var(--muted); font-size:12px; }
+  .card.ok b { color:var(--ok); }
+  .card.warn b { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:13px; }
+  th,td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { background:#f7f9fc; color:#465268; white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  .tbl-wrap { overflow-x:auto; }
+  code { background:#eef2f8; border-radius:4px; padding:1px 5px; font-size:12.5px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:#e8efff; color:#0b3382; }
+  .pill.ok { background:#e3f5e9; color:var(--ok); }
+  .pill.warn { background:#fff3df; color:var(--warn); }
+  ul,ol { padding-left:22px; }
+  li { margin:4px 0; }
+  .muted { color:var(--muted); }
+  .shots { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; margin-top:12px; }
+  .shot { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .shot a { display:block; }
+  .shot img { width:100%; height:auto; display:block; }
+  .shot div { padding:7px 9px; font-size:12px; color:var(--muted); }
+  .note { background:#fff8e8; border:1px solid #f0d9a8; border-radius:10px; padding:12px 14px; color:#6b4a08; }
+  footer { margin-top:36px; color:var(--muted); font-size:12px; }
+  @media (max-width:560px) {
+    .wrap { padding:16px 12px 40px; }
+    header.hero { padding:18px; }
+    header.hero h1 { font-size:19px; }
+    h2 { font-size:17px; }
+    table { font-size:12.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>前台填报 → 后台维护 闭环审计与补齐</h1>
+    <p>线上环境：<a style="color:#fff" href="http://203.25.223.8:8083/" target="_blank" rel="noopener">http://203.25.223.8:8083/</a> · 后台 <a style="color:#fff" href="http://203.25.223.8:8083/admin.html" target="_blank" rel="noopener">/admin.html</a>（沿用 x-admin-token + 操作人）</p>
+    <p>新入口：后台首个标签 <b>综合受理</b>；前台表单本身无变更，8082、9101 未动。</p>
+    <p>验收：既有回归 <b>37/37</b> · 表单闭环 E2E <b>53/53</b> · 计数一致性 <b>10/10</b> · 360/390/768/1440 无横向溢出</p>
+  </header>
+
+  <h2>一、结论</h2>
+  <div class="cards">
+    <div class="card ok"><b>9/9</b><span>前台可填报入口全部有落库与后台入口</span></div>
+    <div class="card"><b>0</b><span>“前台能提交、后台看不到”的断点</span></div>
+    <div class="card warn"><b>8</b><span>审计发现的统一处理/审计缺口，已全部补齐</span></div>
+    <div class="card ok"><b>37/37</b><span>既有交易口径回归</span></div>
+    <div class="card ok"><b>53/53</b><span>新表单闭环用例（生产环境实跑）</span></div>
+    <div class="card ok"><b>10/10</b><span>受理台卡片与各标签页计数一致</span></div>
+  </div>
+  <p>逐项核对资产上报、场景对接、路演报名、服务代办、融资需求、全景拍摄、全景素材、发布需求、在线对接/咨询共 9 个公开提交入口：<b>均能落库，后台均有列表、详情、状态流转与搜索</b>。原缺口集中在“分散在 13 个标签、缺少跨模块待办、部分模块变更未写统一日志、审核无处理说明”，本轮已补齐并上线。</p>
+
+  <h2>二、审计范围与逐项核对</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>前台入口</th><th>提交接口</th><th>落库</th><th>后台入口</th><th>列表/详情</th><th>状态流转</th><th>处理说明</th><th>搜索/筛选</th></tr></thead>
+    <tbody>
+      <tr><td>资产上报 <code>#/report</code></td><td>POST /api/assets/report</td><td>assets（照片在数据目录，鉴权访问）</td><td>资产底册</td><td>有</td><td>待审核/已发布/已下架</td><td>审核说明+处理人</td><td>状态/类型/来源/街道/关键词</td></tr>
+      <tr><td>场景「我要对接」</td><td>POST /api/scenes/:id/connect</td><td>leads + lead_logs</td><td>线索池</td><td>有</td><td>新线索/已联系/洽谈中/已签约/已放弃</td><td>跟进记录、责任人、下次动作</td><td>阶段/来源/关键词</td></tr>
+      <tr><td>路演报名</td><td>POST /api/roadshows/:id/signup</td><td>roadshow_signups + leads</td><td>路演活动 → 报名审核；线索池</td><td>有</td><td>待审核/已通过/已拒绝</td><td>审核说明+处理人</td><td>状态/类型/关键词</td></tr>
+      <tr><td>服务代办</td><td>POST /api/assist/tickets</td><td>tickets + ticket_logs</td><td>服务工单</td><td>有</td><td>待受理/已派单/处理中/已完成/已取消</td><td>派单、进度说明、评价</td><td>状态/类型/关键词</td></tr>
+      <tr><td>融资需求</td><td>POST /api/assist/tickets（type=金融）</td><td>tickets + ticket_logs</td><td>服务工单（金融）+ 金融产品</td><td>有</td><td>同上</td><td>同上</td><td>状态/类型/关键词</td></tr>
+      <tr><td>全景拍摄申请</td><td>POST /api/panorama-requests</td><td>data/panorama-requests.json</td><td>拍摄需求</td><td>有</td><td>待受理/已联系/已排期/已完成/已取消</td><td>处理备注+处理人</td><td>状态/关键词</td></tr>
+      <tr><td>全景素材上传</td><td>POST /api/panorama/uploads</td><td>全景记录 JSON + pending 文件</td><td>全景素材</td><td>有</td><td>待审核/已通过/已驳回/已删除</td><td>审核说明</td><td>状态/关键词</td></tr>
+      <tr><td>发布需求 <code>#/demands</code></td><td>POST /api/demands</td><td>demands + demand_logs（草稿待核验）</td><td>机会清单</td><td>有</td><td>草稿/已发布/已下架</td><td>操作日志</td><td>状态/来源/关键词</td></tr>
+      <tr><td>项目/机会在线对接/咨询</td><td>POST /api/inquiries</td><td>inquiries + leads</td><td>对接申请；线索池</td><td>有</td><td>待处理/已联系/已完成/已关闭</td><td>处理说明+处理人</td><td>状态/关键词</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">另核对后台自有表单（资产、场景、路演、机构、服务目录、金融产品、工单、线索），均为后台管理面，不属“公开填报”。</p>
+
+  <h2>三、发现的断点与补齐项</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>#</th><th>审计发现</th><th>影响</th><th>本轮补齐</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>后台 13 个标签按模块分散，没有跨模块待办视图</td><td>新提交需逐页翻找，容易漏办</td><td>新增首个标签「综合受理」：今日新增、待处理总数、10 个分类型卡片、跨模块最新提交（默认 20 条）</td></tr>
+      <tr><td>2</td><td>旧 ops-summary 只有 7 个固定计数，无今日、无最新列表、字段口径不全</td><td>无法掌握整体待办</td><td>改为 SQL 实时汇总：<code>GET /api/admin/queue</code>，含 10 类计数、今日新增、类型/状态/时间筛选与统一列表</td></tr>
+      <tr><td>3</td><td>咨询、需求、拍摄、素材的状态变更未写统一操作日志</td><td>操作无法追溯</td><td>全部补 <code>audit_logs</code> 留痕；素材/需求同时保留原有业务日志</td></tr>
+      <tr><td>4</td><td>资产审核只有状态，没有处理说明与处理人</td><td>审核依据缺失</td><td>assets 增加 <code>admin_note/reviewer</code>；资产详情新增「审核处理」卡；受理台可统一填写</td></tr>
+      <tr><td>5</td><td>路演报名审核无备注</td><td>拒绝原因无法留存</td><td>roadshow_signups 增加 <code>admin_note/reviewer</code>；报名审核弹窗可填说明</td></tr>
+      <tr><td>6</td><td>跨模块列表若直接展示手机号，暴露面过大</td><td>隐私风险</td><td>受理台统一脱敏（139****1234），完整号码保留在各业务标签页用于联系</td></tr>
+      <tr><td>7</td><td>已删除的全景素材仍会以“待审核”出现在待办</td><td>待办虚高</td><td>受理台过滤 deleted 记录，计数与素材标签页一致</td></tr>
+      <tr><td>8</td><td>后台标签多，窄屏下标签文字逐字换行</td><td>可读性差</td><td>标签改为自适应换行；手机输入 16px、控件 ≥40px，360/390/768 无横向溢出</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>四、综合受理 / 待办中心</h2>
+  <ul>
+    <li><b>入口</b>：<code>/admin.html</code> 首个标签「综合受理」，登录后默认打开。</li>
+    <li><b>卡片</b>：今日新增（前台原始提交）、待处理总数，以及资产待审核、路演报名待审核、线索待跟进、工单待处理、融资待处理、全景拍摄待受理、全景素材待审核、需求待审核、咨询待处理、场景待发布。卡片可点击直接筛选。</li>
+    <li><b>列表字段</b>：类型、标题/项目、提交人、电话（脱敏）、来源、提交时间、状态、处理人、处理说明；最新在前，默认 20 条（最多 60 条）。</li>
+    <li><b>筛选</b>：待处理/处理中/已完成/已关闭四段状态、模块类型、今日/近 7 天/近 30 天、关键词（标题/提交人/电话/来源/说明）。</li>
+    <li><b>处理</b>：点「处理」打开统一详情，选择该模块合法状态、填写处理说明后保存；即时刷新计数与列表，并同步到对应标签页；另可一键跳到业务标签页处理完整信息。</li>
+    <li><b>刷新</b>：加载即拉取，页面停留时每 30 秒轮询；弹窗打开、正在输入或页面隐藏时只更新内存数据不重绘，避免打断操作；切换筛选或保存后立即刷新。</li>
+    <li><b>口径</b>：卡片计数由 SQL 实时统计，与各标签页同源；今日新增只统计前台原始提交（线索由咨询/报名派生，不重复计入）；待处理总数为 10 个分项之和，同一事项在不同分项各计一次待办。</li>
+  </ul>
+
+  <h2>五、验收结果</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>项</th><th>方法</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>既有回归</td><td>37 项交易/驾驶舱/后台鉴权用例，部署后 + 清理后各跑一次</td><td><span class="pill ok">37/37 通过</span></td></tr>
+      <tr><td>表单闭环 E2E</td><td>生产环境逐个提交 9 个公开表单 → 受理台可见 → 改状态/写备注 → 公开端状态正确 → 计数回落 → 审计留痕</td><td><span class="pill ok">53/53 通过</span></td></tr>
+      <tr><td>计数一致性</td><td>受理台 10 个卡片 vs 资产/路演/线索/工单/拍摄/素材/需求/咨询/场景标签页</td><td><span class="pill ok">10/10 一致</span></td></tr>
+      <tr><td>30 秒轮询</td><td>页面停留 32 秒，统计受理台请求次数</td><td><span class="pill ok">1 次，时间戳刷新</span></td></tr>
+      <tr><td>手机/桌面</td><td>360×780、390×844、768×1024、1440×900 探针</td><td><span class="pill ok">scrollWidth = innerWidth，0 控制台错误</span></td></tr>
+      <tr><td>触控与字号</td><td>390 宽计算样式</td><td><span class="pill ok">输入/下拉 16px·44px，chip 40px</span></td></tr>
+      <tr><td>数据基线</td><td>部署前后对比</td><td>项目 244、公告 822、挂牌 13、成交 185、终止 46、其它 0、需求 8、咨询 1、资产 244，<b>无漂移</b></td></tr>
+      <tr><td>测试数据清理</td><td>验收后删除并复查公开端</td><td>资产/场景/路演/报名/线索/工单/需求/咨询/拍摄/素材测试记录全部删除；公开详情 404；全景条目恢复 5 条演示</td></tr>
+      <tr><td>其它服务</td><td>systemd 时间戳</td><td>8082 nginx 2026-12-18 20:15:08、9101 rong-platform 2026-12-20 20:48:57，<b>未动</b></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>E2E 覆盖的测试单号（已全部清理）</h3>
+  <p class="muted">资产 ZC000245 · 咨询 DJ202612213190 · 需求 #15 · 拍摄 PS202612219652 · 素材 P39Z23234A · 工单 GD202612210001 / GD202612210002 · 场景 CH202612210001 · 路演 LY202612210001 · 报名 BM202612210001 · 线索 XS202612210001—03。</p>
+
+  <h2>六、截图</h2>
+  <h3>综合受理（验收数据，测试记录带【测试】前缀）</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/01-综合受理-390.png" target="_blank"><img src="./截图/01-综合受理-390.png" loading="lazy" alt="综合受理 390" /></a><div>01 综合受理 · 390</div></div>
+    <div class="shot"><a href="./截图/02-综合受理-360.png" target="_blank"><img src="./截图/02-综合受理-360.png" loading="lazy" alt="综合受理 360" /></a><div>02 综合受理 · 360</div></div>
+    <div class="shot"><a href="./截图/03-综合受理-768.png" target="_blank"><img src="./截图/03-综合受理-768.png" loading="lazy" alt="综合受理 768" /></a><div>03 综合受理 · 768</div></div>
+    <div class="shot"><a href="./截图/04-综合受理-1440.png" target="_blank"><img src="./截图/04-综合受理-1440.png" loading="lazy" alt="综合受理 1440" /></a><div>04 综合受理 · 1440</div></div>
+    <div class="shot"><a href="./截图/05-受理详情弹窗-390.png" target="_blank"><img src="./截图/05-受理详情弹窗-390.png" loading="lazy" alt="受理详情弹窗" /></a><div>05 统一受理详情（状态+说明）· 390</div></div>
+  </div>
+  <h3>后台各模块维护入口</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/06-线索池-1440.png" target="_blank"><img src="./截图/06-线索池-1440.png" loading="lazy" alt="线索池" /></a><div>06 线索池（场景/项目/路演三来源）· 1440</div></div>
+    <div class="shot"><a href="./截图/07-服务工单-1440.png" target="_blank"><img src="./截图/07-服务工单-1440.png" loading="lazy" alt="服务工单" /></a><div>07 服务工单（含金融类型）· 1440</div></div>
+    <div class="shot"><a href="./截图/08-对接申请-390.png" target="_blank"><img src="./截图/08-对接申请-390.png" loading="lazy" alt="对接申请" /></a><div>08 对接申请 · 390</div></div>
+  </div>
+  <h3>测试数据清理后（线上当前状态）</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/09-清理后综合受理-390.png" target="_blank"><img src="./截图/09-清理后综合受理-390.png" loading="lazy" alt="清理后综合受理 390" /></a><div>09 清理后综合受理 · 390</div></div>
+    <div class="shot"><a href="./截图/10-清理后综合受理-1440.png" target="_blank"><img src="./截图/10-清理后综合受理-1440.png" loading="lazy" alt="清理后综合受理 1440" /></a><div>10 清理后综合受理 · 1440</div></div>
+  </div>
+
+  <h2>七、变更与回滚</h2>
+  <h3>变更文件（均已部署）</h3>
+  <ul>
+    <li><code>server/queue.js</code>（新增）：9 个模块的统一列表、计数、状态流转与审计分发。</li>
+    <li><code>server/api.js</code>：新增 <code>GET /api/admin/queue</code>、<code>POST /api/admin/queue/:module/:key</code>；ops-summary 兼容新口径；咨询/需求/素材操作补审计。</li>
+    <li><code>server/db.js</code>：幂等新增 assets / roadshow_signups 的 <code>admin_note</code>、<code>reviewer</code>，inquiries / demands 的 <code>handler</code>。</li>
+    <li><code>server/asset.js</code>：审核支持说明与处理人，详情返回审核信息。</li>
+    <li><code>server/roadshow.js</code>：报名审核支持说明与处理人。</li>
+    <li><code>server/panorama-request.js</code>：状态变更写入统一操作日志。</li>
+    <li><code>public/admin.html</code>：新增综合受理标签与 30 秒轮询；报名/资产审核说明；日志对象筛选；标签换行与窄屏适配。</li>
+  </ul>
+  <h3>回滚</h3>
+  <ul>
+    <li>代码包：<code>/root/rollback/rong-jiaoyi-pre-queue-20261221-174417.tar.gz</code>（231 MB，含运行目录）</li>
+    <li>数据库：<code>/root/rollback/rong-jiaoyi-pre-queue-20261221-174417-db.sqlite</code>（3.7 MB）</li>
+    <li>步骤：解包覆盖 <code>/srv/rong-jiaoyi</code> → <code>chown -R rongjy:rongjy</code> → <code>systemctl restart rong-jiaoyi</code>；数据库可直接替换为备份文件。</li>
+    <li>新增列与表均为 <code>CREATE ... IF NOT EXISTS</code> / <code>ALTER ... 捕获异常</code> 幂等迁移，回退代码不会破坏旧库。</li>
+  </ul>
+
+  <h2>八、边界说明</h2>
+  <ul>
+    <li>仅新增后台维护能力与统一受理，不改前台交易/竞价、不改现有 244 宗项目、822 条公告与 12/185/46/0 口径，不切同步源。</li>
+    <li>不新增公开个人电话；受理台手机号脱敏，完整号码仅后台业务标签页可见。</li>
+    <li>沿用现有 <code>x-admin-token</code> + 操作人，不引入完整 RBAC；所有新增/变更/审核均写操作日志。</li>
+    <li>本轮不包含多租户、API 网关、数据中台、等保、电子签、资金监管、AI、直播、3D、小程序。</li>
+    <li>测试记录均以【测试】前缀标记，验收后已删除；公开端不可见，遗留的全景测试申请一并清理。</li>
+  </ul>
+
+  <footer>交付目录：<code>表单闭环审计-交付/</code> · 对照表见同目录 <a href="./前后台对照表.csv">前后台对照表.csv</a> · 生成时间 2026-12-21</footer>
+</div>
+</body>
+</html>
