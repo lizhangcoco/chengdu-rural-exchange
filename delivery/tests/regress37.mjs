@@ -269,30 +269,34 @@ await check('项目详情包含坐标字段', async () => {
 });
 
 /* ---------- 本次上线新增：顶部导航展开 + 综合受理只读日报 ---------- */
-await check('首页导航 12 项 + 盘活驾驶舱下拉（仅此一个下拉），无「更多」', async () => {
+await check('首页导航 9 项 + 增值服务/盘活驾驶舱两个下拉，无「更多」', async () => {
   const r = await get('/');
   must(r.status === 200, `status=${r.status}`);
   const html = String(r.body);
   must(!html.includes('nav-more'), '仍存在 nav-more 下拉结构');
   must(!html.includes('更多 ▾'), '仍存在「更多」按钮');
   const nav = (html.match(/<nav class="nav" id="nav">([\s\S]*?)<\/nav>/) || [])[1] || '';
-  const menu = (nav.match(/<div class="nav-dd-menu"[\s\S]*?<\/div>/) || [])[0] || '';
   const grab = (s) => [...s.matchAll(/data-route="[^"]+"[^>]*>([^<]+)</g)].map((m) => m[1].trim());
-  const top = grab(nav.replace(menu, ''));
-  const want = ['首页', '交易项目', '资产底册', '场景库', '路演活动', '机会清单', '资源地图',
-    '全景看地', '服务代办', '政策法规', '办事指南', '投资主体'];
-  must(top.length === 12, `首排项数=${top.length}`);
+  const menus = [...nav.matchAll(/<div class="nav-dd-menu"[\s\S]*?<\/div>/g)].map((m) => m[0]);
+  must(menus.length === 2, `下拉数量=${menus.length}`);
+  must((nav.match(/class="nav-dd"/g) || []).length === 2, '下拉容器数量不为 2');
+  // 首排：去掉两个菜单后应剩 9 项，且三个栏目已收进「增值服务」
+  const top = grab(menus.reduce((acc, m) => acc.replace(m, ''), nav));
+  const want = ['首页', '交易项目', '资产底册', '机会清单', '资源地图', '全景看地', '政策法规', '办事指南', '投资主体'];
+  must(top.length === 9, `首排项数=${top.length}`);
   must(JSON.stringify(top) === JSON.stringify(want), `首排顺序不一致：${top.join(',')}`);
-  // 下拉：只有盘活驾驶舱一个，菜单含两项
-  must((nav.match(/class="nav-dd"/g) || []).length === 1, '下拉数量不为 1');
-  must(/id="navCockpit"/.test(nav) && /id="navCockpitMenu"/.test(nav), '缺少盘活驾驶舱下拉结构');
-  const menuLabels = grab(menu);
-  must(JSON.stringify(menuLabels) === JSON.stringify(['盘活驾驶舱', '盘活台账']), `菜单项=${menuLabels.join(',')}`);
-  must(/href="#\/cockpit"/.test(menu) && /href="#\/ledger"/.test(menu), '菜单链接不正确');
-  must(!top.includes('数据服务') && !menuLabels.includes('数据服务'), '导航里仍有「数据服务」');
+  must(/id="navValue"/.test(nav) && /id="navValueMenu"/.test(nav), '缺少「增值服务」下拉结构');
+  must(/id="navCockpit"/.test(nav) && /id="navCockpitMenu"/.test(nav), '缺少「盘活驾驶舱」下拉结构');
+  const valueMenu = menus.find((m) => m.includes('navValueMenu')) || '';
+  const cockpitMenu = menus.find((m) => m.includes('navCockpitMenu')) || '';
+  must(JSON.stringify(grab(valueMenu)) === JSON.stringify(['场景库', '路演活动', '服务代办']), `增值服务菜单=${grab(valueMenu).join(',')}`);
+  must(/href="#\/scenes"/.test(valueMenu) && /href="#\/roadshows"/.test(valueMenu) && /href="#\/assist"/.test(valueMenu), '增值服务菜单链接不正确');
+  must(JSON.stringify(grab(cockpitMenu)) === JSON.stringify(['盘活驾驶舱', '盘活台账']), `驾驶舱菜单=${grab(cockpitMenu).join(',')}`);
+  must(/href="#\/cockpit"/.test(cockpitMenu) && /href="#\/ledger"/.test(cockpitMenu), '驾驶舱菜单链接不正确');
+  must(!top.includes('数据服务'), '导航里仍有「数据服务」');
   must(html.includes('id="syncBadge">数据服务</a>'), '顶栏缺少「数据服务」入口');
   must(/footer[\s\S]*href="#\/status">数据服务</.test(html), '页脚缺少「数据服务」链接');
-  return `首排${top.length}项 + 下拉${menuLabels.length}项`;
+  return `首排${top.length}项 + 下拉2个(3+2)`;
 });
 
 await check('/api/digest 无 token 401、带 token 200 且字段完整', async () => {
