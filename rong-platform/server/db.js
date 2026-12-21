@@ -145,6 +145,157 @@ CREATE TABLE IF NOT EXISTS geo_logs (
 CREATE INDEX IF NOT EXISTS idx_geo_logs_project ON geo_logs(project_id);
 `);
 
+/* ------------------------------------------------------------------
+ * 最小闭环一期：资产底册 → 场景 → 路演 → 线索 → 服务工单 → 成交
+ * 全部 CREATE IF NOT EXISTS / ALTER 兜底，可重复执行；不改动既有项目与 KPI 表
+ * ------------------------------------------------------------------ */
+db.exec(`
+/* 资产底册：一宗一资产（项目为空亦可，如公开上报的闲置资源） */
+CREATE TABLE IF NOT EXISTS assets (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  street_code TEXT, street TEXT, village TEXT, address TEXT,
+  area REAL, area_unit TEXT,
+  owner_name TEXT, owner_type TEXT,
+  is_idle TEXT DEFAULT '闲置',
+  facility_type TEXT,
+  lng REAL, lat REAL,
+  source TEXT DEFAULT '后台新增',
+  status TEXT DEFAULT '待审核',
+  contact TEXT, phone TEXT,
+  images TEXT, note TEXT,
+  report_code TEXT,
+  created_by TEXT, updated_by TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status);
+CREATE INDEX IF NOT EXISTS idx_assets_type ON assets(type);
+CREATE INDEX IF NOT EXISTS idx_assets_street ON assets(street_code);
+
+/* 资产 ↔ 项目编号：一个资产可合并多个 xmbh，一个项目只归属一个资产 */
+CREATE TABLE IF NOT EXISTS asset_projects (
+  asset_code TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  xmbh TEXT, xmname TEXT,
+  link_type TEXT DEFAULT '存量迁移',
+  created_at TEXT,
+  PRIMARY KEY (asset_code, project_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_asset_projects_pid ON asset_projects(project_id);
+CREATE INDEX IF NOT EXISTS idx_asset_projects_xmbh ON asset_projects(xmbh);
+
+/* 场景库（招商一页纸 / 可转发 H5） */
+CREATE TABLE IF NOT EXISTS scenes (
+  id TEXT PRIMARY KEY, code TEXT,
+  name TEXT NOT NULL, type TEXT,
+  street_code TEXT, street TEXT, village TEXT, address TEXT,
+  area REAL, area_unit TEXT, industry TEXT,
+  invest_scale TEXT, return_model TEXT, policy_pack TEXT, surround TEXT,
+  contact TEXT, phone TEXT,
+  images TEXT, panorama_url TEXT, lng REAL, lat REAL,
+  asset_code TEXT, project_id TEXT,
+  status TEXT DEFAULT '草稿', publish_at TEXT,
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_scenes_code ON scenes(code);
+CREATE INDEX IF NOT EXISTS idx_scenes_status ON scenes(status);
+CREATE INDEX IF NOT EXISTS idx_scenes_type ON scenes(type);
+
+/* 路演活动 */
+CREATE TABLE IF NOT EXISTS roadshows (
+  id TEXT PRIMARY KEY, code TEXT,
+  title TEXT NOT NULL, type TEXT,
+  start_at TEXT, end_at TEXT, place TEXT, online_url TEXT,
+  agenda TEXT, scene_ids TEXT, cover TEXT,
+  material_url TEXT, replay_url TEXT,
+  status TEXT DEFAULT '草稿',
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_roadshows_code ON roadshows(code);
+CREATE INDEX IF NOT EXISTS idx_roadshows_status ON roadshows(status);
+
+CREATE TABLE IF NOT EXISTS roadshow_signups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT, roadshow_id TEXT, name TEXT, org TEXT, phone TEXT,
+  people INTEGER DEFAULT 1, remark TEXT,
+  status TEXT DEFAULT '待审核', lead_id TEXT, ip_hash TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_signups_code ON roadshow_signups(code);
+CREATE INDEX IF NOT EXISTS idx_signups_roadshow ON roadshow_signups(roadshow_id);
+
+/* 线索池 / 招商工作台（仅后台可见） */
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY, code TEXT,
+  name TEXT, phone TEXT, org TEXT,
+  source TEXT, source_ref TEXT, source_name TEXT,
+  asset_code TEXT, project_id TEXT, scene_id TEXT, roadshow_id TEXT,
+  stage TEXT DEFAULT '新线索', owner TEXT,
+  next_action TEXT, next_at TEXT, note TEXT,
+  created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_code ON leads(code);
+CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage);
+CREATE INDEX IF NOT EXISTS idx_leads_source ON leads(source);
+
+CREATE TABLE IF NOT EXISTS lead_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id TEXT, action TEXT, actor TEXT, detail TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_lead_logs_lead ON lead_logs(lead_id);
+
+/* 服务机构 / 服务目录 / 工单 / 金融产品 */
+CREATE TABLE IF NOT EXISTS service_orgs (
+  id TEXT PRIMARY KEY, name TEXT, type TEXT, intro TEXT,
+  contact TEXT, phone TEXT, area TEXT,
+  status TEXT DEFAULT '已入驻',
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS service_items (
+  id TEXT PRIMARY KEY, org_id TEXT, name TEXT, category TEXT,
+  price TEXT, duration TEXT, intro TEXT,
+  status TEXT DEFAULT '上架',
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_service_items_org ON service_items(org_id);
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id TEXT PRIMARY KEY, code TEXT,
+  type TEXT, title TEXT, detail TEXT,
+  applicant TEXT, phone TEXT,
+  org_id TEXT, assignee TEXT,
+  asset_code TEXT, project_id TEXT, scene_id TEXT, lead_id TEXT,
+  status TEXT DEFAULT '待受理',
+  progress TEXT, rating INTEGER, comment TEXT,
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_code ON tickets(code);
+CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
+CREATE INDEX IF NOT EXISTS idx_tickets_lead ON tickets(lead_id);
+
+CREATE TABLE IF NOT EXISTS ticket_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id TEXT, action TEXT, actor TEXT, detail TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_logs_ticket ON ticket_logs(ticket_id);
+
+CREATE TABLE IF NOT EXISTS finance_products (
+  id TEXT PRIMARY KEY, name TEXT, org TEXT,
+  amount_range TEXT, rate TEXT, term TEXT, guarantee TEXT, tags TEXT,
+  status TEXT DEFAULT '上架',
+  created_by TEXT, updated_by TEXT, created_at TEXT, updated_at TEXT
+);
+
+/* 统一操作日志：资产/场景/路演/线索/工单/金融等所有后台写操作 */
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entity TEXT, entity_id TEXT, action TEXT, actor TEXT, detail TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+`);
+
 /* 迁移：源站原文地址（早期库无此列） */
 try { db.exec('ALTER TABLE projects ADD COLUMN source_url TEXT'); } catch { /* 已存在 */ }
 try { db.exec('ALTER TABLE projects ADD COLUMN sync_hash TEXT'); } catch { /* 已存在 */ }

@@ -11,6 +11,8 @@ import { rawRequest } from './http.js';
 import { handleTileRequest } from './tianditu.js';
 import { checkRate, createSubmission, saveEntry, parseMultipart, resolveSubmissionImage } from './panorama.js';
 import { execFile } from 'node:child_process';
+import { ensureAssetMigration, createReport as createAssetReport, resolveAssetPhoto } from './asset.js';
+import { rateLimit } from './domain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = path.join(config.dbFile, '..', 'cache', 'img');
@@ -203,6 +205,38 @@ async function handleAdminImage(req, res, url) {
   return fs.createReadStream(hit.file).pipe(res);
 }
 
+/* ---------------- 资产上报（multipart，最多 3 张现场照片） ---------------- */
+async function handleAssetReport(req, res) {
+  const rate = rateLimit(clientIp(req), 'asset-report', 5);
+  if (!rate.ok) {
+    res.setHeader('Retry-After', String(rate.retryAfter));
+    return json(res, 429, { error: `提交过于频繁，请约 ${Math.ceil(rate.retryAfter / 60)} 分钟后再试` });
+  }
+  const form = await readMultipart(req, res, 20 * 1024 * 1024);
+  if (!form) return;
+  try {
+    json(res, 200, createAssetReport({ fields: form.fields, files: form.files, ip: clientIp(req) }));
+  } catch (e) {
+    json(res, e.status || 400, { error: e.message || '提交失败' });
+  }
+}
+
+/* 资产照片：已发布公开；待审/下架仅后台可见 */
+function serveAssetPhoto(req, res, url) {
+  const file = decodeURIComponent(url.pathname.split('/').pop() || '');
+  const hit = resolveAssetPhoto(file);
+  if (!hit) return send(res, 404, 'Not Found');
+  if (hit.status !== '已发布' && req.headers['x-admin-token'] !== config.adminToken) {
+    return send(res, 403, 'Forbidden');
+  }
+  res.writeHead(200, {
+    'Content-Type': hit.mime,
+    'Cache-Control': hit.status === '已发布' ? 'public, max-age=86400' : 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  return fs.createReadStream(hit.file).pipe(res);
+}
+
 async function handleApi(req, res, url) {
   const found = dispatch(req.method, url.pathname, Object.fromEntries(url.searchParams), null, req);
   if (!found) return send(res, 404, JSON.stringify({ error: '接口不存在' }), { 'Content-Type': MIME['.json'] });
@@ -256,6 +290,8 @@ const server = http.createServer(async (req, res) => {
       return await handleTileRequest(res, url.pathname.split('/').slice(3));
     }
     if (url.pathname === '/api/panorama/uploads' && req.method === 'POST') return await handlePublicUpload(req, res);
+    if (url.pathname === '/api/assets/report' && req.method === 'POST') return await handleAssetReport(req, res);
+    if (url.pathname.startsWith('/api/assets/photo/')) return serveAssetPhoto(req, res, url);
     if (url.pathname === '/api/admin/panorama/upload' && req.method === 'POST') return await handleAdminUpload(req, res);
     if (url.pathname.startsWith('/api/admin/panorama/image/')) return await handleAdminImage(req, res, url);
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
@@ -331,6 +367,12 @@ async function pollOnce() {
 loadSeed();
 const streetFixed = repairStreetCodes();
 if (streetFixed) console.log(`[修复] 街道归属补全 ${streetFixed} 个项目`);
+try {
+  const migrated = ensureAssetMigration();
+  if (migrated.created) console.log(`[资产] 存量项目迁移新增 ${migrated.created} 宗，累计 ${migrated.total} 宗`);
+} catch (e) {
+  console.error('[资产] 存量迁移失败', e.message);
+}
 
 server.listen(config.port, config.host, async () => {
   console.log(`成都农交所天府新区数智招商综合服务平台已启动：http://${config.host}:${config.port}`);

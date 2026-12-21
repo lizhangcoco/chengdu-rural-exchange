@@ -15,6 +15,7 @@ export async function render(view, { params, state }) {
     return;
   }
   const pano = matchPanorama(panoData, p);
+  const asset = await get(`/assets/by-project/${encodeURIComponent(p.zcfxxid)}`).catch(() => null);
   document.title = `${p.xmname} · 成都农交所天府新区数智招商综合服务平台`;
   const d = p.detail || {};
   const parcels = d.parcels || [];
@@ -71,6 +72,7 @@ export async function render(view, { params, state }) {
                 <tr><th>坐落</th><td>${esc(p.address || '—')}${p.geo ? `<span class="muted small">（${p.geo.precision === 'manual' ? '坐标已人工校准' : p.geo.precision === 'community' ? '坐标为社区级近似' : '坐标为街道中心，位置待核'}）</span>` : ''}
                   <div class="loc-map-link">
                     <a class="btn btn-ghost btn-sm" href="#/map?project=${encodeURIComponent(p.zcfxxid)}">在地图上查看</a>
+                    ${asset?.item ? `<a class="btn btn-ghost btn-sm" href="#/asset/${encodeURIComponent(asset.item.code)}">资产底册 ${esc(asset.item.code)}</a>` : ''}
                     ${pano ? `<a class="btn btn-ghost btn-sm" href="#/panorama/${encodeURIComponent(p.zcfxxid)}">全景看地</a>` : ''}
                     <button type="button" class="btn btn-ghost btn-sm" id="applyPano">申请全景拍摄</button>
                     ${p.geo ? '' : '<span class="muted small">暂无坐标，将定位到街道中心并标注“位置待核”</span>'}

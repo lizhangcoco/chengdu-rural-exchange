@@ -214,6 +214,8 @@ export async function render(view, { state, query }) {
 
   const screen = document.getElementById('mapScreen');
   const L = await loadLeaflet();
+  /* 路由已切走时容器不存在，直接结束，避免 Leaflet 抛 “Map container not found” */
+  if (!document.getElementById('tdtMap')) return null;
 
   const map = L.map('tdtMap', {
     zoomControl: false,

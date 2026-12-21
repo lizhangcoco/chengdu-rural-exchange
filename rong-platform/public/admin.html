@@ -72,6 +72,22 @@
     .badge.gp-street { background:#fff3df; color:#9a6208; }
     .badge.gp-manual { background:#e8efff; color:#0b3382; }
     .badge.gp-none { background:#f1f3f6; color:#6b7a90; }
+    /* 最小闭环：通用表格与状态徽标 */
+    .tbl-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:#fff; }
+    .tbl { width:100%; border-collapse:collapse; font-size:13px; min-width:720px; }
+    .tbl th, .tbl td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    .tbl th { background:#f7f9fc; font-weight:600; color:#465268; white-space:nowrap; }
+    .tbl tr:last-child td { border-bottom:0; }
+    .tbl .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .tbl .acts { display:flex; flex-wrap:nowrap; gap:6px; }
+    .tbl .acts .btn, .tbl .badge { white-space:nowrap; }
+    .badge.gn { background:#e3f5e9; color:#1f7a45; }
+    .badge.gd { background:#fff3df; color:#9a6208; }
+    .badge.gr { background:#f1f3f6; color:#6b7a90; }
+    .badge.gb { background:#e8efff; color:#0b3382; }
+    .mini { font-size:12px; color:var(--muted); }
+    .split2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media (max-width:820px) { .split2 { grid-template-columns:1fr; } }
     .pano-toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
     .pano-toolbar .grow { flex:1; }
     .pano-card { padding:0; overflow:hidden; }
@@ -179,6 +195,14 @@
       <button class="btn" data-tab="geo">坐标修正</button>
       <button class="btn" data-tab="panorama">全景素材</button>
       <button class="btn" data-tab="panoReq">拍摄需求</button>
+      <button class="btn" data-tab="assets">资产底册</button>
+      <button class="btn" data-tab="scenes">场景库</button>
+      <button class="btn" data-tab="roadshows">路演活动</button>
+      <button class="btn" data-tab="leads">线索池</button>
+      <button class="btn" data-tab="orgs">服务机构</button>
+      <button class="btn" data-tab="tickets">服务工单</button>
+      <button class="btn" data-tab="finance">金融产品</button>
+      <button class="btn" data-tab="audit">操作日志</button>
     </div>
 
     <div id="panel"></div>
@@ -1245,11 +1269,840 @@
       });
     }
 
+    /* ================= 最小闭环一期后台：资产 / 场景 / 路演 / 线索 / 服务 / 金融 ================= */
+    let typeFilter = '';
+    const ASSET_TYPES = ['闲置养殖场房', '空闲设施农用地', '集体经营性资产', '其他'];
+    const SCENE_TYPES = ['种植养殖', '设施农业', '冷链加工', '民宿文旅', '商贸服务', '仓储物流', '其他'];
+    const ROADSHOW_TYPES = ['创客分享', '金融助力', '场景发布', '资源推介'];
+    const TICKET_TYPES = ['咨询', '代办', '评估', '法律', '金融'];
+    const LEAD_STAGES = ['新线索', '已联系', '洽谈中', '已签约', '已放弃'];
+    const STATUS_CLS = {
+      待审核: 'gd', 已发布: 'gn', 已下架: 'gr', 草稿: 'gd', 报名中: 'gn', 已结束: 'gr',
+      待受理: 'gd', 已派单: 'gb', 处理中: 'gb', 已完成: 'gn', 已取消: 'gr',
+      待审核报名: 'gd', 已通过: 'gn', 已拒绝: 'gr', 已入驻: 'gn', 上架: 'gn', 下架: 'gr',
+      新线索: 'gb', 已联系: 'gb', 洽谈中: 'gd', 已签约: 'gn', 已放弃: 'gr'
+    };
+    const badge = (s) => `<span class="badge ${STATUS_CLS[s] || ''}">${esc(s || '—')}</span>`;
+    const v = (id) => ($(id)?.value ?? '').trim();
+    const jpost = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
+    const streetOptions = (selected) => GEO_STREETS.map(([c, n]) => `<option value="${c}" ${selected === c ? 'selected' : ''}>${n}</option>`).join('');
+    const splitLines = (s) => String(s || '').split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+    const numText = (n, u = '') => (n === null || n === undefined || n === '' ? '—' : `${n}${u ? ` ${u}` : ''}`);
+
+    /* ---------------- 资产底册 ---------------- */
+    async function loadAssets() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(typeFilter ? { type: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/assets${qs.toString() ? `?${qs}` : ''}`);
+        const st = data.stats || {};
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${st.all || 0}</b><span>全部资产</span></div>
+            ${['待审核', '已发布', '已下架'].map((s) => `<div class="stat"><b>${st[s] || 0}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', '待审核', '已发布', '已下架'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部状态'}</button>`).join('')}
+            <select class="input" id="aType" style="width:150px">
+              <option value="">全部类型</option>
+              ${ASSET_TYPES.map((t) => `<option ${typeFilter === t ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+            <input class="input" id="aq" placeholder="搜索名称 / 资产码 / 地址 / 权属 / 电话" value="${esc(q)}" style="flex:1;min-width:180px" />
+            <button class="btn btn-primary" id="aAdd">新增资产</button>
+            <button class="btn" id="aSync">同步存量项目</button>
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>资产码</th><th>名称 / 位置</th><th>类型</th><th class="num">面积</th><th>状态</th><th class="num">关联项目</th><th class="num">场景</th><th>操作</th></tr></thead>
+            <tbody>
+              ${data.items.map((a) => `<tr data-code="${esc(a.code)}">
+                <td class="mini">${esc(a.code)}</td>
+                <td><b>${esc(a.name)}</b><div class="mini">${esc(a.street || '')} ${esc(a.village || '')}${a.source === '公开上报' ? ' · 公众上报' : ''}</div></td>
+                <td>${esc(a.type)}</td>
+                <td class="num">${numText(a.area, a.areaUnit)}</td>
+                <td>${badge(a.status)}</td>
+                <td class="num">${a.projectCount}</td>
+                <td class="num">${a.sceneCount}</td>
+                <td><div class="acts">
+                  <button class="btn btn-sm" data-act="detail">详情</button>
+                  <button class="btn btn-sm" data-act="edit">编辑</button>
+                  <button class="btn btn-sm" data-act="link">合并项目</button>
+                  <button class="btn btn-sm" data-act="${a.status === '已发布' ? 'down' : 'up'}">${a.status === '已发布' ? '下架' : '发布'}</button>
+                  ${a.source === '存量迁移' ? '' : '<button class="btn btn-sm" data-act="del">删除</button>'}
+                </div></td>
+              </tr>`).join('')}
+            </tbody></table></div>` : '<div class="empty">暂无资产</div>'}
+        `;
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadAssets(); }));
+        box.querySelector('#aType').addEventListener('change', (e) => { typeFilter = e.target.value; loadAssets(); });
+        box.querySelector('#aq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadAssets(); } });
+        box.querySelector('#aAdd').addEventListener('click', () => openAssetForm(null));
+        box.querySelector('#aSync').addEventListener('click', async () => {
+          try {
+            const r = await jpost('/api/admin/assets/migrate');
+            toast(r.message || '同步完成');
+            loadAssets();
+          } catch (e) { toast(e.message, true); }
+        });
+        box.querySelectorAll('tr[data-code]').forEach((tr) => {
+          const code = tr.dataset.code;
+          const item = data.items.find((x) => x.code === code);
+          tr.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+            const act = b.dataset.act;
+            if (act === 'detail') return openAssetDetail(code);
+            if (act === 'edit') return openAssetForm(item);
+            if (act === 'link') return openAssetLink(code, item.name);
+            if (act === 'del') {
+              if (!confirm(`确认删除资产「${item.name}」？`)) return;
+              try { await api(`/api/admin/assets/${encodeURIComponent(code)}`, { method: 'DELETE' }); toast('已删除'); loadAssets(); }
+              catch (e) { toast(e.message, true); }
+              return;
+            }
+            try {
+              const r = await jpost(`/api/admin/assets/${encodeURIComponent(code)}/status`, { status: act === 'up' ? '已发布' : '已下架' });
+              toast(r.message || '已更新');
+              loadAssets();
+            } catch (e) { toast(e.message, true); }
+          }));
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function openAssetForm(item) {
+      const it = item || {};
+      openModal(item ? `编辑资产 ${it.code}` : '新增资产', `
+        <div class="grid">
+          <div class="field full"><label>资产名称 *</label><input class="input" id="afName" value="${esc(it.name || '')}" /></div>
+          <div class="field"><label>资产类型 *</label><select class="input" id="afType">${ASSET_TYPES.map((t) => `<option ${it.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>状态</label><select class="input" id="afStatus">${['待审核', '已发布', '已下架'].map((s) => `<option ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>所在街道 *</label><select class="input" id="afStreet">${streetOptions(it.streetCode)}</select></div>
+          <div class="field"><label>村 / 社区</label><input class="input" id="afVillage" value="${esc(it.village || '')}" /></div>
+          <div class="field full"><label>坐落地址</label><input class="input" id="afAddress" value="${esc(it.address || '')}" /></div>
+          <div class="field"><label>面积</label><input class="input" id="afArea" value="${esc(it.area ?? '')}" inputmode="decimal" /></div>
+          <div class="field"><label>面积单位</label><select class="input" id="afUnit">${['亩', '㎡'].map((u) => `<option ${it.areaUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+          <div class="field"><label>闲置状态</label><select class="input" id="afIdle">${['闲置', '部分闲置', '在用'].map((s) => `<option ${it.isIdle === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>设施类型</label><input class="input" id="afFacility" value="${esc(it.facilityType || '')}" /></div>
+          <div class="field"><label>权属单位</label><input class="input" id="afOwner" value="${esc(it.ownerName || '')}" /></div>
+          <div class="field"><label>权属类型</label><select class="input" id="afOwnerType">${['村集体', '组集体', '街道代管', '其他'].map((s) => `<option ${it.ownerType === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>联系人</label><input class="input" id="afContact" value="${esc(it.contact || '')}" /></div>
+          <div class="field"><label>联系电话</label><input class="input" id="afPhone" value="${esc(it.phone || '')}" /></div>
+          <div class="field"><label>经度</label><input class="input" id="afLng" value="${esc(it.lng ?? '')}" inputmode="decimal" /></div>
+          <div class="field"><label>纬度</label><input class="input" id="afLat" value="${esc(it.lat ?? '')}" inputmode="decimal" /></div>
+          <div class="field full"><label>说明 / 审核备注</label><textarea id="afNote">${esc(it.note || '')}</textarea></div>
+          <div class="field full"><label>图片地址（每行一个，可留空）</label><textarea id="afImages" placeholder="/api/assets/photo/ZC000001-1.jpg">${esc((it.images || []).join('\n'))}</textarea></div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="afSave">保存</button>');
+      $('afSave').addEventListener('click', async () => {
+        const body = {
+          name: v('afName'), type: v('afType'), status: v('afStatus'), street: v('afStreet'),
+          village: v('afVillage'), address: v('afAddress'), area: v('afArea'), areaUnit: v('afUnit'),
+          isIdle: v('afIdle'), facilityType: v('afFacility'), ownerName: v('afOwner'), ownerType: v('afOwnerType'),
+          contact: v('afContact'), phone: v('afPhone'), lng: v('afLng'), lat: v('afLat'),
+          note: v('afNote'), images: splitLines(v('afImages'))
+        };
+        try {
+          await (item ? jpost(`/api/admin/assets/${encodeURIComponent(it.code)}`, body) : jpost('/api/admin/assets', body));
+          toast('已保存');
+          closeModal();
+          loadAssets();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    async function openAssetDetail(code) {
+      try {
+        const d = await api(`/api/admin/assets/${encodeURIComponent(code)}`);
+        openModal(`资产 ${d.code}`, `
+          <div class="card">
+            <div class="top"><b>${esc(d.name)}</b><span>${badge(d.status)} ${esc(d.type)}</span></div>
+            <div class="mini" style="margin-top:6px">${esc(d.street || '')} ${esc(d.village || '')} ${esc(d.address || '')} · ${numText(d.area, d.areaUnit)} · ${esc(d.isIdle || '')} · ${esc(d.facilityType || '')}</div>
+            <div class="mini" style="margin-top:4px">权属：${esc(d.ownerName || '—')}（${esc(d.ownerType || '—')}） · 联系人：${esc(d.contact || '—')} ${esc(d.phone || '')}</div>
+            <div class="mini" style="margin-top:4px">来源：${esc(d.source)} · 上报人：${esc(d.createdBy || '')} · 更新：${timeText(d.updatedAt)}</div>
+            ${d.note ? `<div class="mini" style="margin-top:6px">说明：${esc(d.note)}</div>` : ''}
+            ${(d.images || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${d.images.map((u) => `<img data-src="${esc(u)}" style="width:118px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" alt="资产照片" />`).join('')}</div>` : ''}
+          </div>
+          <div class="card"><b>关联项目（${d.links.length}）</b>
+            ${d.links.length ? `<div class="tbl-wrap" style="margin-top:8px"><table class="tbl" style="min-width:520px"><thead><tr><th>项目编号</th><th>项目名称</th><th>关联方式</th><th>操作</th></tr></thead><tbody>
+              ${d.links.map((l) => `<tr><td class="mini">${esc(l.xmbh || l.project_id)}</td><td>${esc(l.xmname || '')}</td><td>${esc(l.link_type || '')}</td><td><button class="btn btn-sm" data-unlink="${esc(l.project_id)}">解除</button></td></tr>`).join('')}
+            </tbody></table></div>` : '<div class="mini" style="margin-top:6px">暂无关联项目</div>'}
+          </div>
+          ${d.scenes.length ? `<div class="card"><b>关联场景（${d.scenes.length}）</b><div class="mini" style="margin-top:6px">${d.scenes.map((s) => `${esc(s.name)}（${esc(s.status)}）`).join('、')}</div></div>` : ''}
+          <div class="card"><b>操作日志</b><div class="mini" style="margin-top:6px;line-height:1.9">${(d.logs || []).map((l) => `${timeText(l.created_at)} · ${esc(l.actor)} · ${esc(l.action)} · ${esc(l.detail || '')}`).join('<br>') || '暂无'}</div></div>`,
+          '<button class="btn" data-close>关闭</button>');
+        $('modalRoot').querySelectorAll('img[data-src]').forEach(loadPanoImg);
+        $('modalRoot').querySelectorAll('[data-unlink]').forEach((b) => b.addEventListener('click', async () => {
+          if (!confirm('确认解除该项目的关联？')) return;
+          try {
+            await jpost(`/api/admin/assets/${encodeURIComponent(code)}/unlink`, { projectId: b.dataset.unlink });
+            toast('已解除');
+            openAssetDetail(code);
+            loadAssets();
+          } catch (e) { toast(e.message, true); }
+        }));
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function openAssetLink(code, name) {
+      openModal(`合并项目编号到资产：${name}`, `
+        <div class="field"><label>按项目名称 / 编号 / 街道搜索</label>
+          <div style="display:flex;gap:8px"><input class="input" id="lkQ" style="flex:1" placeholder="如 xmbh 或项目名称" /><button class="btn" id="lkSearch">搜索</button></div>
+        </div>
+        <div id="lkList" style="margin-top:12px"></div>`,
+        '<button class="btn" data-close>关闭</button>');
+      const render = async (kw = '') => {
+        const data = await api(`/api/admin/projects?q=${encodeURIComponent(kw)}&limit=20`);
+        $('lkList').innerHTML = data.items.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:560px"><thead><tr><th>项目编号</th><th>名称</th><th>当前资产</th><th>操作</th></tr></thead><tbody>
+          ${data.items.map((p) => `<tr><td class="mini">${esc(p.xmbh || p.id)}</td><td>${esc(p.name)}</td><td class="mini">${esc(p.assetCode || '未关联')}</td>
+            <td><button class="btn btn-sm btn-primary" data-link="${esc(p.xmbh || p.id)}">合并到此资产</button></td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="mini">没有匹配的项目</div>';
+        $('lkList').querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            const r = await jpost(`/api/admin/assets/${encodeURIComponent(code)}/link`, { xmbh: b.dataset.link });
+            toast(`已合并 ${r.moved} 条挂牌记录`);
+            loadAssets();
+            render($('lkQ').value.trim());
+          } catch (e) { toast(e.message, true); b.disabled = false; }
+        }));
+      };
+      $('lkSearch').addEventListener('click', () => render($('lkQ').value.trim()));
+      $('lkQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') render($('lkQ').value.trim()); });
+      await render('');
+    }
+
+    /* ---------------- 场景库 ---------------- */
+    async function loadScenes() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(typeFilter ? { type: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/scenes${qs.toString() ? `?${qs}` : ''}`);
+        const st = data.stats || {};
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${st.all || 0}</b><span>全部场景</span></div>
+            ${['草稿', '已发布', '已下架'].map((s) => `<div class="stat"><b>${st[s] || 0}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', '草稿', '已发布', '已下架'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部状态'}</button>`).join('')}
+            <select class="input" id="scType" style="width:140px"><option value="">全部类型</option>${SCENE_TYPES.map((t) => `<option ${typeFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <input class="input" id="scq" placeholder="搜索场景名称 / 编码 / 地址" value="${esc(q)}" style="flex:1;min-width:180px" />
+            <button class="btn btn-primary" id="scAdd">新建场景</button>
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>场景码</th><th>名称 / 位置</th><th>类型</th><th class="num">面积</th><th>状态</th><th class="num">线索</th><th class="num">路演</th><th>操作</th></tr></thead>
+            <tbody>${data.items.map((s) => `<tr data-id="${esc(s.id)}">
+              <td class="mini">${esc(s.code)}</td>
+              <td><b>${esc(s.name)}</b><div class="mini">${esc(s.street || '')} ${esc(s.village || '')}</div></td>
+              <td>${esc(s.type)}</td>
+              <td class="num">${numText(s.area, s.areaUnit)}</td>
+              <td>${badge(s.status)}</td>
+              <td class="num">${s.leadCount}</td>
+              <td class="num">${s.roadshowCount}</td>
+              <td><div class="acts">
+                <button class="btn btn-sm" data-act="edit">编辑</button>
+                <a class="btn btn-sm" href="./index.html#/scene/${encodeURIComponent(s.id)}" target="_blank">H5</a>
+                <button class="btn btn-sm" data-act="${s.status === '已发布' ? 'down' : 'up'}">${s.status === '已发布' ? '下架' : '发布'}</button>
+                <button class="btn btn-sm" data-act="del">删除</button>
+              </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无场景，点击“新建场景”从资产或项目包装一页纸</div>'}
+        `;
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadScenes(); }));
+        box.querySelector('#scType').addEventListener('change', (e) => { typeFilter = e.target.value; loadScenes(); });
+        box.querySelector('#scq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadScenes(); } });
+        box.querySelector('#scAdd').addEventListener('click', () => openSceneForm(null));
+        box.querySelectorAll('tr[data-id]').forEach((tr) => {
+          const item = data.items.find((x) => x.id === tr.dataset.id);
+          tr.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+            const act = b.dataset.act;
+            if (act === 'edit') return openSceneForm(item);
+            if (act === 'del') {
+              if (!confirm(`确认删除场景「${item.name}」？`)) return;
+              try { await api(`/api/admin/scenes/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); toast('已删除'); loadScenes(); }
+              catch (e) { toast(e.message, true); }
+              return;
+            }
+            try {
+              const r = await jpost(`/api/admin/scenes/${encodeURIComponent(item.id)}/status`, { status: act === 'up' ? '已发布' : '已下架' });
+              toast(r.message || '已更新');
+              loadScenes();
+            } catch (e) { toast(e.message, true); }
+          }));
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function openSceneForm(item) {
+      const it = item || {};
+      const [assets, projects, meta, detail] = await Promise.all([
+        api('/api/admin/assets?status=已发布').catch(() => ({ items: [] })),
+        api('/api/admin/projects?limit=40').catch(() => ({ items: [] })),
+        api('/api/industries').catch(() => ({ industries: [] })),
+        item ? api(`/api/admin/scenes/${encodeURIComponent(item.id)}`) : Promise.resolve(null)
+      ]);
+      const d = detail || it;
+      openModal(item ? `编辑场景 ${it.code}` : '新建招商场景', `
+        <div class="grid">
+          <div class="field full"><label>场景名称 *</label><input class="input" id="sfName" value="${esc(d.name || '')}" /></div>
+          <div class="field"><label>场景类型 *</label><select class="input" id="sfType">${SCENE_TYPES.map((t) => `<option ${d.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>状态</label><select class="input" id="sfStatus">${['草稿', '已发布', '已下架'].map((s) => `<option ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>所在街道 *</label><select class="input" id="sfStreet">${streetOptions(d.streetCode)}</select></div>
+          <div class="field"><label>村 / 社区</label><input class="input" id="sfVillage" value="${esc(d.village || '')}" /></div>
+          <div class="field full"><label>坐落地址</label><input class="input" id="sfAddress" value="${esc(d.address || '')}" /></div>
+          <div class="field"><label>面积</label><input class="input" id="sfArea" value="${esc(d.area ?? '')}" inputmode="decimal" /></div>
+          <div class="field"><label>面积单位</label><select class="input" id="sfUnit">${['亩', '㎡'].map((u) => `<option ${d.areaUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+          <div class="field"><label>主导业态</label><select class="input" id="sfIndustry"><option value="">请选择</option>${(meta.industries || []).map((i) => `<option value="${esc(i.key)}" ${d.industry === i.key ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>投资规模</label><input class="input" id="sfInvest" value="${esc(d.investScale || '')}" placeholder="如 300 万元" /></div>
+          <div class="field full"><label>回报测算</label><textarea id="sfReturn">${esc(d.returnModel || '')}</textarea></div>
+          <div class="field full"><label>政策包</label><textarea id="sfPolicy">${esc(d.policyPack || '')}</textarea></div>
+          <div class="field full"><label>周边配套</label><textarea id="sfSurround">${esc(d.surround || '')}</textarea></div>
+          <div class="field"><label>联系人</label><input class="input" id="sfContact" value="${esc(d.contact || '')}" /></div>
+          <div class="field"><label>联系电话（不公开）</label><input class="input" id="sfPhone" value="${esc(d.phone || '')}" /></div>
+          <div class="field"><label>关联资产</label><select class="input" id="sfAsset"><option value="">不关联</option>${assets.items.map((a) => `<option value="${esc(a.code)}" ${d.assetCode === a.code ? 'selected' : ''}>${esc(a.code)} · ${esc(a.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>关联项目</label><select class="input" id="sfProject"><option value="">不关联</option>${projects.items.map((p) => `<option value="${esc(p.id)}" ${d.projectId === p.id ? 'selected' : ''}>${esc(p.xmbh || p.id)} · ${esc(p.name).slice(0, 24)}</option>`).join('')}</select></div>
+          <div class="field"><label>经度</label><input class="input" id="sfLng" value="${esc(d.lng ?? '')}" inputmode="decimal" /></div>
+          <div class="field"><label>纬度</label><input class="input" id="sfLat" value="${esc(d.lat ?? '')}" inputmode="decimal" /></div>
+          <div class="field full"><label>图片地址（每行一个）</label><textarea id="sfImages">${esc((d.images || []).join('\n'))}</textarea></div>
+          <div class="field full"><label>全景链接</label><input class="input" id="sfPano" value="${esc(d.panoramaUrl || '')}" placeholder="https:// 或 / 开头" /></div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="sfSave">保存</button>');
+      $('sfSave').addEventListener('click', async () => {
+        const body = {
+          name: v('sfName'), type: v('sfType'), status: v('sfStatus'), street: v('sfStreet'),
+          village: v('sfVillage'), address: v('sfAddress'), area: v('sfArea'), areaUnit: v('sfUnit'),
+          industry: v('sfIndustry'), investScale: v('sfInvest'), returnModel: v('sfReturn'),
+          policyPack: v('sfPolicy'), surround: v('sfSurround'), contact: v('sfContact'), phone: v('sfPhone'),
+          assetCode: v('sfAsset'), projectId: v('sfProject'), lng: v('sfLng'), lat: v('sfLat'),
+          images: splitLines(v('sfImages')), panoramaUrl: v('sfPano')
+        };
+        try {
+          await (item ? jpost(`/api/admin/scenes/${encodeURIComponent(it.id)}`, body) : jpost('/api/admin/scenes', body));
+          toast('已保存');
+          closeModal();
+          loadScenes();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    /* ---------------- 路演活动 ---------------- */
+    async function loadRoadshows() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(typeFilter ? { type: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/roadshows${qs.toString() ? `?${qs}` : ''}`);
+        const st = data.stats || {};
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${st.all || 0}</b><span>全部场次</span></div>
+            ${['草稿', '报名中', '已结束', '已下架'].map((s) => `<div class="stat"><b>${st[s] || 0}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', '草稿', '报名中', '已结束', '已下架'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部状态'}</button>`).join('')}
+            <select class="input" id="rfTypeF" style="width:140px"><option value="">全部类型</option>${ROADSHOW_TYPES.map((t) => `<option ${typeFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <input class="input" id="rq" placeholder="搜索标题 / 地点" value="${esc(q)}" style="flex:1;min-width:180px" />
+            <button class="btn btn-primary" id="rsAdd">新建路演</button>
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>活动</th><th>类型</th><th>时间</th><th>地点</th><th>状态</th><th class="num">报名</th><th>操作</th></tr></thead>
+            <tbody>${data.items.map((r) => `<tr data-id="${esc(r.id)}">
+              <td><b>${esc(r.title)}</b><div class="mini">${esc(r.code)}</div></td>
+              <td>${esc(r.type)}</td>
+              <td class="mini">${esc((r.startAt || '').slice(0, 16))}</td>
+              <td class="mini">${esc(r.place || '线上')}</td>
+              <td>${badge(r.status)}${r.pendingSignups ? `<div class="mini">待审 ${r.pendingSignups}</div>` : ''}</td>
+              <td class="num">${r.signupCount}</td>
+              <td><div class="acts">
+                <button class="btn btn-sm" data-act="signups">报名${r.pendingSignups ? `(${r.pendingSignups})` : ''}</button>
+                <button class="btn btn-sm" data-act="edit">编辑</button>
+                <button class="btn btn-sm" data-act="${r.status === '报名中' ? 'end' : 'open'}">${r.status === '报名中' ? '结束' : '开放报名'}</button>
+                <button class="btn btn-sm" data-act="del">删除</button>
+              </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无路演活动</div>'}
+        `;
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadRoadshows(); }));
+        box.querySelector('#rfTypeF').addEventListener('change', (e) => { typeFilter = e.target.value; loadRoadshows(); });
+        box.querySelector('#rq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadRoadshows(); } });
+        box.querySelector('#rsAdd').addEventListener('click', () => openRoadshowForm(null));
+        box.querySelectorAll('tr[data-id]').forEach((tr) => {
+          const item = data.items.find((x) => x.id === tr.dataset.id);
+          tr.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+            const act = b.dataset.act;
+            if (act === 'edit') return openRoadshowForm(item);
+            if (act === 'signups') return openSignups(item);
+            if (act === 'del') {
+              if (!confirm(`确认删除路演「${item.title}」？`)) return;
+              try { await api(`/api/admin/roadshows/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); toast('已删除'); loadRoadshows(); }
+              catch (e) { toast(e.message, true); }
+              return;
+            }
+            try {
+              const r = await jpost(`/api/admin/roadshows/${encodeURIComponent(item.id)}/status`, { status: act === 'open' ? '报名中' : '已结束' });
+              toast(r.message || '已更新');
+              loadRoadshows();
+            } catch (e) { toast(e.message, true); }
+          }));
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function openRoadshowForm(item) {
+      const it = item || {};
+      const [scenes, detail] = await Promise.all([
+        api('/api/admin/scene-options').catch(() => ({ items: [] })),
+        item ? api(`/api/admin/roadshows/${encodeURIComponent(item.id)}`) : Promise.resolve(null)
+      ]);
+      const d = detail || it;
+      const picked = new Set(d.sceneIds || []);
+      openModal(item ? `编辑路演 ${it.code}` : '新建路演活动', `
+        <div class="grid">
+          <div class="field full"><label>活动标题 *</label><input class="input" id="rwTitle" value="${esc(d.title || '')}" /></div>
+          <div class="field"><label>活动类型 *</label><select class="input" id="rwType">${ROADSHOW_TYPES.map((t) => `<option ${d.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>状态</label><select class="input" id="rwStatus">${['草稿', '报名中', '已结束', '已下架'].map((s) => `<option ${d.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>开始时间 *</label><input class="input" id="rwStart" value="${esc(d.startAt || '')}" placeholder="2026-12-25 14:30" /></div>
+          <div class="field"><label>结束时间</label><input class="input" id="rwEnd" value="${esc(d.endAt || '')}" placeholder="2026-12-25 16:30" /></div>
+          <div class="field"><label>地点 / 线上</label><input class="input" id="rwPlace" value="${esc(d.place || '')}" /></div>
+          <div class="field"><label>线上入口</label><input class="input" id="rwOnline" value="${esc(d.onlineUrl || '')}" placeholder="https://" /></div>
+          <div class="field"><label>封面图地址</label><input class="input" id="rwCover" value="${esc(d.cover || '')}" /></div>
+          <div class="field"><label>路演资料链接</label><input class="input" id="rwMaterial" value="${esc(d.materialUrl || '')}" placeholder="https://" /></div>
+          <div class="field"><label>回放链接</label><input class="input" id="rwReplay" value="${esc(d.replayUrl || '')}" placeholder="https://" /></div>
+          <div class="field full"><label>活动议程</label><textarea id="rwAgenda" placeholder="每行一项议程">${esc(d.agenda || '')}</textarea></div>
+          <div class="field full"><label>关联场景（可多选）</label>
+            <div style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
+              ${scenes.items.length ? scenes.items.map((s) => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" value="${esc(s.id)}" ${picked.has(s.id) ? 'checked' : ''} /><span>${esc(s.name)} <span class="mini">${esc(s.status)}</span></span></label>`).join('') : '<div class="mini">暂无场景</div>'}
+            </div>
+          </div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="rwSave">保存</button>');
+      $('rwSave').addEventListener('click', async () => {
+        const sceneIds = [...$('modalRoot').querySelectorAll('input[type=checkbox]:checked')].map((x) => x.value);
+        const body = {
+          title: v('rwTitle'), type: v('rwType'), status: v('rwStatus'), startAt: v('rwStart'), endAt: v('rwEnd'),
+          place: v('rwPlace'), onlineUrl: v('rwOnline'), cover: v('rwCover'), materialUrl: v('rwMaterial'),
+          replayUrl: v('rwReplay'), agenda: v('rwAgenda'), sceneIds
+        };
+        try {
+          await (item ? jpost(`/api/admin/roadshows/${encodeURIComponent(it.id)}`, body) : jpost('/api/admin/roadshows', body));
+          toast('已保存');
+          closeModal();
+          loadRoadshows();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    async function openSignups(item) {
+      const d = await api(`/api/admin/roadshows/${encodeURIComponent(item.id)}`);
+      openModal(`报名审核：${d.title}`, `
+        ${d.signups.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:640px"><thead><tr><th>报名编号</th><th>姓名 / 单位</th><th>电话</th><th class="num">人数</th><th>状态</th><th>备注</th><th>操作</th></tr></thead><tbody>
+          ${d.signups.map((s) => `<tr><td class="mini">${esc(s.code)}</td><td>${esc(s.name)}<div class="mini">${esc(s.org || '')}</div></td><td class="mini">${esc(s.phone)}</td><td class="num">${s.people}</td><td>${badge(s.status)}</td><td class="mini">${esc(s.remark || '')}</td>
+            <td><div class="acts"><button class="btn btn-sm" data-su="已通过" data-code="${esc(s.code)}">通过</button><button class="btn btn-sm" data-su="已拒绝" data-code="${esc(s.code)}">拒绝</button></div></td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">暂无报名</div>'}
+        <p class="mini" style="margin-top:10px">报名记录同时生成线索，进入“线索池”跟进；公开端不展示报名人电话。</p>`,
+        '<button class="btn" data-close>关闭</button>');
+      $('modalRoot').querySelectorAll('[data-su]').forEach((b) => b.addEventListener('click', async () => {
+        try {
+          const r = await jpost(`/api/admin/roadshow-signups/${encodeURIComponent(b.dataset.code)}`, { status: b.dataset.su });
+          toast(r.message || '已更新');
+          openSignups(item);
+          loadRoadshows();
+        } catch (e) { toast(e.message, true); }
+      }));
+    }
+
+    /* ---------------- 线索池 ---------------- */
+    async function loadLeads() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(status ? { stage: status } : {}), ...(typeFilter ? { source: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/leads${qs.toString() ? `?${qs}` : ''}`);
+        const st = data.stats || {};
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${st.all || 0}</b><span>全部线索</span></div>
+            ${LEAD_STAGES.map((s) => `<div class="stat"><b>${st.byStage?.[s] || 0}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', ...LEAD_STAGES].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部阶段'}</button>`).join('')}
+            <select class="input" id="ldSource" style="width:130px"><option value="">全部来源</option>${(data.sources || []).map((s) => `<option ${typeFilter === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+            <input class="input" id="ldq" placeholder="搜索线索号 / 姓名 / 电话 / 单位" value="${esc(q)}" style="flex:1;min-width:180px" />
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>线索号</th><th>来源 / 关联</th><th>联系人</th><th>阶段</th><th>负责人</th><th>下次动作</th><th>更新时间</th><th>操作</th></tr></thead>
+            <tbody>${data.items.map((l) => `<tr data-id="${esc(l.id)}">
+              <td class="mini">${esc(l.code)}</td>
+              <td>${esc(l.source)}<div class="mini">${esc(l.sourceName || '')}</div></td>
+              <td>${esc(l.name)}<div class="mini">${esc(l.phone)} ${esc(l.org || '')}</div></td>
+              <td>${badge(l.stage)}</td>
+              <td>${esc(l.owner || '待分配')}</td>
+              <td class="mini">${esc(l.nextAction || '—')}${l.nextAt ? `<div>${esc(l.nextAt)}</div>` : ''}</td>
+              <td class="mini">${timeText(l.updatedAt)}</td>
+              <td><button class="btn btn-sm" data-act="open">跟进</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无线索</div>'}
+        `;
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadLeads(); }));
+        box.querySelector('#ldSource').addEventListener('change', (e) => { typeFilter = e.target.value; loadLeads(); });
+        box.querySelector('#ldq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadLeads(); } });
+        box.querySelectorAll('tr[data-id] [data-act]').forEach((b) => b.addEventListener('click', () => openLeadDetail(b.closest('tr').dataset.id)));
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function openLeadDetail(id) {
+      const l = await api(`/api/admin/leads/${encodeURIComponent(id)}`);
+      openModal(`线索 ${l.code}`, `
+        <div class="card">
+          <div class="top"><b>${esc(l.name)}</b><span>${badge(l.stage)}</span></div>
+          <div class="mini" style="margin-top:6px">${esc(l.phone)} ${esc(l.org || '')} · 来源 ${esc(l.source)} ${esc(l.sourceName || '')}</div>
+          <div class="mini" style="margin-top:4px">负责人：${esc(l.owner || '待分配')} · 下次动作：${esc(l.nextAction || '—')} ${esc(l.nextAt || '')}</div>
+          <div class="mini" style="margin-top:4px">创建：${timeText(l.createdAt)} · 更新：${timeText(l.updatedAt)}</div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            ${l.scene ? `<a class="btn btn-sm" href="./index.html#/scene/${encodeURIComponent(l.scene.id)}" target="_blank">场景：${esc(l.scene.name)}</a>` : ''}
+            ${l.roadshow ? `<a class="btn btn-sm" href="./index.html#/roadshow/${encodeURIComponent(l.roadshow.id)}" target="_blank">路演：${esc(l.roadshow.title)}</a>` : ''}
+            ${l.asset ? `<a class="btn btn-sm" href="./index.html#/asset/${encodeURIComponent(l.asset.code)}" target="_blank">资产：${esc(l.asset.code)}</a>` : ''}
+            ${l.project ? `<a class="btn btn-sm" href="./index.html#/project/${encodeURIComponent(l.project.id)}" target="_blank">项目：${esc(l.project.xmbh || l.project.id)}</a>` : ''}
+          </div>
+        </div>
+        <div class="split2">
+          <div class="card"><b>推进</b>
+            <div class="field" style="margin-top:8px"><label>阶段</label><select class="input" id="ldStage">${LEAD_STAGES.map((s) => `<option ${l.stage === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+            <div class="field"><label>责任人</label><input class="input" id="ldOwner" value="${esc(l.owner || '')}" /></div>
+            <div class="field"><label>下次动作</label><input class="input" id="ldNext" value="${esc(l.nextAction || '')}" /></div>
+            <div class="field"><label>下次时间</label><input class="input" id="ldNextAt" value="${esc(l.nextAt || '')}" placeholder="2026-12-25" /></div>
+            <button class="btn btn-primary" id="ldSave" style="margin-top:8px">保存推进</button>
+          </div>
+          <div class="card"><b>新增跟进</b>
+            <div class="field" style="margin-top:8px"><label>跟进内容 *</label><textarea id="ldDetail" placeholder="沟通内容、客户诉求、下一步安排"></textarea></div>
+            <button class="btn btn-primary" id="ldFollow">记录跟进</button>
+            <div class="field" style="margin-top:10px"><label>从线索发起服务工单</label><button class="btn" id="ldTicket">发起工单</button></div>
+          </div>
+        </div>
+        <div class="card"><b>跟进记录</b><div class="mini" style="margin-top:6px;line-height:1.9">${(l.logs || []).map((x) => `${timeText(x.created_at)} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.detail || '')}`).join('<br>') || '暂无'}</div></div>
+        ${l.tickets?.length ? `<div class="card"><b>关联工单</b><div class="mini" style="margin-top:6px">${l.tickets.map((t) => `${esc(t.code)} · ${esc(t.type)} · ${esc(t.title)}（${esc(t.status)}）`).join('<br>')}</div></div>` : ''}`,
+        '<button class="btn" data-close>关闭</button>');
+      $('ldSave').addEventListener('click', async () => {
+        try {
+          await jpost(`/api/admin/leads/${encodeURIComponent(l.id)}`, { stage: v('ldStage'), owner: v('ldOwner'), nextAction: v('ldNext'), nextAt: v('ldNextAt') });
+          toast('已保存');
+          openLeadDetail(l.id);
+          loadLeads();
+        } catch (e) { toast(e.message, true); }
+      });
+      $('ldFollow').addEventListener('click', async () => {
+        const detail = v('ldDetail');
+        if (!detail) return toast('请填写跟进内容', true);
+        try {
+          await jpost(`/api/admin/leads/${encodeURIComponent(l.id)}/follow`, { detail, stage: v('ldStage'), nextAction: v('ldNext'), nextAt: v('ldNextAt'), owner: v('ldOwner') });
+          toast('已记录');
+          openLeadDetail(l.id);
+          loadLeads();
+        } catch (e) { toast(e.message, true); }
+      });
+      $('ldTicket').addEventListener('click', () => openTicketForm({ leadId: l.id, applicant: l.name, phone: l.phone, sceneId: l.sceneId, assetCode: l.assetCode, projectId: l.projectId }));
+    }
+
+    /* ---------------- 服务机构 / 服务目录 ---------------- */
+    async function loadOrgs() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const [orgs, items] = await Promise.all([api('/api/admin/orgs'), api('/api/admin/service-items')]);
+        box.innerHTML = `
+          <div class="bar">
+            <b>服务机构（${orgs.items.length}）</b><span class="grow" style="flex:1"></span>
+            <button class="btn btn-primary" id="orgAdd">新增机构</button>
+          </div>
+          ${orgs.items.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>机构</th><th>类型</th><th>联系人</th><th>服务区域</th><th>状态</th><th class="num">服务项</th><th class="num">工单</th><th>操作</th></tr></thead><tbody>
+            ${orgs.items.map((o) => `<tr data-org="${esc(o.id)}"><td><b>${esc(o.name)}</b><div class="mini">${esc(o.intro || '')}</div></td><td>${esc(o.type)}</td><td class="mini">${esc(o.contact || '')} ${esc(o.phone || '')}</td><td class="mini">${esc(o.area || '')}</td><td>${badge(o.status)}</td><td class="num">${o.itemCount}</td><td class="num">${o.ticketCount}</td>
+              <td><button class="btn btn-sm" data-act="edit">编辑</button></td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">暂无入驻机构</div>'}
+          <div class="bar" style="margin-top:18px"><b>服务目录（${items.items.length}）</b><span style="flex:1"></span><button class="btn btn-primary" id="itemAdd">新增服务</button></div>
+          ${items.items.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>服务</th><th>类别</th><th>机构</th><th>价格</th><th>周期</th><th>状态</th><th>操作</th></tr></thead><tbody>
+            ${items.items.map((i) => `<tr data-item="${esc(i.id)}"><td><b>${esc(i.name)}</b></td><td>${esc(i.category)}</td><td class="mini">${esc(i.orgName || '—')}</td><td class="mini">${esc(i.price || '')}</td><td class="mini">${esc(i.duration || '')}</td><td>${badge(i.status)}</td>
+              <td><div class="acts"><button class="btn btn-sm" data-act="edit">编辑</button><button class="btn btn-sm" data-act="del">删除</button></div></td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">暂无服务项</div>'}
+        `;
+        box.querySelector('#orgAdd').addEventListener('click', () => openOrgForm(null));
+        box.querySelector('#itemAdd').addEventListener('click', () => openServiceItemForm(null, orgs.items));
+        box.querySelectorAll('tr[data-org] [data-act=edit]').forEach((b) => b.addEventListener('click', () => {
+          const o = orgs.items.find((x) => x.id === b.closest('tr').dataset.org);
+          openOrgForm(o);
+        }));
+        box.querySelectorAll('tr[data-item]').forEach((tr) => {
+          const it = items.items.find((x) => x.id === tr.dataset.item);
+          tr.querySelector('[data-act=edit]').addEventListener('click', () => openServiceItemForm(it, orgs.items));
+          tr.querySelector('[data-act=del]').addEventListener('click', async () => {
+            if (!confirm(`确认删除服务「${it.name}」？`)) return;
+            try { await api(`/api/admin/service-items/${encodeURIComponent(it.id)}`, { method: 'DELETE' }); toast('已删除'); loadOrgs(); }
+            catch (e) { toast(e.message, true); }
+          });
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function openOrgForm(item) {
+      const it = item || {};
+      openModal(item ? '编辑服务机构' : '新增服务机构', `
+        <div class="grid">
+          <div class="field full"><label>机构名称 *</label><input class="input" id="ofName" value="${esc(it.name || '')}" /></div>
+          <div class="field"><label>机构类型 *</label><select class="input" id="ofType">${['咨询', '代办', '评估', '法律', '金融', '其他'].map((t) => `<option ${it.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>状态</label><select class="input" id="ofStatus">${['已入驻', '已下架'].map((s) => `<option ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>联系人</label><input class="input" id="ofContact" value="${esc(it.contact || '')}" /></div>
+          <div class="field"><label>联系电话</label><input class="input" id="ofPhone" value="${esc(it.phone || '')}" /></div>
+          <div class="field full"><label>服务区域</label><input class="input" id="ofArea" value="${esc(it.area || '')}" placeholder="如 天府新区全域" /></div>
+          <div class="field full"><label>机构简介</label><textarea id="ofIntro">${esc(it.intro || '')}</textarea></div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="ofSave">保存</button>');
+      $('ofSave').addEventListener('click', async () => {
+        try {
+          await (item ? jpost(`/api/admin/orgs/${encodeURIComponent(it.id)}`, {
+            name: v('ofName'), type: v('ofType'), status: v('ofStatus'), contact: v('ofContact'), phone: v('ofPhone'), area: v('ofArea'), intro: v('ofIntro')
+          }) : jpost('/api/admin/orgs', {
+            name: v('ofName'), type: v('ofType'), status: v('ofStatus'), contact: v('ofContact'), phone: v('ofPhone'), area: v('ofArea'), intro: v('ofIntro')
+          }));
+          toast('已保存');
+          closeModal();
+          loadOrgs();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    function openServiceItemForm(item, orgs) {
+      const it = item || {};
+      openModal(item ? '编辑服务项' : '新增服务项', `
+        <div class="grid">
+          <div class="field full"><label>服务名称 *</label><input class="input" id="ifName" value="${esc(it.name || '')}" /></div>
+          <div class="field"><label>服务类别 *</label><select class="input" id="ifCat">${TICKET_TYPES.map((t) => `<option ${it.category === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>所属机构</label><select class="input" id="ifOrg"><option value="">平台自营</option>${orgs.map((o) => `<option value="${esc(o.id)}" ${it.orgId === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>价格</label><input class="input" id="ifPrice" value="${esc(it.price || '')}" placeholder="如 面议 / 800 元/次" /></div>
+          <div class="field"><label>办理周期</label><input class="input" id="ifDuration" value="${esc(it.duration || '')}" placeholder="如 15 个工作日" /></div>
+          <div class="field"><label>状态</label><select class="input" id="ifStatus">${['上架', '下架'].map((s) => `<option ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field full"><label>服务说明</label><textarea id="ifIntro">${esc(it.intro || '')}</textarea></div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="ifSave">保存</button>');
+      $('ifSave').addEventListener('click', async () => {
+        const body = { name: v('ifName'), category: v('ifCat'), orgId: v('ifOrg'), price: v('ifPrice'), duration: v('ifDuration'), status: v('ifStatus'), intro: v('ifIntro') };
+        try {
+          await (item ? jpost(`/api/admin/service-items/${encodeURIComponent(it.id)}`, body) : jpost('/api/admin/service-items', body));
+          toast('已保存');
+          closeModal();
+          loadOrgs();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    /* ---------------- 服务工单 ---------------- */
+    async function loadTickets() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(typeFilter ? { type: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/tickets${qs.toString() ? `?${qs}` : ''}`);
+        const st = data.stats || {};
+        box.innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${st.all || 0}</b><span>全部工单</span></div>
+            ${['待受理', '已派单', '处理中', '已完成', '已取消'].map((s) => `<div class="stat"><b>${st[s] || 0}</b><span>${s}</span></div>`).join('')}
+          </div>
+          <div class="bar">
+            ${['', '待受理', '已派单', '处理中', '已完成', '已取消'].map((s) => `<button class="chip ${status === s ? 'active' : ''}" data-status="${s}">${s || '全部状态'}</button>`).join('')}
+            <select class="input" id="tkType" style="width:120px"><option value="">全部类型</option>${TICKET_TYPES.map((t) => `<option ${typeFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <input class="input" id="tkq" placeholder="搜索工单号 / 标题 / 申请人 / 机构" value="${esc(q)}" style="flex:1;min-width:180px" />
+            <button class="btn btn-primary" id="tkAdd">新建工单</button>
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl">
+            <thead><tr><th>工单号</th><th>类型 / 标题</th><th>申请人</th><th>机构 / 承办人</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+            <tbody>${data.items.map((t) => `<tr data-code="${esc(t.code)}">
+              <td class="mini">${esc(t.code)}</td>
+              <td>${esc(t.type)}<div class="mini">${esc(t.title)}</div></td>
+              <td>${esc(t.applicant)}<div class="mini">${esc(t.phone)}</div></td>
+              <td class="mini">${esc(t.orgName || '—')}<div>${esc(t.assignee || '待派单')}</div></td>
+              <td>${badge(t.status)}</td>
+              <td class="mini">${timeText(t.createdAt)}</td>
+              <td><button class="btn btn-sm" data-act="open">处理</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无工单</div>'}
+        `;
+        box.querySelectorAll('.chip[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; loadTickets(); }));
+        box.querySelector('#tkType').addEventListener('change', (e) => { typeFilter = e.target.value; loadTickets(); });
+        box.querySelector('#tkq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadTickets(); } });
+        box.querySelector('#tkAdd').addEventListener('click', () => openTicketForm({}));
+        box.querySelectorAll('tr[data-code] [data-act]').forEach((b) => b.addEventListener('click', () => openTicketDetail(b.closest('tr').dataset.code)));
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function openTicketForm(preset = {}) {
+      openModal('新建服务工单', `
+        <div class="grid">
+          <div class="field"><label>服务类型 *</label><select class="input" id="tfType">${TICKET_TYPES.map((t) => `<option ${preset.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field"><label>关联标的</label><input class="input" value="${esc(preset.sceneId ? `场景 ${preset.sceneId}` : preset.assetCode ? `资产 ${preset.assetCode}` : preset.projectId ? `项目 ${preset.projectId}` : '无')}" readonly /></div>
+          <div class="field full"><label>需求标题 *</label><input class="input" id="tfTitle" value="${esc(preset.title || '')}" /></div>
+          <div class="field"><label>申请人 *</label><input class="input" id="tfName" value="${esc(preset.applicant || '')}" /></div>
+          <div class="field"><label>联系电话 *</label><input class="input" id="tfPhone" value="${esc(preset.phone || '')}" /></div>
+          <div class="field full"><label>需求说明</label><textarea id="tfDetail"></textarea></div>
+        </div>
+        <p class="mini" style="margin-top:8px">${preset.leadId ? `关联线索：${esc(preset.leadId)}` : '由后台代客录入，不关联线索。'}</p>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="tfSave">提交工单</button>');
+      $('tfSave').addEventListener('click', async () => {
+        try {
+          const r = await jpost('/api/admin/tickets', {
+            type: v('tfType'), title: v('tfTitle'), applicant: v('tfName'), phone: v('tfPhone'), detail: v('tfDetail'),
+            leadId: preset.leadId || '', sceneId: preset.sceneId || '', assetCode: preset.assetCode || '', projectId: preset.projectId || ''
+          });
+          toast(`已创建工单 ${r.code}`);
+          closeModal();
+          if (tab === 'tickets') loadTickets();
+          if (tab === 'leads') loadLeads();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    async function openTicketDetail(code) {
+      const t = await api(`/api/admin/tickets/${encodeURIComponent(code)}`);
+      const orgs = await api('/api/admin/orgs').catch(() => ({ orgOptions: [] }));
+      openModal(`工单 ${t.code}`, `
+        <div class="card">
+          <div class="top"><b>${esc(t.title)}</b><span>${badge(t.status)} ${esc(t.type)}</span></div>
+          <div class="mini" style="margin-top:6px">申请人：${esc(t.applicant)} ${esc(t.phone)} · 机构：${esc(t.orgName || '—')} · 承办人：${esc(t.assignee || '待派单')}</div>
+          <div class="mini" style="margin-top:4px">${esc(t.detail || '')}</div>
+          ${t.lead ? `<div style="margin-top:8px"><a class="btn btn-sm" href="#" id="tkLead">线索 ${esc(t.lead.code)} · ${esc(t.lead.name)}（${esc(t.lead.stage)}）</a></div>` : ''}
+        </div>
+        <div class="split2">
+          <div class="card"><b>派单</b>
+            <div class="field" style="margin-top:8px"><label>服务机构</label><select class="input" id="tkOrg"><option value="">不指定</option>${(orgs.orgOptions || []).map((o) => `<option value="${esc(o.id)}" ${t.orgId === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>承办人 *</label><input class="input" id="tkAssignee" value="${esc(t.assignee || '')}" /></div>
+            <div class="field"><label>派单备注</label><input class="input" id="tkNote" /></div>
+            <button class="btn btn-primary" id="tkAssign" style="margin-top:8px">派单</button>
+          </div>
+          <div class="card"><b>进度</b>
+            <div class="field" style="margin-top:8px"><label>状态</label><select class="input" id="tkStatus">${['待受理', '已派单', '处理中', '已完成', '已取消'].map((s) => `<option ${t.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+            <div class="field"><label>进度说明</label><textarea id="tkProgressNote"></textarea></div>
+            <button class="btn btn-primary" id="tkProgress">更新进度</button>
+          </div>
+        </div>
+        <div class="card"><b>流转记录</b><div class="mini" style="margin-top:6px;line-height:1.9">${(t.logs || []).map((x) => `${timeText(x.created_at)} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.detail || '')}`).join('<br>') || '暂无'}</div></div>
+        ${t.rating ? `<div class="card"><b>申请人评价</b><div class="mini" style="margin-top:6px">${t.rating} 星 ${esc(t.comment || '')}</div></div>` : ''}`,
+        '<button class="btn" data-close>关闭</button>');
+      $('tkAssign').addEventListener('click', async () => {
+        try {
+          await jpost(`/api/admin/tickets/${encodeURIComponent(t.code)}/assign`, { orgId: v('tkOrg'), assignee: v('tkAssignee'), note: v('tkNote') });
+          toast('已派单');
+          openTicketDetail(t.code);
+          loadTickets();
+        } catch (e) { toast(e.message, true); }
+      });
+      $('tkProgress').addEventListener('click', async () => {
+        try {
+          await jpost(`/api/admin/tickets/${encodeURIComponent(t.code)}/progress`, { status: v('tkStatus'), note: v('tkProgressNote') });
+          toast('已更新');
+          openTicketDetail(t.code);
+          loadTickets();
+        } catch (e) { toast(e.message, true); }
+      });
+      const leadBtn = $('tkLead');
+      if (leadBtn) leadBtn.addEventListener('click', (e) => { e.preventDefault(); closeModal(); openLeadDetail(t.lead.id); });
+    }
+
+    /* ---------------- 金融产品 ---------------- */
+    async function loadFinance() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const data = await api('/api/admin/finance');
+        box.innerHTML = `
+          <div class="bar"><b>金融产品（${data.items.length}）</b><span style="flex:1"></span>
+            <button class="btn btn-primary" id="fpAdd">新增产品</button></div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>产品</th><th>机构</th><th>额度</th><th>利率</th><th>期限</th><th>担保</th><th>状态</th><th>操作</th></tr></thead><tbody>
+            ${data.items.map((f) => `<tr data-id="${esc(f.id)}"><td><b>${esc(f.name)}</b><div class="mini">${esc(f.tags || '')}</div></td><td>${esc(f.org)}</td><td class="mini">${esc(f.amountRange)}</td><td class="mini">${esc(f.rate)}</td><td class="mini">${esc(f.term)}</td><td class="mini">${esc(f.guarantee)}</td><td>${badge(f.status)}</td>
+              <td><div class="acts"><button class="btn btn-sm" data-act="edit">编辑</button><button class="btn btn-sm" data-act="del">删除</button></div></td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">暂无金融产品</div>'}
+          <p class="mini" style="margin-top:10px">金融产品仅作信息展示与融资需求转办，平台不提供资金监管、担保或线上放款。</p>
+        `;
+        box.querySelector('#fpAdd').addEventListener('click', () => openFinanceForm(null));
+        box.querySelectorAll('tr[data-id]').forEach((tr) => {
+          const f = data.items.find((x) => x.id === tr.dataset.id);
+          tr.querySelector('[data-act=edit]').addEventListener('click', () => openFinanceForm(f));
+          tr.querySelector('[data-act=del]').addEventListener('click', async () => {
+            if (!confirm(`确认删除产品「${f.name}」？`)) return;
+            try { await api(`/api/admin/finance/${encodeURIComponent(f.id)}`, { method: 'DELETE' }); toast('已删除'); loadFinance(); }
+            catch (e) { toast(e.message, true); }
+          });
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
+    function openFinanceForm(item) {
+      const it = item || {};
+      openModal(item ? '编辑金融产品' : '新增金融产品', `
+        <div class="grid">
+          <div class="field full"><label>产品名称 *</label><input class="input" id="ffName" value="${esc(it.name || '')}" /></div>
+          <div class="field"><label>机构</label><input class="input" id="ffOrg" value="${esc(it.org || '')}" /></div>
+          <div class="field"><label>状态</label><select class="input" id="ffStatus">${['上架', '下架'].map((s) => `<option ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="field"><label>额度</label><input class="input" id="ffAmount" value="${esc(it.amountRange || '')}" placeholder="如 10—300 万元" /></div>
+          <div class="field"><label>利率</label><input class="input" id="ffRate" value="${esc(it.rate || '')}" placeholder="如 3.85%" /></div>
+          <div class="field"><label>期限</label><input class="input" id="ffTerm" value="${esc(it.term || '')}" /></div>
+          <div class="field"><label>担保方式</label><input class="input" id="ffGuarantee" value="${esc(it.guarantee || '')}" /></div>
+          <div class="field full"><label>标签（逗号分隔）</label><input class="input" id="ffTags" value="${esc(it.tags || '')}" /></div>
+        </div>`,
+        '<button class="btn" data-close>取消</button><button class="btn btn-primary" id="ffSave">保存</button>');
+      $('ffSave').addEventListener('click', async () => {
+        const body = { name: v('ffName'), org: v('ffOrg'), status: v('ffStatus'), amountRange: v('ffAmount'), rate: v('ffRate'), term: v('ffTerm'), guarantee: v('ffGuarantee'), tags: v('ffTags') };
+        try {
+          await (item ? jpost(`/api/admin/finance/${encodeURIComponent(it.id)}`, body) : jpost('/api/admin/finance', body));
+          toast('已保存');
+          closeModal();
+          loadFinance();
+        } catch (e) { toast(e.message, true); }
+      });
+    }
+
+    /* ---------------- 操作日志 ---------------- */
+    async function loadAuditLogs() {
+      const box = $('panel');
+      box.innerHTML = '<div class="empty">加载中…</div>';
+      try {
+        const qs = new URLSearchParams({ ...(typeFilter ? { entity: typeFilter } : {}), ...(q ? { q } : {}) });
+        const data = await api(`/api/admin/audit-logs${qs.toString() ? `?${qs}` : ''}`);
+        box.innerHTML = `
+          <div class="bar">
+            <select class="input" id="auEntity" style="width:150px">
+              ${['', 'asset', 'scene', 'roadshow', 'lead', 'ticket', 'org', 'service', 'finance'].map((e) => `<option value="${e}" ${typeFilter === e ? 'selected' : ''}>${e || '全部对象'}</option>`).join('')}
+            </select>
+            <input class="input" id="auq" placeholder="搜索对象编号 / 动作 / 操作人 / 说明" value="${esc(q)}" style="flex:1;min-width:180px" />
+            <span class="mini">显示最近 ${data.items.length} 条</span>
+          </div>
+          ${data.items.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>时间</th><th>对象</th><th>编号</th><th>动作</th><th>操作人</th><th>说明</th></tr></thead><tbody>
+            ${data.items.map((l) => `<tr><td class="mini">${timeText(l.created_at)}</td><td>${esc(l.entity)}</td><td class="mini">${esc(l.entity_id || '')}</td><td>${esc(l.action)}</td><td>${esc(l.actor)}</td><td class="mini">${esc(l.detail || '')}</td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">暂无日志</div>'}
+        `;
+        box.querySelector('#auEntity').addEventListener('change', (e) => { typeFilter = e.target.value; loadAuditLogs(); });
+        box.querySelector('#auq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadAuditLogs(); } });
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    }
+
     function load() {
       if (tab === 'inquiries') loadInquiries();
       else if (tab === 'demands') loadDemands();
       else if (tab === 'panorama') loadPanorama();
       else if (tab === 'panoReq') loadPanoReq();
+      else if (tab === 'assets') loadAssets();
+      else if (tab === 'scenes') loadScenes();
+      else if (tab === 'roadshows') loadRoadshows();
+      else if (tab === 'leads') loadLeads();
+      else if (tab === 'orgs') loadOrgs();
+      else if (tab === 'tickets') loadTickets();
+      else if (tab === 'finance') loadFinance();
+      else if (tab === 'audit') loadAuditLogs();
       else loadGeo();
     }
 
@@ -1259,6 +2112,7 @@
         document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
         status = '';
         q = '';
+        typeFilter = '';
         load();
       });
     });

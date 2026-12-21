@@ -17,6 +17,15 @@ const routes = [
   { re: /^\/panorama\/?$/, key: 'panorama', load: () => import('./views/panorama.js') },
   { re: /^\/panorama-upload\/?$/, key: 'panorama', load: () => import('./views/panorama-upload.js') },
   { re: /^\/panorama\/([\w-]+)\/?$/, key: 'panorama', load: () => import('./views/panorama.js'), params: ['id'] },
+  { re: /^\/asset\/report\/?$/, key: 'assets', load: () => import('./views/asset-report.js') },
+  { re: /^\/asset\/([\w-]+)\/?$/, key: 'assets', load: () => import('./views/asset.js'), params: ['id'] },
+  { re: /^\/assets\/?$/, key: 'assets', load: () => import('./views/assets.js') },
+  { re: /^\/scene\/([\w-]+)\/?$/, key: 'scenes', load: () => import('./views/scene.js'), params: ['id'] },
+  { re: /^\/scenes\/?$/, key: 'scenes', load: () => import('./views/scenes.js') },
+  { re: /^\/roadshow\/([\w-]+)\/?$/, key: 'roadshows', load: () => import('./views/roadshow.js'), params: ['id'] },
+  { re: /^\/roadshows\/?$/, key: 'roadshows', load: () => import('./views/roadshows.js') },
+  { re: /^\/cockpit\/?$/, key: 'cockpit', load: () => import('./views/cockpit.js') },
+  { re: /^\/assist\/?$/, key: 'assist', load: () => import('./views/assist.js') },
   { re: /^\/policies\/?$/, key: 'policies', load: () => import('./views/policies.js') },
   { re: /^\/services\/?$/, key: 'services', load: () => import('./views/services.js') },
   { re: /^\/investors\/?$/, key: 'investors', load: () => import('./views/investors.js') },
@@ -62,6 +71,8 @@ async function renderRoute() {
   }
   disposeCharts(view);
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === hit.key));
+  document.getElementById('navMore')?.classList.remove('open');
+  document.getElementById('navMore')?.classList.toggle('has-active', Boolean(document.querySelector(`#nav .nav-sub a[data-route="${hit.key}"]`)));
   document.getElementById('nav').classList.remove('open');
 
   const m = path.match(hit.re);
@@ -179,7 +190,7 @@ function initSearch() {
   document.getElementById('searchClose').addEventListener('click', close);
   layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { close(); document.getElementById('nav').classList.remove('open'); }
+    if (e.key === 'Escape') { close(); document.getElementById('nav').classList.remove('open'); document.getElementById('navMore')?.classList.remove('open'); }
     if (e.key === 'Enter' && !layer.hidden) {
       const q = input.value.trim();
       if (q) { close(); navigate(`#/projects?q=${encodeURIComponent(q)}`); }
@@ -200,6 +211,24 @@ function initSearch() {
         blocks.push('<div class="sr-group">交易项目</div>');
         r.projects.forEach((p) => {
           blocks.push(`<a class="sr-item" href="#/project/${esc(p.id)}"><span class="badge">${esc(p.industry || '项目')}</span><span>${esc(p.title)}</span></a>`);
+        });
+      }
+      if (r.assets?.length) {
+        blocks.push('<div class="sr-group">资产底册</div>');
+        r.assets.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/asset/${esc(p.code)}"><span class="badge badge-ghost">${esc(p.type || '资产')}</span><span>${esc(p.name)}</span></a>`);
+        });
+      }
+      if (r.scenes?.length) {
+        blocks.push('<div class="sr-group">招商场景</div>');
+        r.scenes.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/scene/${esc(p.id)}"><span class="badge badge-key">${esc(p.type || '场景')}</span><span>${esc(p.name)}</span></a>`);
+        });
+      }
+      if (r.roadshows?.length) {
+        blocks.push('<div class="sr-group">路演活动</div>');
+        r.roadshows.forEach((p) => {
+          blocks.push(`<a class="sr-item" href="#/roadshow/${esc(p.id)}"><span class="badge badge-open">${esc(p.type || '路演')}</span><span>${esc(p.title)}</span></a>`);
         });
       }
       if (r.policies?.length) {
@@ -235,6 +264,20 @@ async function boot() {
   menuBtn.addEventListener('click', () => setMenu(!navEl.classList.contains('open')));
   navEl.addEventListener('click', (e) => { if (e.target.tagName === 'A') setMenu(false); });
   window.addEventListener('resize', () => { if (window.innerWidth > 900) setMenu(false); });
+  const navMore = document.getElementById('navMore');
+  const moreBtn = navMore?.querySelector('.nav-more-btn');
+  if (navMore && moreBtn) {
+    const setMore = (open) => {
+      navMore.classList.toggle('open', open);
+      moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMore(!navMore.classList.contains('open'));
+    });
+    navMore.querySelectorAll('.nav-sub a').forEach((a) => a.addEventListener('click', () => setMore(false)));
+    document.addEventListener('click', (e) => { if (!navMore.contains(e.target)) setMore(false); });
+  }
   initSearch();
   window.addEventListener('hashchange', renderRoute);
   try {

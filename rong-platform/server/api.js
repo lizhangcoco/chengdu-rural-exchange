@@ -13,6 +13,15 @@ import {
   listRequests as listPanoRequests, updateRequest as updatePanoRequest,
   checkRate as allowPanoRequest
 } from './panorama-request.js';
+import * as asset from './asset.js';
+import * as scene from './scene.js';
+import * as roadshow from './roadshow.js';
+import * as lead from './lead.js';
+import * as assist from './assist.js';
+import { cockpit } from './cockpit.js';
+import {
+  requireAdmin, actorOf, rateLimit, clientIp, listAudit as listAuditLogs
+} from './domain.js';
 
 const round = (n, d = 2) => (Number.isFinite(+n) ? +(+n).toFixed(d) : 0);
 const parseList = (s) => {
@@ -1141,6 +1150,12 @@ function dashboardPayload() {
   };
 }
 
+/** 后台统一鉴权包装：沿用 x-admin-token，失败抛 401 由上层转 JSON */
+const adm = (fn) => (q, params, body, req) => {
+  requireAdmin(req);
+  return fn(q, params, body || {}, req);
+};
+
 export const handlers = {
   'GET /api/overview': () => overview(),
   'GET /api/metrics': () => metricsPayload(),
@@ -1317,6 +1332,17 @@ export const handlers = {
       code, projectId, xmbh, projectName || demandTitle, demandId, name, phone, message,
       String(body.source || '项目详情').slice(0, 20), '待处理', now, now
     );
+    /* 线索池：项目详情对接 / 在线对接统一沉淀（失败不影响受理主流程） */
+    try {
+      lead.createLead({
+        name, phone,
+        source: projectId ? '项目' : '在线对接',
+        sourceRef: projectId || (demandId ? `demand-${demandId}` : 'general'),
+        sourceName: projectName || demandTitle || '在线对接',
+        projectId: projectId || '',
+        note: message
+      }, { actor: '公众提交' });
+    } catch { /* 线索沉淀失败不影响对接受理 */ }
     return {
       ok: true,
       code,
@@ -1588,7 +1614,7 @@ export const handlers = {
   'GET /api/status': () => statusPayload(),
   'GET /api/search': (q) => {
     const kw = (q.q || '').trim();
-    if (!kw) return { projects: [], policies: [], demands: [] };
+    if (!kw) return { projects: [], policies: [], demands: [], assets: [], scenes: [], roadshows: [] };
     const like = `%${kw}%`;
     const indKey = INDUSTRIES.find((i) => i.name === kw || (kw.length >= 2 && i.name.includes(kw)))?.key;
     return {
@@ -1596,7 +1622,13 @@ export const handlers = {
         WHERE xmname LIKE ? OR address LIKE ? OR owner_name LIKE ?${indKey ? ' OR industry = ?' : ''} LIMIT 6`)
         .all(...(indKey ? [like, like, like, indKey] : [like, like, like])),
       policies: db.prepare('SELECT id, title, level FROM policies WHERE title LIKE ? OR summary LIKE ? LIMIT 5').all(like, like),
-      demands: db.prepare("SELECT id, title, type FROM demands WHERE title LIKE ? AND NOT (source = '用户提交' AND status IN ('待审核', '已驳回')) LIMIT 4").all(like)
+      demands: db.prepare("SELECT id, title, type FROM demands WHERE title LIKE ? AND NOT (source = '用户提交' AND status IN ('待审核', '已驳回')) LIMIT 4").all(like),
+      assets: db.prepare("SELECT code, name, type FROM assets WHERE status = '已发布' AND (name LIKE ? OR code LIKE ? OR address LIKE ? OR village LIKE ?) LIMIT 5")
+        .all(like, like, like, like),
+      scenes: db.prepare("SELECT id, name, type FROM scenes WHERE status = '已发布' AND (name LIKE ? OR code LIKE ? OR address LIKE ? OR industry LIKE ?) LIMIT 5")
+        .all(like, like, like, like),
+      roadshows: db.prepare("SELECT id, title, type FROM roadshows WHERE status IN ('报名中','已结束') AND (title LIKE ? OR place LIKE ?) LIMIT 4")
+        .all(like, like)
     };
   },
   /* ---------------- 坐标修正后台（复用 admin token 鉴权） ---------------- */
@@ -1679,6 +1711,124 @@ export const handlers = {
     if (req.headers['x-admin-token'] !== config.adminToken) return { __status: 401, error: '管理令牌无效' };
     return updatePanoRequest(params.code, { status: body?.status, note: body?.note || '', actor: adminActor(req, body) });
   },
+
+  /* ================= 最小闭环一期：资产底册 / 场景库 / 路演 / 线索 / 服务金融 / 驾驶舱 ================= */
+
+  /* -------- 公开：资产底册 -------- */
+  'GET /api/assets': (q) => asset.publicList(q),
+  'GET /api/assets/meta': () => ({
+    types: asset.ASSET_TYPES,
+    statuses: asset.ASSET_STATUS,
+    ownerTypes: asset.OWNER_TYPES,
+    idleStates: asset.IDLE_STATES,
+    stats: asset.assetStats(),
+    streets: STREETS.map((s) => ({ code: s.code, name: s.name }))
+  }),
+  'GET /api/assets/by-project/:id': (q, params) => ({ item: asset.findByProject(params.id) }),
+  'GET /api/assets/report/:code': (q, params) => asset.getReport(params.code, q.phone),
+  'GET /api/assets/:code': (q, params) => asset.publicDetail(params.code),
+
+  /* -------- 公开：场景库与 H5 -------- */
+  'GET /api/scenes': (q) => scene.publicList(q),
+  'GET /api/scenes/:id': (q, params) => scene.publicDetail(params.id),
+  'POST /api/scenes/:id/connect': (q, params, body, req) => {
+    const guard = rateLimit(clientIp(req), 'scene-connect', 6);
+    if (!guard.ok) return { __status: 429, error: `提交过于频繁，请约 ${Math.ceil(guard.retryAfter / 60)} 分钟后再试` };
+    return scene.connect(params.id, body || {}, { ip: clientIp(req) });
+  },
+
+  /* -------- 公开：路演 -------- */
+  'GET /api/roadshows': (q) => roadshow.publicList(q),
+  'GET /api/roadshows/:id': (q, params) => roadshow.publicDetail(params.id),
+  'POST /api/roadshows/:id/signup': (q, params, body, req) => {
+    const guard = rateLimit(clientIp(req), 'roadshow-signup', 6);
+    if (!guard.ok) return { __status: 429, error: `报名过于频繁，请约 ${Math.ceil(guard.retryAfter / 60)} 分钟后再试` };
+    return roadshow.signup(params.id, body || {}, { ip: clientIp(req) });
+  },
+
+  /* -------- 公开：服务代办与轻量金融 -------- */
+  'GET /api/assist/overview': () => assist.publicOverview(),
+  'POST /api/assist/tickets': (q, params, body, req) => {
+    const guard = rateLimit(clientIp(req), 'ticket-create', 5);
+    if (!guard.ok) return { __status: 429, error: `提交过于频繁，请约 ${Math.ceil(guard.retryAfter / 60)} 分钟后再试` };
+    return assist.createTicket(body || {}, { actor: '公众申请' });
+  },
+  'GET /api/assist/tickets/:code': (q, params) => assist.getTicket(params.code, q.phone),
+  'POST /api/assist/tickets/:code/rate': (q, params, body) => assist.rateTicket(params.code, body || {}),
+
+  /* -------- 公开：盘活驾驶舱 -------- */
+  'GET /api/cockpit': (q) => cockpit(q),
+
+  /* -------- 后台：资产 -------- */
+  'GET /api/admin/assets': adm((q) => asset.adminList(q)),
+  'GET /api/admin/assets/:code': adm((q, p) => asset.adminDetail(p.code)),
+  'POST /api/admin/assets': adm((q, p, body, req) => asset.adminSave('', body, actorOf(req, body))),
+  'POST /api/admin/assets/migrate': adm((q, p, body, req) => {
+    const r = asset.ensureAssetMigration({ actor: actorOf(req, body) });
+    return { ok: true, ...r, message: `已同步存量项目，新增 ${r.created} 宗，累计 ${r.total} 宗` };
+  }),
+  'POST /api/admin/assets/:code': adm((q, p, body, req) => asset.adminSave(p.code, body, actorOf(req, body))),
+  'POST /api/admin/assets/:code/status': adm((q, p, body, req) => asset.adminStatus(p.code, body.status, actorOf(req, body))),
+  'POST /api/admin/assets/:code/link': adm((q, p, body, req) => asset.adminLink(p.code, body, actorOf(req, body))),
+  'POST /api/admin/assets/:code/unlink': adm((q, p, body, req) => asset.adminUnlink(p.code, body.projectId, actorOf(req, body))),
+  'DELETE /api/admin/assets/:code': adm((q, p, body, req) => asset.adminDelete(p.code, actorOf(req, body))),
+  'GET /api/admin/projects': adm((q) => ({ items: asset.searchProjectsForLink(q.q || '', Math.min(30, Number(q.limit) || 20)) })),
+
+  /* -------- 后台：场景 -------- */
+  'GET /api/admin/scenes': adm((q) => scene.adminList(q)),
+  'GET /api/admin/scenes/:id': adm((q, p) => scene.adminDetail(p.id)),
+  'POST /api/admin/scenes': adm((q, p, body, req) => scene.adminSave('', body, actorOf(req, body))),
+  'POST /api/admin/scenes/:id': adm((q, p, body, req) => scene.adminSave(p.id, body, actorOf(req, body))),
+  'POST /api/admin/scenes/:id/status': adm((q, p, body, req) => scene.adminStatus(p.id, body.status, actorOf(req, body))),
+  'DELETE /api/admin/scenes/:id': adm((q, p, body, req) => scene.adminDelete(p.id, actorOf(req, body))),
+  'GET /api/admin/scene-options': adm(() => ({ items: scene.sceneOptions() })),
+
+  /* -------- 后台：路演 -------- */
+  'GET /api/admin/roadshows': adm((q) => roadshow.adminList(q)),
+  'GET /api/admin/roadshows/:id': adm((q, p) => roadshow.adminDetail(p.id)),
+  'POST /api/admin/roadshows': adm((q, p, body, req) => roadshow.adminSave('', body, actorOf(req, body))),
+  'POST /api/admin/roadshows/:id': adm((q, p, body, req) => roadshow.adminSave(p.id, body, actorOf(req, body))),
+  'POST /api/admin/roadshows/:id/status': adm((q, p, body, req) => roadshow.adminStatus(p.id, body.status, actorOf(req, body))),
+  'DELETE /api/admin/roadshows/:id': adm((q, p, body, req) => roadshow.adminDelete(p.id, actorOf(req, body))),
+  'POST /api/admin/roadshow-signups/:code': adm((q, p, body, req) => roadshow.adminSignupStatus(p.code, body.status, actorOf(req, body))),
+
+  /* -------- 后台：线索池 -------- */
+  'GET /api/admin/leads': adm((q) => lead.listLeads(q)),
+  'GET /api/admin/leads/:id': adm((q, p) => lead.getLead(p.id)),
+  'POST /api/admin/leads/:id': adm((q, p, body, req) => lead.updateLead(p.id, body, actorOf(req, body))),
+  'POST /api/admin/leads/:id/follow': adm((q, p, body, req) => lead.addFollow(p.id, body, actorOf(req, body))),
+
+  /* -------- 后台：服务机构 / 服务目录 / 工单 / 金融产品 -------- */
+  'GET /api/admin/orgs': adm(() => ({ ...assist.adminOrgs(), orgOptions: assist.orgOptions() })),
+  'POST /api/admin/orgs': adm((q, p, body, req) => assist.saveOrg('', body, actorOf(req, body))),
+  'POST /api/admin/orgs/:id': adm((q, p, body, req) => assist.saveOrg(p.id, body, actorOf(req, body))),
+  'GET /api/admin/service-items': adm(() => ({ ...assist.adminServiceItems(), orgOptions: assist.orgOptions() })),
+  'POST /api/admin/service-items': adm((q, p, body, req) => assist.saveServiceItem('', body, actorOf(req, body))),
+  'POST /api/admin/service-items/:id': adm((q, p, body, req) => assist.saveServiceItem(p.id, body, actorOf(req, body))),
+  'DELETE /api/admin/service-items/:id': adm((q, p, body, req) => assist.deleteServiceItem(p.id, actorOf(req, body))),
+  'GET /api/admin/finance': adm(() => assist.adminFinance()),
+  'POST /api/admin/finance': adm((q, p, body, req) => assist.saveFinance('', body, actorOf(req, body))),
+  'POST /api/admin/finance/:id': adm((q, p, body, req) => assist.saveFinance(p.id, body, actorOf(req, body))),
+  'DELETE /api/admin/finance/:id': adm((q, p, body, req) => assist.deleteFinance(p.id, actorOf(req, body))),
+  'GET /api/admin/tickets': adm((q) => ({ ...assist.adminTickets(q), orgOptions: assist.orgOptions() })),
+  'GET /api/admin/tickets/:code': adm((q, p) => assist.adminTicketDetail(p.code)),
+  'POST /api/admin/tickets': adm((q, p, body, req) => assist.createTicket(body, { actor: actorOf(req, body) })),
+  'POST /api/admin/tickets/:code/assign': adm((q, p, body, req) => assist.assignTicket(p.code, body, actorOf(req, body))),
+  'POST /api/admin/tickets/:code/progress': adm((q, p, body, req) => assist.progressTicket(p.code, body, actorOf(req, body))),
+
+  /* -------- 后台：统一操作日志与待办汇总 -------- */
+  'GET /api/admin/audit-logs': adm((q) => ({
+    items: listAuditLogs({ entity: q.entity || '', q: q.q || '', limit: Number(q.limit) || 80 })
+  })),
+  'GET /api/admin/ops-summary': adm(() => ({
+    assetsPending: db.prepare("SELECT COUNT(*) c FROM assets WHERE status = '待审核'").get().c || 0,
+    scenesDraft: db.prepare("SELECT COUNT(*) c FROM scenes WHERE status = '草稿'").get().c || 0,
+    roadshowsOpen: db.prepare("SELECT COUNT(*) c FROM roadshows WHERE status = '报名中'").get().c || 0,
+    signupsPending: db.prepare("SELECT COUNT(*) c FROM roadshow_signups WHERE status = '待审核'").get().c || 0,
+    leadsNew: db.prepare("SELECT COUNT(*) c FROM leads WHERE stage = '新线索'").get().c || 0,
+    ticketsPending: db.prepare("SELECT COUNT(*) c FROM tickets WHERE status IN ('待受理','已派单')").get().c || 0,
+    ticketsDone: db.prepare("SELECT COUNT(*) c FROM tickets WHERE status = '已完成'").get().c || 0
+  })),
 
   'POST /api/admin/sync': (q, params, body, req) => {
     const token = req.headers['x-admin-token'];

@@ -836,6 +836,14 @@ export async function runSync({ triggerBy = 'poll', onLog = () => {}, force = fa
       });
     }
     if (dirty) onLog(`有更新：${message}`);
+    /* 同步新增项目时增量补建资产底册（失败不影响同步主流程） */
+    if (stats.newProjects > 0) {
+      try {
+        const { ensureAssetMigration } = await import('./asset.js');
+        const m = ensureAssetMigration({ actor: '同步增量' });
+        if (m.created) onLog(`资产底册增量迁移 ${m.created} 宗，累计 ${m.total} 宗`);
+      } catch { /* 忽略资产迁移异常 */ }
+    }
     return { ok: true, ...stats, message };
   } catch (err) {
     const now = new Date().toISOString();

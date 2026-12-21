@@ -10,7 +10,9 @@ const steps = [
 
 export async function render(view, { state, navigate, query }) {
   view.innerHTML = '<div class="wrap"><div class="skeleton loading-block" style="height:320px"></div></div>';
-  const [ov, mapData, dash] = await Promise.all([get('/overview'), get('/map'), get('/dashboard')]);
+  const [ov, mapData, dash, ck] = await Promise.all([
+    get('/overview'), get('/map'), get('/dashboard'), get('/cockpit').catch(() => null)
+  ]);
   const k = ov.kpis;
   const cal = ov.caliber || {};
   state.overview = ov;
@@ -87,6 +89,48 @@ export async function render(view, { state, navigate, query }) {
         { name: '数据来源', text: `成都农交所天府新区交易数据，只保留成都天府新区（510110），随同步实时更新；本页所有数字均由数据库实时计算，不含演示或静态数据。` }
       ], '指标口径与数据来源')}
     </div>
+
+    <section class="section" style="padding-top:26px;padding-bottom:0">
+      <div class="wrap">
+        <div class="section-head" style="margin-bottom:12px">
+          <div>
+            <h2>盘活全链路</h2>
+            <p>资产入库 → 场景发布 → 路演对接 → 线索跟进 → 服务代办 → 成交回填，一宗资源一条链路走通。</p>
+          </div>
+          <a class="more" href="#/cockpit">进入盘活驾驶舱 →</a>
+        </div>
+        <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <a class="panel" href="#/assets" style="text-decoration:none">
+            <div class="panel-body">
+              <div class="flex between center gap-8"><b style="font-size:var(--fs-lg)">资产底册</b><span class="mc-pill gray">资产码</span></div>
+              <div class="kpi-value" style="margin-top:6px">${num(ck?.kpis?.assets ?? 0)}<small>宗</small></div>
+              <p class="mc-sub" style="margin:6px 0 0">存量项目一宗一资产，支持手机三步上报闲置资源。</p>
+            </div>
+          </a>
+          <a class="panel" href="#/scenes" style="text-decoration:none">
+            <div class="panel-body">
+              <div class="flex between center gap-8"><b style="font-size:var(--fs-lg)">招商场景</b><span class="mc-pill gold">一页纸 H5</span></div>
+              <div class="kpi-value" style="margin-top:6px">${num(ck?.kpis?.scenes ?? 0)}<small>个</small></div>
+              <p class="mc-sub" style="margin:6px 0 0">位置、面积、业态、投资与回报测算，可转发、可对接。</p>
+            </div>
+          </a>
+          <a class="panel" href="#/roadshows" style="text-decoration:none">
+            <div class="panel-body">
+              <div class="flex between center gap-8"><b style="font-size:var(--fs-lg)">路演活动</b><span class="mc-pill green">报名中</span></div>
+              <div class="kpi-value" style="margin-top:6px">${num(ck?.kpis?.roadshows ?? 0)}<small>场</small></div>
+              <p class="mc-sub" style="margin:6px 0 0">创客分享、金融助力、场景发布、资源推介，线上线下同步。</p>
+            </div>
+          </a>
+          <a class="panel" href="#/assist" style="text-decoration:none">
+            <div class="panel-body">
+              <div class="flex between center gap-8"><b style="font-size:var(--fs-lg)">服务代办</b><span class="mc-pill">金融</span></div>
+              <div class="kpi-value" style="margin-top:6px">${num(ck?.kpis?.tickets ?? 0)}<small>单</small></div>
+              <p class="mc-sub" style="margin:6px 0 0">咨询、代办、评估、法律、金融五类服务，派单可查可评价。</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
 
     <section class="section">
       <div class="wrap">

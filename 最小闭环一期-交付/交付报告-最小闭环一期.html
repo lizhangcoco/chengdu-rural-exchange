@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>最小闭环一期 · 交付报告 · 成都农交所天府新区数智招商综合服务平台</title>
+<style>
+  :root{--ink:#142033;--ink2:#33415c;--muted:#6b7a90;--line:#dfe6f0;--primary:#0b3382;--gold:#f29225;--soft:#f4f7fc;--ok:#1f7a45;--warn:#9a6208;--red:#b42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f2f5fa;color:var(--ink);font:14px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  a{color:var(--primary)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+  header{background:linear-gradient(135deg,#081f4d,#0b3382 55%,#1d5bb3);color:#fff;padding:38px 0 30px}
+  header .tag{display:inline-block;padding:3px 10px;border:1px solid rgba(255,255,255,.35);border-radius:999px;font-size:12px;letter-spacing:.04em}
+  header h1{margin:12px 0 8px;font-size:28px;line-height:1.35}
+  header p{margin:0;color:#cfe0ff;font-size:13.5px}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .hero-meta a,.hero-meta span{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;text-decoration:none;font-size:13px}
+  .hero-meta a:hover{background:rgba(255,255,255,.2)}
+  main{padding:26px 0 50px}
+  section{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-bottom:18px;box-shadow:0 4px 18px rgba(20,40,80,.04)}
+  h2{font-size:19px;margin:0 0 14px;padding-left:10px;border-left:4px solid var(--primary);line-height:1.3}
+  h3{font-size:15px;margin:18px 0 8px;color:var(--ink2)}
+  p{margin:8px 0}
+  .muted{color:var(--muted)}
+  .small{font-size:12.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:13px 15px;background:#fbfcff}
+  .card b{display:block;font-size:15px;margin-bottom:4px}
+  .card span{font-size:12.5px;color:var(--muted)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
+  .kpi i{display:block;font-style:normal;font-size:12px;color:var(--muted)}
+  .kpi b{display:block;font-size:24px;letter-spacing:.02em;margin-top:4px}
+  .kpi b small{font-size:12px;font-weight:400;color:var(--muted);margin-left:3px}
+  .kpi.ok b{color:var(--ok)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:var(--soft);color:var(--ink2);font-weight:600;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#eef3fb;color:#3b4a63;white-space:nowrap}
+  .badge.ok{background:#e3f5e9;color:var(--ok)}
+  .badge.warn{background:#fff3df;color:var(--warn)}
+  .badge.gray{background:#f1f3f6;color:#6b7a90}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  .flow span{padding:7px 12px;border-radius:9px;background:#eef3fb;font-size:13px;color:#28466f}
+  .flow i{color:#9db0cc;font-style:normal}
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
+  .shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .shot a{display:block}
+  .shot img{display:block;width:100%;height:auto}
+  .shot div{padding:7px 10px;font-size:12px;color:var(--muted)}
+  .note{background:#f7faff;border:1px solid #d9e5f7;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.85}
+  .note.warn{background:#fffaf1;border-color:#f3e0bd}
+  ul{margin:8px 0;padding-left:20px}
+  li{margin:4px 0}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:820px){.two{grid-template-columns:1fr}header h1{font-size:22px}section{padding:16px}}
+  footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 16px 30px}
+  @media print{body{background:#fff}section{box-shadow:none;break-inside:avoid}header{background:#0b3382}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="tag">最小闭环一期 · 已上线</span>
+    <h1>资产底册 → 场景 → 路演 → 线索 → 服务 → 成交<br>盘活全链路交付报告</h1>
+    <p>在现有 8083 站点开发上线；8082、9101 未做任何变更。报告含入口清单、验收结果、页面矩阵、截图与回滚包。</p>
+    <div class="hero-meta">
+      <a href="http://203.25.223.8:8083/" target="_blank" rel="noopener">线上地址 http://203.25.223.8:8083/</a>
+      <span>部署时间 2026-12-21 17:01（CST）</span>
+      <span>服务 rong-jiaoyi · active</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section>
+  <h2>一、交付结论</h2>
+  <div class="kpis">
+    <div class="kpi ok"><i>既有回归</i><b>37<small>/37</small></b><span class="small muted">交易口径与既有页面全部通过</span></div>
+    <div class="kpi ok"><i>新链路 E2E</i><b>41<small>/41</small></b><span class="small muted">上报→审核→场景→H5→路演→线索→工单→驾驶舱</span></div>
+    <div class="kpi ok"><i>页面×视口</i><b>66<small>格</small></b><span class="small muted">360 / 390 / 768，横向溢出 0</span></div>
+    <div class="kpi ok"><i>重启持久化</i><b>通过</b><span class="small muted">连续两次重启后数据与计数一致</span></div>
+    <div class="kpi ok"><i>测试数据</i><b>已清理</b><span class="small muted">公开端 404，聚合计数归零</span></div>
+  </div>
+  <div class="note">
+    本轮为“最小闭环一期”：只做业务闭环，不做市级底座。资产底册已把现有项目一宗一资产迁移入库；场景、路演、线索、服务工单、金融产品与驾驶舱全部可在线操作。
+    验收用的【测试】记录已在截图取证后删除或下架，公开端不再出现任何测试内容。
+  </div>
+</section>
+
+<section>
+  <h2>二、线上入口清单</h2>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>入口</th><th>路由 / 位置</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>资产底册</td><td><code>/#/assets</code></td><td>244 宗已发布资产，按类型 / 街道 / 闲置状态筛选，卡片可反查资产码与关联项目</td></tr>
+        <tr><td>闲置资源上报</td><td><code>/#/asset/report</code></td><td>手机三步：定位拍照 → 权属/面积/闲置/设施 → 提交审核，返回资产码与进度查询</td></tr>
+        <tr><td>资产详情</td><td><code>/#/asset/:code</code></td><td>照片、权属、落点地图、关联 xmbh、成交回填、关联场景、复制转发</td></tr>
+        <tr><td>招商场景库</td><td><code>/#/scenes</code></td><td>已发布场景公开列表，按类型 / 街道 / 关键词筛选</td></tr>
+        <tr><td>场景一页纸 H5</td><td><code>/#/scene/:id</code></td><td>可转发 H5：回报测算、政策包、周边配套、关联资产/项目/路演；“我要对接”生成线索</td></tr>
+        <tr><td>路演活动</td><td><code>/#/roadshows</code> · <code>/#/roadshow/:id</code></td><td>场次、类型、议程、地点/线上入口、资料与回放；在线报名生成线索</td></tr>
+        <tr><td>盘活驾驶舱</td><td><code>/#/cockpit</code></td><td>主漏斗六段、资产结构、线索漏斗、工单、街道维度、12 月走势；每项 KPI 带口径 tooltip，可下钻既有交易报表</td></tr>
+        <tr><td>服务代办与金融</td><td><code>/#/assist</code></td><td>服务机构、服务目录、金融产品货架；工单申请、派单进度、凭工单号+手机后四位查询与评价</td></tr>
+        <tr><td>全站搜索</td><td>顶部搜索</td><td>新增资产、场景、路演三类结果，与项目/政策/机会同层展示</td></tr>
+        <tr><td>后台</td><td><code>/admin.html</code></td><td>新增：资产底册、场景库、路演活动、线索池、服务机构、服务工单、金融产品、操作日志；沿用 x-admin-token + 操作人</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top:10px">原“盘活台账”等页面保留在导航“更多”中，路由不变；新增入口不改变既有页面地址。</p>
+</section>
+
+<section>
+  <h2>三、已上线能力（对应七项范围）</h2>
+  <div class="grid">
+    <div class="card"><b>1. 资产底册与存量上报</b><span>存量项目一宗一资产（资产码 ZC000001 起），支持后台把多个 xmbh 合并到同一资产并自动清理空壳；公开三步上报、照片、定位、审核发布下架；照片访问控制（待审仅后台可见）。</span></div>
+    <div class="card"><b>2. 场景库 + 招商一页纸</b><span>新建/编辑/发布/下架，关联资产或项目；名称、类型、位置、面积、主导业态、投资规模、回报测算、政策包、周边配套、联系人、图片/全景/地图；公开列表、详情、可转发 H5；我要对接生成线索。</span></div>
+    <div class="card"><b>3. 路演活动</b><span>四类活动、时间地点/线上入口、议程、关联场景、报名审核、资料与回放、状态流转；公开列表详情与报名；报名自动生成线索，后台可见待审数量。</span></div>
+    <div class="card"><b>4. 线索池 / 招商工作台</b><span>来源（场景/项目/路演/在线对接）、阶段（新线索/已联系/洽谈中/已签约/已放弃）、责任人、跟进记录、下次动作；可从线索直接发起服务工单；仅后台可见。</span></div>
+    <div class="card"><b>5. 服务代办 + 轻量金融</b><span>机构入驻、服务目录、五类工单（咨询/代办/评估/法律/金融）申请→派单→进度→完成→评价；金融产品货架与融资需求转办（工单类型=金融）。</span></div>
+    <div class="card"><b>6. 盘活驾驶舱</b><span>资产按类型/状态、场景发布、路演与报名、线索漏斗、工单、成交回填；六段主漏斗；区县/街道维度；日期与口径动态；243 交易报表作为下钻。</span></div>
+    <div class="card"><b>7. 后台与审计</b><span>新增 8 个标签页；资产/场景/路演/线索/机构/服务/工单/金融的所有写操作写入统一 audit_logs；新增记录均含编码、状态、创建/更新时间、操作人。</span></div>
+    <div class="card"><b>互联互通</b><span>资产码 ↔ xmbh ↔ 场景 ↔ 路演 ↔ 线索 ↔ 工单 ↔ 成交全链路可跳转；项目详情新增“资产底册 ZC…”反查入口；列表/详情/驾驶舱同源计数。</span></div>
+  </div>
+  <div class="flow">
+    <span>资产入库 244</span><i>→</i><span>场景发布</span><i>→</i><span>路演活动</span><i>→</i><span>线索沉淀</span><i>→</i><span>服务工单</span><i>→</i><span>成交回填 185</span>
+  </div>
+</section>
+
+<section>
+  <h2>四、数据迁移与口径</h2>
+  <div class="two">
+    <div>
+      <h3>存量迁移</h3>
+      <ul>
+        <li>按项目编号（xmbh）去重，一宗项目一宗资产，生成资产码 <code>ZC000001—ZC000244</code>，同步写入资产↔项目映射表。</li>
+        <li>资产类型按项目名称与资产类型推断：闲置养殖场房 3 宗、集体经营性资产 115 宗、其他 126 宗；空闲设施农用地 0 宗（现有项目库无对应标的）。</li>
+        <li>坐标复用项目地理编码，244 宗中 243 宗已落点；照片沿用源站项目图片。</li>
+        <li>迁移为幂等增量：重启或同步新增项目时自动补建，不会重复、不会改动 projects / deals / announcements。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>既有 KPI 未变（部署前后逐项比对）</h3>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>指标</th><th>部署前</th><th>部署后</th></tr></thead>
+          <tbody>
+            <tr><td>项目总数（按 xmbh）</td><td>244</td><td><b>244</b></td></tr>
+            <tr><td>公告明细</td><td>822</td><td><b>822</b></td></tr>
+            <tr><td>挂牌 / 成交 / 终止 / 其它</td><td>13 / 185 / 46 / 0</td><td><b>13 / 185 / 46 / 0</b></td></tr>
+            <tr><td>成交记录</td><td>185</td><td><b>185</b></td></tr>
+            <tr><td>机会清单 / 对接申请</td><td>8 / 1</td><td><b>8 / 1</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="note warn" style="margin-top:14px">
+    <b>关于任务书中的 243 / 821 / 12 / 185 / 46 / 0：</b>任务书撰写时项目总数为 243、公告 821、挂牌 12。部署前读取线上基线已是 <b>244 / 822 / 13 / 185 / 46 / 0</b>——差额来自源站 30 分钟自动同步新增 1 宗挂牌项目及其公告，与本轮代码无关。本轮部署前后逐项一致，未改动任何既有项目、公告与成交数据。
+  </div>
+</section>
+
+<section>
+  <h2>五、验收结果</h2>
+  <h3>5.1 既有 37 项回归</h3>
+  <p>37/37 通过。覆盖首页、总览、指标同源、驾驶舱走势、资源地图 9 街道与点位、项目列表/详情/公告、成交、机会清单、政策/办事/投资主体、盘活台账、数据服务、全站搜索、业态与街道字典、全景项目，以及 7 项新增后台鉴权与同源计数。</p>
+  <h3>5.2 新链路 E2E（41/41）</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>环节</th><th>实测结果</th></tr></thead>
+      <tbody>
+        <tr><td>资产上报</td><td>手机 multipart 提交成功，返回资产码 ZC000245；待审时公开端 404、照片未授权 403、后台带 token 可预览</td></tr>
+        <tr><td>审核发布</td><td>后台“发布”后公开详情 200、照片 200；资产进入底册与驾驶舱计数</td></tr>
+        <tr><td>场景与 H5</td><td>后台创建并发布 CH202612210001，关联资产与真实项目；公开 H5 200，资产、项目、关联路演齐全</td></tr>
+        <tr><td>我要对接</td><td>生成线索 XS…；同手机号重复提交返回同一线索并提示已提交</td></tr>
+        <tr><td>路演报名</td><td>创建 LY… 并开放报名；报名生成 BM… 与线索；重复报名去重；后台审核“已通过”</td></tr>
+        <tr><td>线索跟进</td><td>新线索 → 已联系（责任人/下次动作）→ 跟进记录“洽谈中”；线索详情可反查场景/资产/项目/路演/工单</td></tr>
+        <tr><td>服务与金融</td><td>机构入驻、服务目录上架、金融产品上架；公开申请工单 GD… → 派单 → 处理中 → 已完成 → 5 星评价；从线索另发工单成功</td></tr>
+        <tr><td>驾驶舱</td><td>六段漏斗、资产/项目口径与底册、总览同源；街道与日期过滤生效；每项 KPI 口径说明齐全</td></tr>
+        <tr><td>审计</td><td>资产、场景、路演、线索、工单、机构、服务、金融写操作均有 audit_logs；未授权后台接口 401</td></tr>
+        <tr><td>重启持久化</td><td>创建后重启服务，245 资产 / 1 场景 / 1 路演 / 2 线索 / 2 工单全部保留；二次重启计数一致</td></tr>
+        <tr><td>测试数据清理</td><td>删除 1 资产、1 场景、1 路演、2 线索、2 工单、1 机构及服务/金融测试项；清理后资产 244、其余 0，测试 H5 与资产详情均 404</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>六、页面×视口矩阵</h2>
+  <p>生产环境实测 <b>22 个页面 × 3 档宽度（360 / 390 / 768）= 66 格</b>，全部无横向溢出、无脚本错误。资源地图与全景页同时校验高度：地图页 <code>scrollHeight = innerHeight</code>，无纵向溢出。另有本地 1024 档 22 格复核通过。</p>
+  <div class="kpis">
+    <div class="kpi ok"><i>360 宽</i><b>22<small>格</small></b><span class="small muted">溢出 0</span></div>
+    <div class="kpi ok"><i>390 宽</i><b>22<small>格</small></b><span class="small muted">溢出 0</span></div>
+    <div class="kpi ok"><i>768 宽</i><b>22<small>格</small></b><span class="small muted">溢出 0</span></div>
+    <div class="kpi ok"><i>1024 复核</i><b>22<small>格</small></b><span class="small muted">溢出 0</span></div>
+  </div>
+  <p class="small">逐格明细见同目录 <a href="./页面视口矩阵.csv">页面视口矩阵.csv</a>（含每格 scrollWidth / innerWidth / scrollHeight / innerHeight）。表格类内容只在自身容器内横滚；弹窗与抽屉限高内部滚动。</p>
+  <div class="note">
+    <b>适配口径：</b>手机优先，输入 16px、主按钮 ≥40px；卡片 <code>min-width:0</code>、长名称 <code>overflow-wrap:anywhere</code>、图片 <code>object-fit:cover</code>；导航“更多”分组在手机上直接平铺；驾驶舱 7 项 KPI 桌面 7 列、平板 4 列、手机 2 列。
+  </div>
+</section>
+
+<section>
+  <h2>七、截图</h2>
+  <h3>7.1 手机端与新链路（E2E 测试记录，截图后已清理）</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/01-资产底册-390.png" target="_blank"><img src="./截图/01-资产底册-390.png" loading="lazy" alt="资产底册 390" /></a><div>01 资产底册 · 390</div></div>
+    <div class="shot"><a href="./截图/02-资产详情-390.png" target="_blank"><img src="./截图/02-资产详情-390.png" loading="lazy" alt="资产详情 390" /></a><div>02 资产详情（照片/权属/关联）· 390</div></div>
+    <div class="shot"><a href="./截图/03-资产三步上报-390.png" target="_blank"><img src="./截图/03-资产三步上报-390.png" loading="lazy" alt="三步上报 390" /></a><div>03 三步上报 · 390</div></div>
+    <div class="shot"><a href="./截图/04-场景H5-414.png" target="_blank"><img src="./截图/04-场景H5-414.png" loading="lazy" alt="场景 H5 414" /></a><div>04 场景一页纸 H5 · 414</div></div>
+    <div class="shot"><a href="./截图/06-路演详情-390.png" target="_blank"><img src="./截图/06-路演详情-390.png" loading="lazy" alt="路演详情 390" /></a><div>06 路演详情与报名 · 390</div></div>
+    <div class="shot"><a href="./截图/07-驾驶舱-390.png" target="_blank"><img src="./截图/07-驾驶舱-390.png" loading="lazy" alt="驾驶舱 390" /></a><div>07 盘活驾驶舱 · 390</div></div>
+    <div class="shot"><a href="./截图/09-服务代办-390.png" target="_blank"><img src="./截图/09-服务代办-390.png" loading="lazy" alt="服务代办 390" /></a><div>09 服务代办与金融 · 390</div></div>
+    <div class="shot"><a href="./截图/13-后台资产-390.png" target="_blank"><img src="./截图/13-后台资产-390.png" loading="lazy" alt="后台资产 390" /></a><div>13 后台资产 · 390</div></div>
+  </div>
+
+  <h3>7.2 桌面与后台</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/05-场景H5-1440.png" target="_blank"><img src="./截图/05-场景H5-1440.png" loading="lazy" alt="场景 H5 1440" /></a><div>05 场景一页纸 · 1440</div></div>
+    <div class="shot"><a href="./截图/08-驾驶舱-1440.png" target="_blank"><img src="./截图/08-驾驶舱-1440.png" loading="lazy" alt="驾驶舱 1440" /></a><div>08 盘活驾驶舱 · 1440</div></div>
+    <div class="shot"><a href="./截图/10-后台资产-1440.png" target="_blank"><img src="./截图/10-后台资产-1440.png" loading="lazy" alt="后台资产 1440" /></a><div>10 后台资产底册 · 1440</div></div>
+    <div class="shot"><a href="./截图/11-后台线索-1440.png" target="_blank"><img src="./截图/11-后台线索-1440.png" loading="lazy" alt="后台线索 1440" /></a><div>11 后台线索池 · 1440</div></div>
+    <div class="shot"><a href="./截图/12-后台工单-1440.png" target="_blank"><img src="./截图/12-后台工单-1440.png" loading="lazy" alt="后台工单 1440" /></a><div>12 后台服务工单 · 1440</div></div>
+    <div class="shot"><a href="./截图/14-场景库-1440.png" target="_blank"><img src="./截图/14-场景库-1440.png" loading="lazy" alt="场景库 1440" /></a><div>14 场景库 · 1440</div></div>
+    <div class="shot"><a href="./截图/16-路演列表-390.png" target="_blank"><img src="./截图/16-路演列表-390.png" loading="lazy" alt="路演列表 390" /></a><div>16 路演列表 · 390</div></div>
+    <div class="shot"><a href="./截图/17-项目详情资产反查-390.png" target="_blank"><img src="./截图/17-项目详情资产反查-390.png" loading="lazy" alt="项目详情反查 390" /></a><div>17 项目详情资产反查 · 390</div></div>
+  </div>
+
+  <h3>7.3 清理测试数据后的线上状态</h3>
+  <div class="shots">
+    <div class="shot"><a href="./截图/20-清理后资产底册-390.png" target="_blank"><img src="./截图/20-清理后资产底册-390.png" loading="lazy" alt="清理后资产 390" /></a><div>20 资产底册（244 宗）· 390</div></div>
+    <div class="shot"><a href="./截图/23-清理后驾驶舱-390.png" target="_blank"><img src="./截图/23-清理后驾驶舱-390.png" loading="lazy" alt="清理后驾驶舱 390" /></a><div>23 驾驶舱 · 390</div></div>
+    <div class="shot"><a href="./截图/24-清理后驾驶舱-1440.png" target="_blank"><img src="./截图/24-清理后驾驶舱-1440.png" loading="lazy" alt="清理后驾驶舱 1440" /></a><div>24 驾驶舱 · 1440</div></div>
+    <div class="shot"><a href="./截图/21-清理后场景库空状态-390.png" target="_blank"><img src="./截图/21-清理后场景库空状态-390.png" loading="lazy" alt="场景库空状态" /></a><div>21 场景库空状态 · 390</div></div>
+    <div class="shot"><a href="./截图/22-清理后路演空状态-390.png" target="_blank"><img src="./截图/22-清理后路演空状态-390.png" loading="lazy" alt="路演空状态" /></a><div>22 路演空状态 · 390</div></div>
+    <div class="shot"><a href="./截图/25-清理后服务代办-390.png" target="_blank"><img src="./截图/25-清理后服务代办-390.png" loading="lazy" alt="服务代办空状态" /></a><div>25 服务代办 · 390</div></div>
+    <div class="shot"><a href="./截图/26-清理后资产上报-390.png" target="_blank"><img src="./截图/26-清理后资产上报-390.png" loading="lazy" alt="资产上报" /></a><div>26 资产上报 · 390</div></div>
+    <div class="shot"><a href="./截图/27-清理后后台场景-1440.png" target="_blank"><img src="./截图/27-清理后后台场景-1440.png" loading="lazy" alt="后台场景" /></a><div>27 后台场景库 · 1440</div></div>
+  </div>
+  <p class="small muted" style="margin-top:10px">全部 25 张截图保存在同目录 <code>截图/</code>，点击可查看原图。</p>
+</section>
+
+<section>
+  <h2>八、部署、备份与回滚</h2>
+  <div class="two">
+    <div>
+      <h3>本次部署</h3>
+      <ul>
+        <li>目标：<code>/srv/rong-jiaoyi</code>，服务 <code>rong-jiaoyi</code>（8083），用户 <code>rongjy</code>。</li>
+        <li>更新：<code>server/</code> 11 个文件（新增 7 个领域模块）、<code>public/</code> 18 个文件；新增表由 <code>CREATE IF NOT EXISTS</code> 幂等创建。</li>
+        <li>重启后日志：<code>[资产] 存量项目迁移新增 244 宗，累计 244 宗</code>，服务 active。</li>
+        <li>8082 nginx、9101 rong-platform 未重启、未改文件；启动时间仍为 2026-12-18 20:15:08 与 2026-12-20 20:48:57。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>回滚包（部署前自动备份）</h3>
+      <ul>
+        <li>代码：<code>/root/rollback/rong-jiaoyi-pre-closing-20261221-170113.tar.gz</code>（5.6 MB，含 server + public）</li>
+        <li>数据库：<code>/root/rollback/rong-jiaoyi-pre-closing-20261221-170113-db.sqlite</code>（3.2 MB，VACUUM 快照）</li>
+      </ul>
+      <p class="small" style="margin-top:8px">回滚命令（在服务器执行）：</p>
+      <pre class="mono" style="white-space:pre-wrap;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px">systemctl stop rong-jiaoyi
+tar -xzf /root/rollback/rong-jiaoyi-pre-closing-20261221-170113.tar.gz -C /srv/rong-jiaoyi
+# 如需连同数据回滚（会丢弃部署后的新增运营记录）：
+# cp /root/rollback/rong-jiaoyi-pre-closing-20261221-170113-db.sqlite /srv/rong-jiaoyi/data/rong.db
+chown -R rongjy:rongjy /srv/rong-jiaoyi/public /srv/rong-jiaoyi/server /srv/rong-jiaoyi/data
+systemctl start rong-jiaoyi</pre>
+    </div>
+  </div>
+  <div class="note" style="margin-top:12px">新增表为附加结构，代码回滚后不会被读取，可保留；若需完全回到部署前状态，再恢复数据库快照即可。上传的资产照片位于 <code>/srv/rong-jiaoyi/data/asset-photos/</code>，回滚数据库后可作为孤立文件删除。</div>
+</section>
+
+<section>
+  <h2>九、边界与后续运营动作</h2>
+  <div class="two">
+    <div>
+      <h3>按约定未做</h3>
+      <ul>
+        <li>不重做交易/竞价；不改 244 宗项目、822 条公告与 13/185/46/0 口径；不切换同步源。</li>
+        <li>不做多租户、API 网关、数据中台、等保、电子签、资金监管、AI、直播、3D、小程序。</li>
+        <li>不做完整 RBAC，沿用 <code>x-admin-token</code> + 操作人。</li>
+        <li>公开端不展示任何个人电话；联系统一走“我要对接/报名/工单”，后台可见。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>当前公开内容说明</h3>
+      <ul>
+        <li>资产底册 244 宗为真实存量项目迁移，可直接体验筛选、详情、地图落点与反查。</li>
+        <li>场景库、路演、线索、工单、机构与金融产品当前为 0：验收测试记录已按约删除/下架，避免公开假数据。</li>
+        <li>运营在后台“场景库 → 新建场景”（选真实资产或项目）并发布，即可生成可转发 H5；路演创建后“开放报名”，报名自动进入线索池。</li>
+        <li>空闲设施农用地类型已支持上报与后台录入，现有项目库暂无该类型标的，故计数为 0。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>十、复核命令</h2>
+  <pre class="mono" style="white-space:pre-wrap;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px"># 线上可用性
+curl -I http://203.25.223.8:8083/
+curl -s http://203.25.223.8:8083/api/assets/meta
+curl -s http://203.25.223.8:8083/api/cockpit
+
+# 回归（37 项）
+BASE=http://203.25.223.8:8083 TOKEN=&lt;ADMIN_TOKEN&gt; node regress.mjs
+
+# 页面矩阵（需本地 Chrome 9222）
+node matrix.mjs http://203.25.223.8:8083 360,390,768 &lt;ADMIN_TOKEN&gt;</pre>
+  <p class="small muted">说明：<code>ADMIN_TOKEN</code> 仅存于服务器 <code>/srv/rong-jiaoyi/.env</code>，本报告与仓库均未写入令牌。</p>
+</section>
+
+</main>
+<footer>成都农交所天府新区数智招商综合服务平台 · 最小闭环一期交付 · 2026-12-21</footer>
+</body>
+</html>
