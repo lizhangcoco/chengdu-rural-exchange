@@ -72,7 +72,9 @@ export async function render(view, { state, query }) {
             <button class="chip sm ${st.status === 'terminated' ? 'active' : ''}" data-status="terminated">终止</button>
             <button class="chip sm ${st.status === 'other' ? 'active' : ''}" data-status="other">其它</button>
           </div>
-          <span class="filter-label" style="margin-left:12px">规模</span>
+        </div>
+        <div class="filter-line">
+          <span class="filter-label">规模</span>
           <div class="chip-row" id="pScale">
             <button class="chip sm ${!st.scale ? 'active' : ''}" data-scale="">不限</button>
             ${scales.map((s) => `<button class="chip sm ${st.scale === s.key ? 'active' : ''}" data-scale="${esc(s.key)}">${esc(s.name)}</button>`).join('')}

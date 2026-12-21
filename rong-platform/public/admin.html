@@ -145,6 +145,20 @@
       .card .meta { font-size:12.5px; }
       .modal-body { max-height:76vh; }
     }
+    /* 低高度横屏（640×360 / 844×390 / 1024×640）：弹窗限高，正文内部滚动，页脚始终可见 */
+    @media (min-width:561px) {
+      .modal { max-height:calc(100dvh - 32px); display:flex; flex-direction:column; }
+      .modal-body { flex:1 1 auto; min-height:0; }
+    }
+    @media (max-height:620px) and (min-width:561px) {
+      .modal-mask { padding:8px; }
+      .modal { max-height:calc(100dvh - 16px); }
+      .modal-body { max-height:calc(100dvh - 128px); }
+      .modal-head { padding:10px 14px; }
+      .modal-foot { padding:9px 14px; }
+      .modal-head h3 { font-size:14.5px; }
+      .geo-map { height:200px; }
+    }
   </style>
 </head>
 <body>

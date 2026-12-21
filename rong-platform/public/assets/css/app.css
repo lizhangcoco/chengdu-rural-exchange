@@ -1744,3 +1744,224 @@ body.route-map #view { padding: 0; }
 @media (max-width: 768px) {
   .pr-opt { min-height: 44px; }
 }
+
+/* =====================================================================
+   手机横屏 + 平板（16:10）细适配
+   宽度断点：≤1180 视为触屏设备（热区 40px、输入 16px、地图底部抽屉）
+   高度断点：≤820 视为低高度（压缩首屏、吸顶筛选还原、弹层限高）
+   ===================================================================== */
+
+/* 站点页头总高（顶部条 34 + 页头 74/65 + 数据条 38/39，含边框），地图/全屏页据此铺满视口 */
+:root { --site-chrome: 148px; }
+@media (max-width: 640px) { :root { --site-chrome: 138px; } }
+
+/* 超宽 16:10（2560×1600）：放宽内容栏，减少两侧大片空白 */
+@media (min-width: 2000px) {
+  .wrap { max-width: 1680px; }
+  .detail-grid { grid-template-columns: 1.7fr 1fr; gap: 22px; }
+}
+
+/* ---------- 一、触屏宽度（≤1280）：热区 40px / 输入 16px 防聚焦缩放 ---------- */
+@media (max-width: 1280px) and (min-width: 769px) {
+  .input, .select, .textarea,
+  input[type="date"], input[type="search"], input[type="tel"], select { font-size: 16px; }
+  .input, .select { height: 42px; }
+  .btn, .btn-sm { min-height: 40px; }
+  .chip { height: 40px; min-height: 40px; }
+  .chip.sm { height: 40px; min-height: 40px; }
+  .nav a { min-height: 40px; display: inline-flex; align-items: center; }
+  .icon-btn { width: 40px; height: 40px; }
+  .pager button { min-width: 40px; height: 40px; }
+  .filter-search .input { height: 42px; }
+  /* 地图浮层按钮：手指可点 */
+  .map-chip, .map-seg button { min-height: 42px; height: 42px; }
+  .map-seg.sm button { min-height: 42px; height: 42px; }
+  .sheet-close { min-height: 42px; padding: 0 10px; }
+  .ps-head .sheet-close { min-width: 44px; }
+  .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; font-size: 20px !important; }
+  .pcard-actions .pcard-act, .pcard-ext, .row-ext, .more { min-height: 40px; }
+  .street-list button { min-height: 42px; }
+  .footer-col a { min-height: 40px; display: flex; align-items: center; }
+  .sr-item { min-height: 44px; }
+  .pr-opt { min-height: 44px; }
+}
+
+/* 折叠菜单（≤900）：整行左对齐，热区铺满屏宽，横屏不再居中缩成一条 */
+@media (max-width: 900px) {
+  .nav.open { align-items: stretch; }
+  .nav.open a { width: 100%; justify-content: flex-start; }
+  .sheet-close { min-height: 42px; padding: 0 10px; }
+  .map-chip, .map-seg button, .map-seg.sm button { min-height: 42px; }
+  .street-list button { min-height: 42px; }
+}
+
+/* ---------- 二、低高度（≤820）：压缩首屏空白，吸顶筛选不再遮主屏 ---------- */
+@media (max-height: 820px) {
+  .filterbar { position: static; }
+}
+@media (min-width: 901px) and (max-height: 820px) {
+  .section { padding: 20px 0 8px; }
+  .section-head { margin-bottom: 12px; }
+  .hero-inner { padding: 26px 24px 24px; }
+  .hero h1 { margin: 10px 0 8px; }
+  .hero-lead { font-size: var(--fs-sm); }
+  .hero-actions { margin-top: 16px; }
+  .hero-metrics { margin-top: 16px; padding-top: 14px; }
+  .filterbar { padding: 12px 14px; gap: 9px; }
+  .panel-head { padding: 12px 16px; }
+  .footer-grid { padding: 24px 24px 18px; gap: 18px; }
+  .footer { margin-top: 24px; }
+}
+
+/* ---------- 三、平板 16:10：详情页保持左右分栏（图片不被拉满首屏） ---------- */
+@media (min-width: 901px) {
+  .detail-grid { grid-template-columns: 1.6fr 1fr; }
+  .gallery-main { aspect-ratio: 16 / 9; max-height: 420px; }
+  .gallery-main img { height: 100%; }
+}
+@media (min-width: 901px) and (max-height: 700px) {
+  /* 低高度横屏：组图限高，标题与关键信息回到首屏 */
+  .gallery-main { max-height: 300px; }
+  .gallery-thumbs button { width: 64px; height: 48px; }
+}
+
+/* 盘活台账 5 张 KPI：平板一行放满，避免 3+2 留出半屏空白 */
+@media (max-width: 1180px) {
+  .kpi-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .kpi-grid.five .kpi,
+  .kpi-grid.five .kpi:nth-child(n+4) { grid-column: auto; }
+  .kpi-grid.five .kpi { padding: 12px 12px 10px; }
+  .kpi-grid.five .kpi b { font-size: var(--fs-num); }
+}
+@media (max-width: 900px) {
+  .kpi-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid.five .kpi:nth-child(5) { grid-column: span 2; }
+}
+
+/* ---------- 四、长文本 / 图片 / 表格：任意宽度都不撑破 ---------- */
+.detail-grid > *, .pcard, .pcard-body, .pcard-title, .pcard-meta, .row-item,
+.row-main, .panel, .panel-body, .side-card, .side-body, .flex > * { min-width: 0; }
+.pcard-title, .detail-title, .row-title, .meta, .msg, .ps-row a, .tdt-pending-row a,
+.pc-title, .pc-rows b, .side-card a, .info-table td, .empty b { overflow-wrap: anywhere; }
+.pcard-media, .gallery-main, .gallery-thumbs, .pano-thumb-pic, .pano-up-preview-pic { max-width: 100%; }
+.table-wrap { max-width: 100%; }
+/* 筛选行：标签与芯片组同排对齐，芯片组不再整块换行导致标签错位 */
+.filter-line > .chip-row { flex: 0 1 auto; min-width: 0; }
+.filter-line { row-gap: 8px; }
+/* 表格数字链接触控热区（行高随之上抬，表格仍在容器内横滚） */
+@media (max-width: 1280px) {
+  .table td a { display: inline-flex; align-items: center; min-height: 40px; }
+}
+
+/* ---------- 五、资源地图：按视口精确铺满（dvh），平板改底部抽屉 ---------- */
+.map-screen {
+  height: calc(100vh - var(--site-chrome));
+  height: calc(100dvh - var(--site-chrome));
+  min-height: 0;
+}
+
+@media (max-width: 1180px) {
+  /* 平板/手机统一：两张面板收成底部抽屉，地图不再被左右夹成一条 */
+  .map-only-mobile { display: inline-flex; align-items: center; }
+  .map-only-desktop { display: none !important; }
+  .point-card { display: none !important; }
+  .map-sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    width: auto; max-height: 62dvh; border-radius: 16px 16px 0 0;
+    transform: translateY(106%); transition: transform .24s ease; z-index: 900;
+  }
+  .map-sheet.open { transform: none; }
+  .map-sheet-right { width: auto; }
+  .sheet-body { padding: 10px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .map-foot {
+    left: 10px; right: 10px; bottom: 10px; max-width: none;
+    font-size: 11.5px; border-radius: 12px; padding: 6px 10px;
+  }
+  .map-topbar { left: 10px; right: 10px; top: 10px; }
+  .map-screen .leaflet-bottom.leaflet-left { bottom: 64px; }
+  .map-screen .leaflet-bottom.leaflet-right { bottom: 64px; right: 10px; }
+  .map-screen .leaflet-control-attribution { max-width: 58vw; }
+}
+
+/* 低高度横屏（640×360 / 844×390）：页头压缩，地图浮层单行不换行、不压地图 */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --site-chrome: 116px; }
+  .topbar-inner { height: 28px; }
+  .header-inner { height: 56px; gap: 10px; }
+  .brand-logo { height: 32px; }
+  .brand-text strong { font-size: 14px; line-height: 1.2; }
+  .brand-text em { display: none; }
+  .databar-inner { height: 30px; }
+  .nav.open { top: 56px; max-height: calc(100dvh - 56px); }
+  .section { padding: 16px 0 6px; }
+  .crumbs { padding: 10px 0 8px; }
+  .footer { margin-top: 16px; }
+
+  .map-topbar { flex-wrap: nowrap; gap: 6px; top: 8px; }
+  .map-topbar-right { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .map-topbar-right::-webkit-scrollbar { display: none; }
+  .map-topbar-right > * { flex: 0 0 auto; }
+  .map-seg button { height: 38px; padding: 0 11px; }
+  .map-foot { bottom: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .map-foot::-webkit-scrollbar { display: none; }
+  .map-sheet { max-height: 70dvh; }
+  .point-sheet { max-height: 74dvh; }
+  .pano-stage { min-height: 0; }
+}
+
+/* ---------- 六、全景看地：舞台高度随视口（dvh），低高度横屏不再强行 620px ---------- */
+.pano-stage {
+  height: min(920px, max(420px, calc(100vh - var(--site-chrome))));
+  height: min(920px, max(420px, calc(100dvh - var(--site-chrome))));
+}
+@media (max-width: 900px) {
+  .pano-stage {
+    height: min(920px, max(360px, calc(100dvh - var(--site-chrome))));
+    min-height: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .pano-stage { height: calc(100dvh - var(--site-chrome)); min-height: 220px; }
+  .pano-toolbar { top: 8px; left: 8px; right: 8px; }
+  .pano-ctrls { top: 50px; right: 8px; left: 8px; }
+  .pano-thumbs { bottom: 104px; }
+  .pano-info { max-height: 74dvh; }
+  .pano-info.is-open { max-height: 82dvh; }
+}
+
+/* ---------- 七、弹层：低高度视口限高 + 内部滚动，不超出屏幕 ---------- */
+.pano-modal { padding: 14px; }
+.pano-modal-card {
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow: auto; overscroll-behavior: contain;
+}
+.search-layer { overflow-y: auto; overscroll-behavior: contain; }
+.search-results {
+  max-height: 60vh;
+  max-height: min(60dvh, calc(100dvh - 190px));
+}
+.point-sheet {
+  max-height: 66vh;
+  max-height: min(66dvh, calc(100dvh - 96px));
+}
+.drawer { max-height: 100dvh; }
+@media (max-height: 620px) {
+  .drawer-head { padding: 10px 16px; }
+  .drawer-body { padding: 12px 16px; }
+  .drawer-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .search-layer { padding-top: calc(56px + env(safe-area-inset-top)); }
+  .pano-modal-card { padding: 18px; }
+  .pano-modal-card h3 { font-size: 18px; }
+  .pano-modal-rows > div { padding: 7px 10px; }
+}
+
+/* ---------- 八、横屏安全区（刘海/圆角） ---------- */
+@media (orientation: landscape) and (max-width: 900px) {
+  .wrap {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  .topbar { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+}
+

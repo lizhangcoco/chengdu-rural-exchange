@@ -321,7 +321,8 @@ export async function render(view, { state, query }) {
   const sheetEl = document.getElementById('pointSheet');
   let hideTimer = null;
 
-  const isMobile = () => window.innerWidth <= 900;
+  /* ≤1180（手机/平板）用底部抽屉承载点位详情，与 CSS 断点保持一致 */
+  const isMobile = () => window.innerWidth <= 1180;
 
   /* 源站公告链接：只输出绝对地址；相对地址按源站域名补全，空值不显示死按钮 */
   const SOURCE_ORIGIN = 'https://zc.cdaee.com';
@@ -801,7 +802,7 @@ export async function render(view, { state, query }) {
       const d = await get(`/streets/${code}`);
       panel.innerHTML = streetPanelHtml(d);
       document.getElementById('panelTitle').textContent = d.name;
-      if (open && window.innerWidth <= 900) document.getElementById('panelSheet').classList.add('open');
+      if (open && window.innerWidth <= 1180) document.getElementById('panelSheet').classList.add('open');
     } catch (e) {
       panel.innerHTML = `<div class="empty-note">${esc(e.message || '街道详情加载失败')}</div>`;
     }
@@ -1003,7 +1004,7 @@ export async function render(view, { state, query }) {
   document.querySelectorAll('[data-close]').forEach((b) => {
     b.addEventListener('click', () => {
       const el = document.getElementById(b.dataset.close);
-      if (window.innerWidth <= 900) {
+      if (window.innerWidth <= 1180) {
         el.classList.remove('open');
       } else {
         el.classList.add('collapsed');
@@ -1051,7 +1052,8 @@ export async function render(view, { state, query }) {
 
   function fitHeight() {
     const top = screen.getBoundingClientRect().top;
-    screen.style.height = `${Math.max(480, window.innerHeight - top)}px`;
+    /* 低高度横屏（640×360 / 844×390）不设 480 下限，地图铺满剩余视口即可 */
+    screen.style.height = `${Math.max(200, window.innerHeight - top)}px`;
     map.invalidateSize();
   }
 

@@ -19,7 +19,7 @@ export async function render(view) {
         <button class="btn btn-ghost btn-sm" id="exportCsv">导出 CSV</button>
       </div>
 
-      <div class="kpi-grid seven" style="margin-top:0">
+      <div class="kpi-grid seven five" style="margin-top:0">
         ${[
           { label: '项目总数', value: num(k.projectTotal), unit: '宗', foot: [`挂牌 ${num(k.listed)} / 成交 ${num(k.dealt)}`, `终止 ${num(k.terminated)} / 其它 ${num(k.other)}`], tip: cal.projectTotal },
           { label: '挂牌项目', value: num(k.listed), unit: '宗', foot: ['当前在挂（未成交未终止）', '有 001 挂牌公告'], tip: cal.listed },
