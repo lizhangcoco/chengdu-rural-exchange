@@ -269,7 +269,7 @@ await check('项目详情包含坐标字段', async () => {
 });
 
 /* ---------- 本次上线新增：顶部导航展开 + 综合受理只读日报 ---------- */
-await check('首页导航 15 个栏目平铺且无「更多」下拉', async () => {
+await check('首页导航 14 个栏目平铺且无「更多」下拉（数据服务只在顶栏/页脚）', async () => {
   const r = await get('/');
   must(r.status === 200, `status=${r.status}`);
   const html = String(r.body);
@@ -277,10 +277,13 @@ await check('首页导航 15 个栏目平铺且无「更多」下拉', async () 
   must(!html.includes('更多 ▾'), '仍存在「更多」按钮');
   const nav = (html.match(/<nav class="nav" id="nav">([\s\S]*?)<\/nav>/) || [])[1] || '';
   const labels = [...nav.matchAll(/data-route="[^"]+">([^<]+)</g)].map((m) => m[1].trim());
-  must(labels.length === 15, `栏目数=${labels.length}`);
+  must(labels.length === 14, `栏目数=${labels.length}`);
   const want = ['首页', '交易项目', '资产底册', '场景库', '路演活动', '机会清单', '资源地图', '盘活驾驶舱',
-    '全景看地', '服务代办', '政策法规', '办事指南', '投资主体', '盘活台账', '数据服务'];
+    '全景看地', '服务代办', '政策法规', '办事指南', '投资主体', '盘活台账'];
   must(JSON.stringify(labels) === JSON.stringify(want), `栏目顺序不一致：${labels.join(',')}`);
+  must(!labels.includes('数据服务'), '导航里仍有「数据服务」');
+  must(html.includes('id="syncBadge">数据服务</a>'), '顶栏缺少「数据服务」入口');
+  must(/footer[\s\S]*href="#\/status">数据服务</.test(html), '页脚缺少「数据服务」链接');
   return labels.length + ' 项';
 });
 
