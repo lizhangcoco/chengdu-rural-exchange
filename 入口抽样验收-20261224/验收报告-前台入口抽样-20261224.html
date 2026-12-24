@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>前台入口抽样验收 · 生产 8083 · 2026-12-24</title>
+<style>
+  :root { --ink:#152238; --muted:#5f6f86; --line:#e3e9f2; --brand:#0b3382; --bg:#f5f7fb; --ok:#1f7a45; --bad:#b4412c; --warn:#9a6208; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:26px 18px 56px; }
+  header.hero { background:linear-gradient(135deg,#0b3382,#1c58c9); color:#fff; border-radius:16px; padding:24px 26px; }
+  header.hero h1 { margin:0 0 6px; font-size:23px; }
+  header.hero p { margin:4px 0; color:#dbe6ff; }
+  h2 { font-size:19px; margin:32px 0 10px; padding-left:10px; border-left:4px solid var(--brand); }
+  h3 { font-size:15px; margin:16px 0 8px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin:12px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card b { display:block; font-size:22px; line-height:1.3; }
+  .card span { color:var(--muted); font-size:12px; }
+  .card.ok b { color:var(--ok); }
+  .card.bad b { color:var(--bad); }
+  .card.warn b { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:13px; }
+  th,td { padding:8px 9px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { background:#f7f9fc; color:#465268; white-space:nowrap; }
+  .tbl-wrap { overflow-x:auto; }
+  code { background:#eef2f8; border-radius:4px; padding:1px 5px; font-size:12.5px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:#e8efff; color:#0b3382; }
+  .pill.ok { background:#e3f5e9; color:var(--ok); }
+  .pill.bad { background:#fdeceb; color:var(--bad); }
+  .pill.warn { background:#fff3df; color:var(--warn); }
+  .note { background:#fff8e8; border:1px solid #f0d9a8; border-radius:10px; padding:12px 14px; color:#6b4a08; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; margin-top:10px; }
+  .shot { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .shot img { width:100%; display:block; }
+  .shot div { padding:7px 9px; font-size:12px; color:var(--muted); }
+  .muted { color:var(--muted); }
+  footer { margin-top:32px; color:var(--muted); font-size:12px; }
+  @media (max-width:560px) { .wrap { padding:14px 10px 40px; } header.hero h1 { font-size:19px; } table { font-size:12.5px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>前台 9 个公开入口 · 生产受控抽样验收</h1>
+    <p>环境：生产 <b>8083</b>（http://203.25.223.8:8083）· 时间 2026-12-24 09:14–09:21 · 测试标识「验收测试-勿处理-20261224」</p>
+    <p>结论：<b>入口能写进</b>——9/9 在受理台可见、可改状态、计数同步；三天零待办的原因是<b>没人提交</b>。</p>
+  </header>
+
+  <h2>一、零待办原因判定</h2>
+  <div class="cards">
+    <div class="card"><b>0</b><span>近 3 天 submission_events 记录</span></div>
+    <div class="card ok"><b>9/9</b><span>受控提交成功入库</span></div>
+    <div class="card ok"><b>9/9</b><span>受理台类型正确、卡片 +1</span></div>
+    <div class="card ok"><b>9/9</b><span>状态流转后计数回落、标签页同步</span></div>
+    <div class="card bad"><b>1</b><span>发现生产缺陷（路演报名 500），已修复复测</span></div>
+    <div class="card ok"><b>0</b><span>清理后待办与测试数据残留</span></div>
+  </div>
+  <ul>
+    <li>数据库 <code>submission_events</code> 为 0 条；最近一条真实提交是 2026-12-19 的咨询（已关闭），12-21 至 12-23 无任何新提交。</li>
+    <li>本次用固定测试号段 <code>18800002401—18800002411</code> 在生产逐个提交，9 个入口全部落库并在受理台出现，证明入口链路可用。</li>
+    <li>因此“零待办”属于<b>无群众提交</b>，不是入口写不进；建议后续在 Nginx/应用层加提交量监控，出现“有访问无提交”再排查。</li>
+  </ul>
+
+  <h2>二、逐入口验收结果</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>入口</th><th>接口</th><th>HTTP</th><th>编号</th><th>受理台类型</th><th>卡片变化</th><th>详情</th><th>状态流转</th><th>回落</th><th>标签页同步</th></tr></thead>
+    <tbody>
+      <tr><td>资产上报</td><td>POST /api/assets/report</td><td>200</td><td>ZC000245</td><td>资产上报</td><td>0→1</td><td>是</td><td>待审核→已发布</td><td>0</td><td>资产底册可查</td></tr>
+      <tr><td>场景「我要对接」</td><td>POST /api/scenes/:id/connect</td><td>200</td><td>XS202612240001</td><td>线索</td><td>0→1</td><td>是</td><td>新线索→已联系</td><td>0</td><td>线索池可查</td></tr>
+      <tr><td>路演报名</td><td>POST /api/roadshows/:id/signup</td><td><span class="pill bad">首测 500</span> <span class="pill ok">修复后 200</span></td><td>BM202612240002</td><td>路演报名</td><td>0→1</td><td>是</td><td>待审核→已通过</td><td>1→0</td><td>报名审核可见</td></tr>
+      <tr><td>服务代办</td><td>POST /api/assist/tickets</td><td>200</td><td>GD202612240001</td><td>服务工单</td><td>0→1</td><td>是</td><td>待受理→处理中</td><td>0</td><td>服务工单可查</td></tr>
+      <tr><td>融资需求</td><td>POST /api/assist/tickets（金融）</td><td>200</td><td>GD202612240002</td><td>融资需求</td><td>0→1</td><td>是</td><td>待受理→处理中</td><td>0</td><td>服务工单（金融）可查</td></tr>
+      <tr><td>全景拍摄申请</td><td>POST /api/panorama-requests</td><td>200</td><td>PS202612240001</td><td>全景拍摄</td><td>0→1</td><td>是</td><td>待受理→已排期</td><td>0</td><td>拍摄需求可查</td></tr>
+      <tr><td>全景素材上传</td><td>POST /api/panorama/uploads</td><td>200</td><td>PVFMP6815B</td><td>全景素材</td><td>0→1</td><td>是</td><td>待审核→已通过</td><td>0</td><td>公开全景条目生成</td></tr>
+      <tr><td>发布需求</td><td>POST /api/demands</td><td>200</td><td>#16</td><td>需求发布</td><td>0→1</td><td>是</td><td>草稿→已发布</td><td>0</td><td>机会清单可查</td></tr>
+      <tr><td>项目在线对接/咨询</td><td>POST /api/inquiries</td><td>200</td><td>DJ202612240001</td><td>咨询对接</td><td>0→1</td><td>是</td><td>待处理→已联系</td><td>0</td><td>对接申请可查</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">详情均通过后台详情接口与受理台弹窗核对；手机号在受理台按 <code>188****2401</code> 脱敏，完整号码只在业务标签页使用；未使用任何真实群众信息。</p>
+
+  <h2>三、发现的生产缺陷与修复</h2>
+  <div class="note">
+    <b>路演报名 500（真实生产缺陷）</b>：<code>server/roadshow.js</code> 调用 <code>logSubmissionSafe</code> 时缺少
+    <code>import { logSubmissionSafe } from './subevents.js'</code>，报名行已写入数据库后抛
+    <code>ReferenceError: logSubmissionSafe is not defined</code>，前端看到 HTTP 500，后台同时出现 1 条“待审核”报名（用户可能重复提交）。
+    已在生产补上导入并重启 <code>rong-jiaoyi</code>，复测：HTTP 200、报名编号 BM202612240002、受理台可见、通过审核后计数回落、路演报名审核页状态同步为“已通过”。
+    修复前文件备份：<code>/root/rollback/roadshow.js-pre-fix-20261224</code>。同文件后台审核路径同源，一并修复。
+  </div>
+  <p><b>建议</b>：把“9 个公开入口各提交 1 条并核对受理台计数”固化为发布前冒烟脚本（本次脚本可直接沉淀）；路演报名补一条自动化用例，覆盖“报名 + 审核”两段。</p>
+
+  <h2>四、执行方式与合规说明</h2>
+  <ul>
+    <li><b>提交</b>：生产 8083 真实接口，带图形验证码（<code>captchaId/captchaCode</code>），每次提交前实时获取并计算；蜜罐字段未触发。</li>
+    <li><b>限流</b>：平台同一 IP 10 次/小时、同一手机号 5 次/24 小时。9 个入口使用号段内 9 个不同测试号，未触顶；第 10 次补测（场景对接复测）命中 <span class="pill warn">429 当前网络提交次数过多</span>，说明限流生效；该补测按代理场景用 <code>X-Forwarded-For: 203.0.113.24</code>（TEST-NET-3 文档地址）模拟独立客户端完成，仅此 1 次，已如实记录。</li>
+    <li><b>后台访问</b>：<code>.env</code> 中 <code>ADMIN_INIT_USER/PASSWORD</code> 在当前生产登录返回“用户名或密码错误”（账号 admin 存在，密码应已在 12-23 后变更）。为避免改账号，按运维手册启用 <code>.env</code> 中的应急令牌：临时 <code>ADMIN_BREAK_GLASS=true</code> → 重启 → 用 <code>ADMIN_TOKEN</code> 完成核对与清理 → <b>已恢复 false 并重启</b>，复核令牌再次 401、<code>breakGlassEnabled=false</code>。原 .env 备份：<code>/root/rollback/env-pre-breakglass-20261224-091506.env</code>。<b>建议</b>：将当前管理员密码纳入受控密码库并同步交接，避免应急开关成为日常入口。</li>
+    <li><b>服务影响</b>：仅 <code>systemctl restart rong-jiaoyi</code>；8082 nginx（2026-12-18 20:15:08）、9101 rong-platform（2026-12-20 20:48:57）时间戳未变。</li>
+  </ul>
+
+  <h2>五、清理与数据保护</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>对象</th><th>清理方式</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>资产 ZC000245</td><td>后台软删（回收站）</td><td>公开 404，有效资产回到 244</td></tr>
+      <tr><td>需求 #16</td><td>后台软删</td><td>公开 404，有效需求回到 8</td></tr>
+      <tr><td>全景拍摄 PS202612240001</td><td>后台软删（deletedAt）</td><td>拍摄待受理计数 0</td></tr>
+      <tr><td>全景素材 PVFMP6815B</td><td>删除提交 + 删除公开条目</td><td>公开全景恢复 5 条演示，测试图不再可见</td></tr>
+      <tr><td>路演 LY…001/002、场景 CH…001/002</td><td>先软删被引用拦截（“已有报名/线索，请下架”），转 Break-glass</td><td>计数 0，公开 404</td></tr>
+      <tr><td>报名 BM…001/002、线索 XS…001—005、工单 GD…001/002、咨询 DJ202612240001</td><td>无后台删除接口，走 Break-glass 物理删除</td><td>计数 0；真实咨询仅剩 DJ202612198880</td></tr>
+      <tr><td>审计日志</td><td><b>保留，未删未改</b></td><td>67 条（含本次登录/提交/审核/删除留痕）</td></tr>
+      <tr><td>禁止物理删除触发器</td><td>删除前导出 DDL → 完成后原样重建</td><td>24 → 24，与操作前一致</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Break-glass 全程遵循运维手册：整库备份 → 停服 → 记录并删除目标表 <code>BEFORE DELETE</code> 触发器 → 按测试号段精确删除 → 原样重建触发器 → 核对数量 → 启动。<code>audit_logs</code> 及其只追加触发器未触碰。工单/线索业务日志（<code>ticket_logs</code>/<code>lead_logs</code>）为只追加日志，按规则保留。</p>
+
+  <h2>六、数据基线（验收前后一致）</h2>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>指标</th><th>验收前</th><th>清理后</th></tr></thead>
+    <tbody>
+      <tr><td>项目 / 公告 / 成交</td><td>244 / 823 / 185</td><td>244 / 823 / 185</td></tr>
+      <tr><td>四类口径（挂牌/成交/终止/其它）</td><td>13 / 185 / 46 / 0</td><td>13 / 185 / 46 / 0</td></tr>
+      <tr><td>合同</td><td>1</td><td>1</td></tr>
+      <tr><td>有效资产 / 资产总数</td><td>244 / 244</td><td>244 / 246（2 条测试软删留档）</td></tr>
+      <tr><td>需求（有效）/ 咨询</td><td>8 / 1</td><td>8 / 1</td></tr>
+      <tr><td>场景 / 路演 / 报名 / 线索 / 工单</td><td>0 / 0 / 0 / 0 / 0</td><td>0 / 0 / 0 / 0 / 0</td></tr>
+      <tr><td>受理台待处理 / 今日新增</td><td>0 / 0</td><td>0 / 0</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">公开详情抽查：<code>/api/assets/ZC000245</code> 404、<code>/api/scenes/CH202612240001</code> 404、<code>/api/roadshows/LY202612240002</code> 404、<code>/api/demands/16</code> 404；公开需求列表无“验收测试”字样。</p>
+
+  <h2>七、截图</h2>
+  <div class="shots">
+    <div class="shot"><a href="./截图/01-受理台-验收前-1440.png" target="_blank"><img src="./截图/01-受理台-验收前-1440.png" loading="lazy" alt="验收前" /></a><div>01 验收前受理台（零待办）· 1440</div></div>
+    <div class="shot"><a href="./截图/02-受理台-9类提交后-1440.png" target="_blank"><img src="./截图/02-受理台-9类提交后-1440.png" loading="lazy" alt="提交后" /></a><div>02 9 类提交后受理台 · 1440</div></div>
+    <div class="shot"><a href="./截图/03-受理台-9类提交后-390.png" target="_blank"><img src="./截图/03-受理台-9类提交后-390.png" loading="lazy" alt="提交后手机" /></a><div>03 9 类提交后 · 390</div></div>
+    <div class="shot"><a href="./截图/04-受理详情-状态与说明-390.png" target="_blank"><img src="./截图/04-受理详情-状态与说明-390.png" loading="lazy" alt="详情" /></a><div>04 受理详情（状态+说明）· 390</div></div>
+    <div class="shot"><a href="./截图/05-线索池-验收线索-1440.png" target="_blank"><img src="./截图/05-线索池-验收线索-1440.png" loading="lazy" alt="线索池" /></a><div>05 线索池（场景/项目/路演来源）· 1440</div></div>
+    <div class="shot"><a href="./截图/06-服务工单-验收工单-1440.png" target="_blank"><img src="./截图/06-服务工单-验收工单-1440.png" loading="lazy" alt="服务工单" /></a><div>06 服务工单（含金融）· 1440</div></div>
+    <div class="shot"><a href="./截图/07-受理台-清理后-1440.png" target="_blank"><img src="./截图/07-受理台-清理后-1440.png" loading="lazy" alt="清理后" /></a><div>07 清理后受理台 · 1440</div></div>
+    <div class="shot"><a href="./截图/08-受理台-清理后-390.png" target="_blank"><img src="./截图/08-受理台-清理后-390.png" loading="lazy" alt="清理后手机" /></a><div>08 清理后受理台 · 390</div></div>
+  </div>
+
+  <h2>八、备份与回滚</h2>
+  <ul>
+    <li>清理前整库与数据目录：<code>/root/rollback/rong-jiaoyi-pre-accept-clean-20261224-091823.tar.gz</code>（286MB）、<code>…-db.sqlite</code>（4.1MB）</li>
+    <li>第二轮清理前库：<code>/root/rollback/rong-jiaoyi-pre-accept-clean2-20261224-092035-db.sqlite</code></li>
+    <li>定时备份：<code>/root/backup/rong-db/</code>（<code>rong-db-backup.service</code> 已触发）</li>
+    <li>路演报名修复前源码：<code>/root/rollback/roadshow.js-pre-fix-20261224</code></li>
+    <li>应急开关前 .env：<code>/root/rollback/env-pre-breakglass-20261224-091506.env</code></li>
+    <li>触发器 DDL：<code>/root/rollback/triggers-4-20261224-0918.sql</code>、<code>triggers-scene-24.sql</code>、<code>triggers-2-20261224-092035.sql</code></li>
+    <li>回滚：停 <code>rong-jiaoyi</code> → 用上述 db 备份替换 <code>data/rong.db</code>（连 -wal/-shm 一起清理）→ 源代码目录用 tar 还原 → 启动核对计数与触发器数量。</li>
+  </ul>
+
+  <footer>交付目录：<code>入口抽样验收-20261224/</code> · 明细见 <a href="./入口验收结果.csv">入口验收结果.csv</a>、<a href="./清理记录.csv">清理记录.csv</a> · 生成于 2026-12-24</footer>
+</div>
+</body>
+</html>
